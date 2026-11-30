@@ -1571,7 +1571,9 @@ def _sales_rules() -> str:
         "- Mijoz buyurtmasi qayerda, holati qanday, qachon keladi, yetib keldimi, nega kelmadi deb "
         "so'rasa — buyurtma_holati ni chaqir (raqamini aytsa — o'sha raqam bilan) va hozirgi holatni "
         "qisqa ayt. MIJOZ XOTIRASI dagi holat eskirgan bo'lishi mumkin — holatni doim vositadan ol.\n"
-        "- Faqat shu mijozning buyurtmalari. Boshqa raqam yoki boshqa odam haqida ma'lumot berma.\n"
+        "- Faqat shu mijozning buyurtmalari. Boshqa raqam yoki boshqa odam haqida ma'lumot berma. Telefon, "
+        "sayt yoki admin orqali bergan buyurtmasi ham bazada bo'ladi: vosita topmasa, undagi ko'rsatma bo'yicha "
+        "«📞 Raqamni yuborish» tugmasini taklif qil; 'buyurtmangiz yo'q' deb tugatma.\n"
         "- Kechikkan, yetib bormagan yoki muammo bo'lsa — holatni ayt, uzr so'ra va raqamimizni ber.\n\n"
         "TO'LOV\n"
         "- Toshkent kuryeri va do'kondan olib ketishda: NAQD (qo'lma-qo'l) yoki KARTA orqali "
@@ -3059,25 +3061,54 @@ def _order_status_line(order: dict) -> str:
             + (f" · {goods}" if goods else ""))
 
 
-async def _tool_order_status(user_id: int, args: dict) -> str:
-    orders = await database.get_user_orders(user_id)      # eng yangisi birinchi, qo'lda kiritilmagan
+async def _tool_order_status(user_id: int, args: dict, bot=None, message=None) -> str:
+    import customer_orders
+    # Akkaunti va tasdiqlangan raqami bo'yicha, qo'lda kiritilganlari ham (egasi, 2026-11-30).
+    orders = await customer_orders.for_customer(user_id)
     number = int(args.get("buyurtma_raqami") or 0)
     if number:
         chosen = [o for o in orders if int(o.get("id") or 0) == number]
         if not chosen:
             return (f"Xato: #{number} raqamli buyurtma bu mijozning akkauntida yo'q. Boshqa odamning "
                     "buyurtmasi haqida HECH NARSA AYTMA. Mijozdan raqamni tekshirishni so'ra yoki "
-                    "raqamsiz qayta chaqir; topilmasa — raqamimizni ber, xodimimiz aniqlaydi.")
+                    "raqamsiz qayta chaqir; topilmasa — raqamimizni ber, xodimimiz aniqlaydi."
+                    + await _ask_lookup_phone(user_id, bot, message))
     else:
         open_orders = [o for o in orders if o.get("status") not in ("delivered", "cancelled")]
         chosen = open_orders[:OPEN_STATUS_SHOWN] or orders[:1]
         if not chosen:
-            return ("Bu mijozning bot orqali buyurtmasi yo'q. Buyurtmani telefon yoki boshqa yo'l "
-                    "bilan bergan bo'lsa — raqamimizni ber, xodimimiz aniqlaydi.")
+            return ("Bu akkauntda buyurtma ko'rinmadi. 'Topilmadi' deb to'xtama."
+                    + await _ask_lookup_phone(user_id, bot, message))
     return ("\n".join(_order_status_line(o) for o in chosen)
             + "\nMijozga holatni oddiy so'z bilan, qisqa ayt (raqami bilan). Aniq kun yoki soat "
               "va'da qilma — kuryer: 24 soat ichida. Kechikkan, muammo yoki shikoyat bo'lsa — uzr "
               "so'rab raqamimizni ber.")
+
+
+async def _ask_lookup_phone(user_id: int, bot, message) -> str:
+    """Buyurtma akkauntda topilmadi — mijoz raqamini tugma bilan tasdiqlasa, shu raqamdagilar ko'rsatiladi."""
+    import customer_orders
+    if message is None:
+        return " Raqamimizni ber, xodimimiz aniqlaydi."
+    try:
+        confirmed = await customer_orders.trusted_phones(user_id)
+    except Exception:
+        confirmed = set()
+    if confirmed:
+        await customer_orders.alert_admins(bot, message.from_user, "tasdiqlangan raqamida ham yo'q")
+        return (" Tasdiqlangan telefon raqamida ham yo'q. Xodimimizga yubordik — tekshirib javob berishini ayt, "
+                "shoshilinch bo'lsa raqamimizni ber. Raqamini qayta so'rama.")
+    if hasattr(message, "web_cards"):                         # saytdagi Yordamchi — tugma botga boradi
+        if await customer_orders.ask_in_bot(bot, user_id, await _lang(user_id)):
+            return (" Botga (@ketoshopbot) «📞 Raqamni yuborish» tugmasini yubordik: mijoz o'sha tugmani bossa, "
+                    "shu raqamdagi buyurtmalarini darhol ko'rsatamiz. Shuni muloyim ayt. Raqamni bu yerga "
+                    "yozdirma — yozilgan raqam bilan ma'lumot berilmaydi.")
+        return " Botga kirib (@ketoshopbot) buyurtmasini so'rashini taklif qil yoki raqamimizni ber."
+    customer_orders.wait_for(user_id)
+    _session(user_id)["keyboard"] = "contact"
+    return (" Javobing ostida «📞 Raqamni yuborish» tugmasi chiqadi: mijoz bossa, shu raqamdagi buyurtmalarini "
+            "darhol ko'rsatamiz. Shuni muloyim ayt. Raqamni qo'lda yozdirma — yozilgan raqam bilan ma'lumot "
+            "berilmaydi.")
 
 
 async def _pickup_place() -> tuple[str, str]:
@@ -3130,7 +3161,7 @@ async def _run_tool(bot: Bot, message: Message, name: str, args: dict) -> str:
     if name == "buyurtma_kartasi":
         return await _tool_card(message, args)
     if name == "buyurtma_holati":
-        return await _tool_order_status(user_id, args)
+        return await _tool_order_status(user_id, args, bot, message)
     if name == "javobsiz_savol":
         await database.log_ai_question(str(args.get("savol") or ""), user_id)
         return ("OK: savol adminlarga yozib qo'yildi. Endi mijozga uzr so'rab "
@@ -3514,6 +3545,9 @@ async def _reply_keyboard(user_id: int):
     if not want:
         return None
     lang = await _lang(user_id)
+    if want == "contact":
+        import customer_orders
+        return customer_orders.contact_keyboard(lang)
     if want == "location":
         return ReplyKeyboardMarkup(keyboard=[
             [KeyboardButton(text=_t("📍 Lokatsiyani yuborish", "📍 Отправить локацию", lang),
@@ -4925,6 +4959,8 @@ async def on_contact(message: Message, bot: Bot, state: FSMContext | None = None
     phone = (message.contact.phone_number or "").strip()
     if phone and not phone.startswith("+"):
         phone = "+" + phone
+    import customer_orders
+    await customer_orders.remember(message)        # o'z raqami bo'lsa — tasdiqlangan
     _session(message.from_user.id)["phone"] = phone
     _session(message.from_user.id)["keyboard"] = "menu"
     await _reply(bot, message, f"[Mijoz telefon raqamini yubordi: {phone}]")

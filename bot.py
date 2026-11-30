@@ -400,6 +400,8 @@ async def main():
     # last so it never steals a message a real flow was waiting on.
     # AI sotuvchi support_relay dan oldin: hech kim ushlamagan matnni avval
     # AI ko'radi (suhbat yoqilgan bo'lsa), yoqilmagan bo'lsa relay oladi.
+    from customer_orders import router as customer_orders_router
+    dp.include_router(customer_orders_router)      # buyurtmasini so'ragan mijozning tasdiqlangan raqami
     dp.include_router(ai_sales_router)
     dp.include_router(support_relay_router)
 

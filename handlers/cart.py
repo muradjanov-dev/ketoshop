@@ -1187,6 +1187,8 @@ async def process_shared_contact(message: Message, state: FSMContext):
         await message.answer(get_text("invalid_phone", lang))
         return
 
+    import customer_orders
+    await customer_orders.remember(message)
     phone = message.contact.phone_number.strip()
     if not phone.startswith("+"):
         phone = "+" + phone
