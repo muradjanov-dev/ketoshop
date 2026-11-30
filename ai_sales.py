@@ -4823,8 +4823,20 @@ _OFF_TOPIC = re.compile(
     re.IGNORECASE)
 
 
+# "Иншоллох" (inshoalloh) ichida "иншо" topilib, rahmat aytgan mijozga rad javobi ketgan (egasi, 2026-11-30).
+_INSHOALLOH = re.compile(r"\b(?:insh|инш)[oaоа]?['’ʻ‘`]?\s?(?:[oaоа]?(?:ll|лл)|lo[hx]|ло[хҳ])\w*", re.IGNORECASE)
+# Rad javobi faqat YARATISH so'ralganda; gap do'kon haqida bo'lsa — model javob beradi.
+_MAKE = re.compile(r"yoz|yech|tuz|ayt|qil|ber|kerak|yordam|o'ylab|ёз|йоз|еч|туз|айт|қил|кил|бер|керак|ёрдам|"
+                   r"напиш|напис|сочин|реш|придум|помо|нужн|сдела|созда", re.IGNORECASE)
+_SHOP_TALK = re.compile(
+    r"mahsulot|zakaz|buyurtma|savat|retsept|narx|dostavka|yetkaz|do'kon|\bun(?:i|dan|lar)?\b|yog'|keto|stev|eritr|"
+    r"маҳсулот|махсулот|заказ|закас|буюртма|сават|рецепт|нарх|доставк|етказ|дўкон|дукон|\bун(?:и|дан|лар)?\b|ёғ|ёги|"
+    r"кето|стев|эритр|товар|корзин|цен|мук", re.IGNORECASE)
+
+
 def off_topic_request(text: str) -> bool:
-    return bool(_OFF_TOPIC.search(text or ""))
+    text = _INSHOALLOH.sub(" ", _APOSTROPHE_RE.sub("'", text or ""))
+    return bool(_OFF_TOPIC.search(text) and _MAKE.search(text) and not _SHOP_TALK.search(text))
 
 
 _CHEQUE_WORDS = re.compile(r"chek|чек|to'?lov|тўлов|тулов|оплат|перевод|payme|click|karta|карта", re.IGNORECASE)
@@ -4855,6 +4867,7 @@ async def _decline_off_topic(bot: Bot | None, message: Message) -> None:
     reply = off_topic_reply(lang)
     await _typing_pause(bot, message.chat.id, reply)
     await message.answer(reply)
+    await ai_dialog.record(user.id, "bot", message.text, reply)     # tarixda va tekshiruvda ko'rinsin
     await log_conversation(bot, user, f"👤 {_esc(_short(message.text, 300))}\n🤖 {_esc(reply)}\n"
                                       "<i>(mavzudan tashqari — modelsiz)</i>")
     if user.id not in ADMIN_IDS and user.id not in database.LEADERBOARD_EXCLUDED_USER_IDS:
