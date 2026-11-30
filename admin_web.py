@@ -1540,6 +1540,32 @@ async def api_ig_direct(request: web.Request):
 
 
 @require_auth
+async def api_ai_regression_start(request: web.Request):
+    """POST /admin/api/ai-regression {"models": [...], "repeat": 1} — AI test to'plami (ai_regression.py),
+    fonda. Mijozga hech narsa yuborilmaydi; OpenAI sarfi bor."""
+    import ai_regression
+    try:
+        body = await request.json()
+        models = [str(m) for m in (body.get("models") or ai_regression.MODELS)]
+        repeat = int(body.get("repeat") or 1)
+    except Exception:
+        return _json({"error": "bad request"}, status=400)
+    result = await ai_regression.start(models, repeat)
+    return _json(result, status=400 if "error" in result else 200)
+
+
+@require_auth
+async def api_ai_regression(request: web.Request):
+    """GET /admin/api/ai-regression?id= — oxirgi (yoki shu) sinov natijasi. Faqat o'qiydi."""
+    import ai_regression
+    try:
+        run_id = int(request.query["id"]) if request.query.get("id") else None
+    except ValueError:
+        return _json({"error": "id raqam bo'lsin"}, status=400)
+    return _json(await ai_regression.latest(run_id))
+
+
+@require_auth
 async def api_ai_usage(request: web.Request):
     """GET /admin/api/ai-usage?days=7 — AI sarfi kun va model (vazifa) bo'yicha. Faqat o'qiydi."""
     try:
@@ -2664,6 +2690,8 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/channel-comments", api_channel_comments)
     app.router.add_get("/admin/api/ai-totals", api_ai_totals)
     app.router.add_get("/admin/api/ai-usage", api_ai_usage)
+    app.router.add_post("/admin/api/ai-regression", api_ai_regression_start)
+    app.router.add_get("/admin/api/ai-regression", api_ai_regression)
     app.router.add_get("/admin/api/ig-direct", api_ig_direct)
     app.router.add_get("/admin/api/portraits/{user_id:\\d+}", api_portrait_card)
     app.router.add_get("/admin/api/site-analytics/user/{user_id:\\d+}", api_site_user)
