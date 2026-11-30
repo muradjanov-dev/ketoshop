@@ -157,12 +157,8 @@ async def cart_card(user_id: int, lang: str) -> dict | None:
 
 async def order_cards(user_id: int, lang: str, number: int | None) -> list[dict]:
     """Shu odamning buyurtmalari — buyurtma_holati bilan bir xil tanlov."""
-    orders = await database.get_user_orders(user_id)
-    if number:
-        chosen = [o for o in orders if int(o.get("id") or 0) == number]
-    else:
-        open_orders = [o for o in orders if o.get("status") not in ("delivered", "cancelled")]
-        chosen = open_orders[:ORDER_CARDS_MAX] or orders[:1]
+    import customer_orders
+    chosen = customer_orders.choose(await customer_orders.for_customer(user_id), number)
     photos: dict[int, str | None] = {}
     out = []
     for o in chosen[:ORDER_CARDS_MAX]:

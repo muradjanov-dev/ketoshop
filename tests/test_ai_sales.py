@@ -1930,7 +1930,7 @@ class AiOrderStatusTest(unittest.TestCase):
 
     def test_no_orders_and_only_delivered_ones(self):
         database.get_user_orders = AsyncMock(return_value=[])
-        self.assertIn("buyurtmasi yo'q", self.status())
+        self.assertIn("buyurtma ko'rinmadi", self.status())
         database.get_user_orders = AsyncMock(return_value=[self.ORDERS[2]])
         self.assertIn("#4100", self.status())                             # ochig'i yo'q — oxirgisi
 
