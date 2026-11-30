@@ -1793,6 +1793,16 @@ class AiOffTopicTest(unittest.TestCase):
                      "кето рецепт есть?"):
             self.assertFalse(ai_sales.off_topic_request(text), text)
 
+    def test_inshoalloh_is_not_an_essay(self):
+        for text in ("Рахмат жавоб учун .зайтун ёги оганман, яна закас киламан иншоллох", "Иншооллоҳ ёзаман",
+                     "inshoalloh ertaga yozaman", "Inshaalloh olaman, rahmat", "инша Аллах напишу",
+                     "insholloh keyin aytaman", "Иншаллох бераман", "insho'Alloh qilaman"):
+            self.assertFalse(ai_sales.off_topic_request(text), text)
+        for text in ("insho yozib bering", "иншо ёзиб беринг", "insholar kerak edi"):
+            self.assertTrue(ai_sales.off_topic_request(text), text)
+        for text in ("стихия", "referatim tugadi", "pythonda emas, savatga stevia qo'shib bering"):
+            self.assertFalse(ai_sales.off_topic_request(text), text)
+
     def test_off_topic_never_reaches_the_model_and_is_declined_politely(self):
         import ai_stats
         _patch(self, ai_sales, "_reply", AsyncMock())
