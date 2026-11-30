@@ -4776,7 +4776,7 @@ window.__ksReturning = (function () {
 <script type="application/json" id="music-playlist">{{MUSIC_PLAYLIST}}</script>
 <script src="/static/pickup_checkout.js"></script>
 <script src="/static/games2_content.js?v=20261118" defer></script>
-<script src="/static/games2.js?v=20261118"></script>
+<script src="/static/games2.js?v=20261130"></script>
 <script src="/static/games2_intro.js?v=20261121"></script>
 <script src="/static/games_ketobek.js?v=20261121"></script>
 <script>
@@ -6641,7 +6641,7 @@ const GAMES = [
   { id: 'memory', title: ['Juftini top', 'Найди пару'], sub: ['Mahsulotni foydasi bilan juftlang', 'Соедините продукт с его пользой'] },
 ];
 // 🎮 O'yinlar markazi (2026-11-17): seven more games, the daily puzzle, the
-// story, the map, Keto and the week's board — webapp/games2.js + games.py.
+// story, the map, Keto and the month's board — webapp/games2.js + games.py.
 if (window.G2) { GAMES.unshift(...G2.tiles.slice(0, 3)); GAMES.push(...G2.tiles.slice(3)); Object.assign(GAME_ICONS, G2.icons); }
 
 let gameState = null;  // the running game, or null while the menu shows
@@ -6718,7 +6718,7 @@ function renderGamesPage() {
     (window.G2 ? G2.dashHtml() : '') +
     '<div class="games-grid">' + GAMES.map(gameTileHtml).join('') + '</div>' +
     '<p class="games-note">' + escapeHtml(gx(
-      "Uglevod qiymatlari 100 g uchun taxminiy (USDA ma'lumotlari), navi va pishirilishiga qarab farq qiladi. Bu tibbiy maslahat emas. Rekordlar shu telefonda, Keto va haftalik reyting — hisobingizda. O'yinlardan Keto kuniga cheklangan.",
+      "Uglevod qiymatlari 100 g uchun taxminiy (USDA ma'lumotlari), navi va pishirilishiga qarab farq qiladi. Bu tibbiy maslahat emas. Rekordlar shu telefonda, Keto va oylik reyting — hisobingizda. O'yinlardan Keto kuniga cheklangan.",
       'Углеводы указаны примерно на 100 г (данные USDA) и зависят от сорта и приготовления. Это не медицинская рекомендация. Рекорды — на этом телефоне, Keto и рейтинг недели — в вашем аккаунте. Keto за игры ограничены в день.')) + '</p>';
   renderGamesTeaser();
   if (window.G2) G2.refresh();
@@ -7073,7 +7073,7 @@ function finishGame(id, value, total) {
       escapeHtml(gx("Keto mahsulotlarini ko'rish", 'Смотреть кето-продукты')) + ' →</button>');
   if (great || record) launchConfetti(document.getElementById('game-result'));
   gameHaptic(true);
-  if (window.G2) G2.report(id, value, total);     // Keto + the week's board (games.py)
+  if (window.G2) G2.report(id, value, total);     // Keto + the month's board (games.py)
   renderGamesTeaser();
 }
 

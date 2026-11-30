@@ -249,6 +249,38 @@ async def send_round(bot: Bot, day: date) -> dict:
     return stats
 
 
+async def report(day: date, days: int = 14) -> dict:
+    """How the reminders do (owner, 2026-11-30: "o'yinni eslatmalari qanday ketyapti?"): per day — how many
+    were sent and how many of those people played that day; and where the players stand now."""
+    staff = set(ADMIN_IDS) | set(database.LEADERBOARD_EXCLUDED_USER_IDS)
+    players = [(uid, st) for uid, st in await _players() if uid not in staff]
+    async with database.pool.acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT p.day, COUNT(*) AS sent,
+                      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM game_plays g
+                                                      WHERE g.user_id = p.user_id AND g.day = p.day)) AS played
+               FROM user_push_day p
+               WHERE $1 = ANY(p.kinds) AND p.day > $2::date - $3::int
+               GROUP BY p.day ORDER BY p.day""", KIND, day, days)
+        active = await conn.fetch(
+            """SELECT day, COUNT(DISTINCT user_id) AS players FROM game_plays
+               WHERE day > $1::date - $2::int AND NOT (user_id = ANY($3::bigint[]))
+               GROUP BY day ORDER BY day""", day, days, list(staff))
+    by_day = {r["day"]: {"sent": int(r["sent"]), "played": int(r["played"])} for r in rows}
+    out = [{"day": r["day"].isoformat(), "players": int(r["players"]),
+            **by_day.pop(r["day"], {"sent": 0, "played": 0})} for r in active]
+    out += [{"day": d.isoformat(), "players": 0, **v} for d, v in by_day.items()]
+    return {"enabled": await enabled(), "players": len(players),
+            "off": sum(bool(st.get("remind_off")) for _, st in players),
+            "stopped": sum(int(st.get("remind_ignored") or 0) >= MAX_IGNORED and not st.get("remind_off")
+                           for _, st in players),
+            "streaks": sum(bool((plan_for(dict(st, remind_off=False, remind_ignored=0), day) or {}).get("streak"))
+                           for _, st in players),
+            "due_today": sum(bool(plan_for(st, day)) for _, st in players),
+            "sent": sum(x["sent"] for x in out), "played": sum(x["played"] for x in out),
+            "days": sorted(out, key=lambda x: x["day"])}
+
+
 async def _tick(bot: Bot) -> None:
     now = _now_tk()
     if (now.hour, now.minute) < SEND_AT or now.hour >= LAST_HOUR:
@@ -332,12 +364,19 @@ async def cmd_admin(message: Message):
     except Exception:
         logger.exception("game reminder status failed")
     on = await enabled()
+    try:
+        r = await report(day)
+        seen = (f"Oxirgi 14 kunda: <b>{r['sent']}</b> ta yuborildi, <b>{r['played']}</b> kishi o'sha kuni o'ynadi\n"
+                f"O'yinchilar: {r['players']} · 🔕 o'chirgan {r['off']} · 3 marta o'ynamay to'xtagan {r['stopped']}\n")
+    except Exception:
+        logger.exception("game reminder report failed")
+        seen = ""
     await message.answer(
         f"🔥 <b>O'yin seriyasi eslatmasi</b>: {'yoqilgan ✅' if on else 'o‘chiq ⏸'}\n\n"
         f"Har kuni {SEND_AT[0]:02d}:{SEND_AT[1]:02d} da saytdagi kunlik o'yinlarni o'ynayotganlarga: "
         "seriyasi bor bo'lsa — bugungi jumboq, hikoyaning yangi bobi, xaritaning yangi bekati. "
         "Kuniga xabar chegarasiga kiradi. Odam o'zi 🔕 bosib o'chira oladi; 3 marta ketma-ket "
         "o'ynamasa, eslatma to'xtaydi.\n"
-        f"Bugungi ro'yxatda: {due} kishi\n\n"
+        f"Bugungi ro'yxatda: {due} kishi\n{seen}\n"
         "<code>/oyin_eslatma test</code> — namuna · <code>/oyin_eslatma off</code> — o'chirish",
         parse_mode=ParseMode.HTML)

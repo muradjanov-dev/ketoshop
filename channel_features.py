@@ -106,11 +106,11 @@ POSTS = [
       "🛒 «Masalliqlarni savatga» — bitta tugma",
       "🆕 Yangi retseptlar muntazam qo'shiladi"],
      "Qaysi taomning keto variantini ko'rmoqchisiz?"),
-    (GAMES, "Afsona yoki haqiqat? Haftalik reytingda o'z o'rningizni toping ⭐",
+    (GAMES, "Afsona yoki haqiqat? Oylik reytingda o'z o'rningizni toping ⭐",
      "Keto haqida ko'p gaplar yuradi: «mevalar umuman mumkin emas», «yog' semirtiradi»... "
      "«Afsona yoki haqiqat» o'yinida 10 ta gapni ajratasiz, har biriga qisqa izoh bilan.",
      ["✨ Har o'yinda bitta «oltin savol» — ikki ochko",
-      "🏆 Haftaning eng zo'rlari reytingi — har dushanba yangilanadi",
+      "🏆 Bu oy eng faollar reytingi — har oyning 1-kuni yangilanadi",
       "📤 Natijangizni do'stingizga yuborib, bellashing"],
      "«Yog' yesangiz semirasiz» — afsonami yoki haqiqat?"),
     (SHOP, "Mahsulot tugab qolsa nima qilish kerak? 🔔",

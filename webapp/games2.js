@@ -6,13 +6,13 @@
    (gx, escapeHtml, setGameScreen, api, quickAddToCart, launchConfetti, …)
    is only touched when a game runs. Content: games2_content.js (G2C).
    Server: games.py — Keto (daily cap), streak, story/map progress, the
-   week's board. The page keeps working if the server is down: the games
+   month's board. The page keeps working if the server is down: the games
    play, only Keto and the board wait.
 
    The habit loop, kept honest: one daily puzzle for everyone + a streak
    (one missed day a week forgiven), three small daily tasks with a bonus,
    one story chapter and one map station a day ending on what comes next,
-   the week's board and "N people solved it today". No paid boosts, no
+   the month's board and "N people solved it today". No paid boosts, no
    countdown pressure, no fake scarcity. */
 (function () {
   'use strict';
@@ -102,7 +102,7 @@
     if (!res.paid && res.earning && res.keto_today >= res.keto_cap)
       parts.push('<div class="g2-note">' + E(T("Bugungi Keto chegarasi to'ldi — ochkolar reytingga yozilyapti", 'Дневной лимит Keto набран — очки идут в рейтинг')) + '</div>');
     if (res.board && res.board.me)
-      parts.push('<div class="g2-note">🏆 ' + E(T('Haftalik reytingda ' + res.board.me.rank + '-o\'rindasiz', 'Вы на ' + res.board.me.rank + '-м месте недели')) + '</div>');
+      parts.push('<div class="g2-note">🏆 ' + E(T('Bu oy eng faollar orasida ' + res.board.me.rank + '-o\'rindasiz', 'Вы на ' + res.board.me.rank + '-м месте среди самых активных в этом месяце')) + '</div>');
     slot.innerHTML = parts.join('');
     if (res.paid > 0) { try { tg.HapticFeedback.notificationOccurred('success'); } catch (_) {} }
   }
@@ -664,8 +664,8 @@
         row(t.game, '🎮', T('Yana bitta o\'yin', 'Ещё одна игра'), other) +
         (s.solvers_today ? '<div class="g2-social">👥 ' + E(T('Bugun ' + s.solvers_today + ' kishi jumboqni yechdi', 'Сегодня загадку отгадали: ' + s.solvers_today)) + '</div>' : '') +
       '</div>' +
-      (top ? '<div class="g2-card"><b>🏆 ' + E(T('Haftaning eng zo\'rlari', 'Лучшие недели')) + '</b><ol class="g2-board">' + top + '</ol>' + me +
-        '<small class="g2-board-note">' + E(T("Har o'yinning kunlik eng yaxshi natijasi sanaladi · dushanba yangilanadi", 'Считается лучший результат каждой игры за день · обновляется в понедельник')) + '</small></div>' : '') +
+      (top ? '<div class="g2-card"><b>🏆 ' + E(T('Bu oy eng faollar', 'Самые активные в этом месяце')) + '</b><ol class="g2-board">' + top + '</ol>' + me +
+        '<small class="g2-board-note">' + E(T("Har o'yinning kunlik eng yaxshi natijasi sanaladi · har oyning 1-kuni yangilanadi", 'Считается лучший результат каждой игры за день · обновляется 1-го числа каждого месяца')) + '</small></div>' : '') +
     '</div>';
   };
 

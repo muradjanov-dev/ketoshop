@@ -79,7 +79,7 @@ class SpeedTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len((await r.json())["products"]), 200)
 
     async def test_static_cache_headers(self):
-        r = await self.client.get("/static/games2.js?v=20261118")
+        r = await self.client.get("/static/games2.js?v=20261130")
         self.assertEqual(r.status, 200)
         self.assertEqual(r.headers["Cache-Control"], "public, max-age=604800, immutable")
         r = await self.client.get("/static/leaflet.js")
