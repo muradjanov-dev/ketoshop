@@ -3407,17 +3407,23 @@ async def manual_finish_items(callback: CallbackQuery, state: FSMContext):
         await callback.answer()
         return
 
+    await ask_manual_payment(callback.message, state, data, lang, edit=True)
+    await callback.answer()
+
+
+async def ask_manual_payment(target: Message, state: FSMContext, data: dict, lang: str, edit: bool = False) -> None:
+    """The payment step, under the products picked so far. Also where a voice
+    order (voice_order.py) joins these steps."""
     await state.set_state(AdminStates.manual_payment)
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=get_text("btn_pay_cash", lang), callback_data="manualpay:cash")],
         [InlineKeyboardButton(text=get_text("btn_pay_online", lang), callback_data="manualpay:online")],
     ])
-    await callback.message.edit_text(
+    await (target.edit_text if edit else target.answer)(
         _with_manual_cart(get_text("choose_payment", lang), data, lang),
         reply_markup=kb,
         parse_mode="HTML",
     )
-    await callback.answer()
 
 
 @router.callback_query(F.data.startswith("manualpay:"), AdminStates.manual_payment)

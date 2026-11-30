@@ -318,6 +318,7 @@ TEXTS = {
             "📝 <b>Qo'lda buyurtma kiritish</b>\n\n"
             "Telefon yoki shaxsiy aloqa orqali olingan buyurtmalarni shu yerga kiriting — "
             "barcha buyurtmalar va statistika bir joyda saqlanadi.\n\n"
+            "🎤 Hammasini bitta <b>ovozli xabarda</b> aytsangiz ham bo'ladi.\n\n"
             "Mijoz ismini kiriting:"
         ),
         "ru": (
