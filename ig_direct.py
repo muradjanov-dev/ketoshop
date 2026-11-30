@@ -564,8 +564,8 @@ def finalize_dm(customer_text: str | None, reply: str | None, lang: str) -> str:
     text = comment_ai._plural(text)
     import ai_leak                     # ichki ma'lumot Direct'ga chiqmasin (2026-11-27)
     text = ai_leak.strip(text)
-    import thanks_only                 # "xursandmiz" emas — tashakkur (egasi, 2026-11-30)
-    text = thanks_only.apply(text)
+    import soft_tone                   # "xursandmiz" emas — tashakkur; buyruq ohangi yo'q (egasi, 2026-11-30)
+    text = soft_tone.apply(text, customer_text)
     text = telegram_links(text)
     return in_lang(text, lang).strip()
 

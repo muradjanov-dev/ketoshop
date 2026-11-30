@@ -285,7 +285,7 @@ class RulesTest(unittest.TestCase):
         self.assertTrue(f("Rahmat", "Iltimos! Sizga ham rahmat 🙂").startswith("Arzimaydi."))
         self.assertIn("Agar xohlasangiz, botga", f("Narxi?", "Iltimos, agar xohlasangiz, botga kiring."))
         self.assertIn("Iltimos, bizga Direct", f("Kelmadi", "Kechirasiz 😕 Iltimos, bizga Direct'ga yozing."))
-        self.assertEqual(f("Rahmat", "Iltimos Direct'ga yozing"), "Iltimos Direct'ga yozing")   # not a "you're welcome"
+        self.assertEqual(f("Rahmat", "Iltimos Direct'ga yozing"), "Iltimos Direct'ga yozsangiz")   # not a "you're welcome"
         self.assertIn("faqat odamdan aniq bir ish so'raganda", comment_ai.RULES)
 
     def test_bot_and_channel_are_said_to_be_on_telegram(self):
