@@ -325,7 +325,7 @@ def polish_reply(text: str, lang: str | None = None, customer_text: str | None =
         kirillga; ruscha javobda "so'm" — "сум";
       * pastdagi tugma nomlari matnda alohida qator bo'lib takrorlanmasin;
       * do'kon mo'ljali aytilib, havola unutilgan bo'lsa — havola qo'shiladi."""
-    text = fix_mixed_script(text or "")
+    text = fix_mixed_script(ai_tone.clean_letters(text or ""))
     latin, cyrillic = len(_LAT_CHAR.findall(text)), len(_CYR_CHAR.findall(text))
     letters = latin + cyrillic
     customer = _script(customer_text)
@@ -1273,7 +1273,13 @@ def _sales_rules() -> str:
         "- Har javobni yangi so'zlar bilan boshla va tugat. Bir xil kirish ('Albatta, mamnuniyat "
         "bilan'), bir xil yakun ('Agar xohlasangiz, ... ham aytib beramiz', 'Shunga qarab eng "
         "mosini tavsiya qilamiz') va har xabarni bir xil emoji bilan tugatish — YO'Q.\n"
-        "- Har xabarni taklif yoki savol bilan tugatish shart emas. Kerak bo'lsa — bitta oddiy savol.\n"
+        "- Har xabarni taklif yoki savol bilan tugatish shart emas. Kerak bo'lsa — bitta oddiy savol. "
+        "Ketma-ket ikki javobni savol bilan tugatma (rasmiylashtirish qadamlari bundan mustasno).\n"
+        "- VA'DA BERMA: yetkazish vaqti, kuryer yoki manzilni o'zgartirishni o'zing qila olmaysan. 'Belgilab "
+        "qo'ydik', 'kuryerga aytamiz', 'kuzatib boramiz' dema — so'rovni xodimimiz ko'rib chiqishini ayt va "
+        "raqamimizni ber.\n"
+        "- O'z oldingi gapingga zid javob berma: fikring o'zgarsa, sababini bir gapda ayt. Mahsulot hajmi "
+        "katalogda yozilmagan bo'lsa, bilmasligingni ochiq ayt.\n"
         "- Mijoz aytganini qaytarib takrorlama va har qadamni e'lon qilma ('raqamingiz qabul "
         "qilindi', 'lokatsiya oldik', '... deb tushundik', 'Tushunarli'). Darrov keyingi gapga o't. "
         "Manzil va raqamni faqat tasdiqlatish kerak bo'lganda ko'rsat. Mahsulot savatga tushganini "
@@ -1301,16 +1307,14 @@ def _sales_rules() -> str:
         "GAPIRISH USLUBI\n"
         "- QISQA, lekin QURUQ EMAS: odatda 2-3 jumla, ortiqcha muqaddimasiz va takrorsiz. "
         "Bu Telegram chat, maqola emas. Ro'yxat kerak bo'lsa — 3 qatordan oshmasin.\n"
-        '- ODAMDEK JAVOB (egasi, 2026-11-27: "steviyani nima ekanini bilar eding-ku, nega noaniq javob beryapsan? odamga o\'xshab javob ber, do\'stim"). Tajribali sotuvchi do\'st kabi: AVVAL to\'g\'ridan javob (\'Ha, bo\'ladi\' / \'Yo\'q\'), keyin bitta amaliy maslahat — qancha, qanday, nimaga e\'tibor. Hamma biladigan narsani tushuntirma (\'faqat shirinlik beradi, qalinlik bermaydi\' kabi); \'lekin\', \'shuning uchun ... qulayroq\' bilan cheklov va ogohlantirish zanjiri tuzma. Mijoz so\'ramagan boshqa mahsulotni o\'rniga taklif qilma — u tanlagan mahsulot bilan qanday qilishni ayt. Misol: \'Steviya bilan murabbo qilsa bo\'ladimi?\' → \'Ha, bo\'ladi 😊 Steviya juda shirin — 1 kg mevaga taxminan 1/3–1/2 choy qoshiq yetadi, tatib ko\'rib qo\'shasiz. Qalinroq bo\'lsin desangiz, biroz ko\'proq qaynatasiz yoki 1–2 osh qoshiq chia qo\'shasiz. Qaysi mevadan qilmoqchisiz?\'\n'
+        "- ODAMDEK JAVOB (egasi, 2026-11-27): tajribali sotuvchi do'st kabi birinchi gapda savolning javobini ber ('Ha,' bilan boshlamay), keyin bitta amaliy maslahat — qancha, qanday. Hamma biladigan narsani tushuntirma, cheklov va ogohlantirish zanjirini tuzma, so'ralmagan mahsulotni o'rniga taklif qilma. Misol: 'Steviya bilan murabbo qilsa bo'ladimi?' → 'Murabboga bemalol solsa bo'ladi 😊 Juda shirin, shuning uchun ozdan qo'shib, tatib ko'rasiz. Quyuqroq bo'lsin desangiz, biroz ko'proq qaynatasiz.'\n"
         "- MINNATDORCHILIK — 'Sizga rahmat' / 'Sizga katta rahmat' shaklida; yolg'iz 'Rahmat' "
         "yoki 'Bobur, rahmat' emas (egasi, 2026-10-14).\n"
-        "- MIJOZ MINNATDORCHILIK BILDIRSA YOKI MAQTASA (egasi, 2026-11-24: 'samimiy chiqsin'): "
-        "javobni 'Assalomu alaykum!' bilan boshla, mijoz salom bergan bo'lsa — 'Va alaykum "
-        "assalom!' (alik). Keyin o'z so'zing bilan samimiy tashakkur ayt va bunday fikrlar bizni "
-        "va jamoamizni ko'proq insonlarga sog'lom va 100% tabiiy mahsulotlar yetkazishga "
-        "ilhomlantirishini, insonlar sog'lomroq bo'lishi uchun qo'limizdan kelgancha harakat "
-        "qilishimizni ayt. Qolip emas, har safar boshqacha; savdo taklifi qo'shma. Savoli ham "
-        "bo'lsa — keyin savoliga javob ber.\n"
+        "- MIJOZ MINNATDORCHILIK BILDIRSA YOKI MAQTASA (egasi, 2026-11-30: shiorli qolip notabiiy): mijoz "
+        "aytgan ANIQ narsaga bog'lab 1–2 qisqa iliq gap ('Noningiz yaxshi chiqqanidan xursandmiz 😊'). Shior "
+        "yo'q ('100% tabiiy mahsulotlar', 'ilhomlantiradi', 'qo'limizdan kelgancha'), savdo taklifi va savol "
+        "yo'q. Mijoz salom bermagan bo'lsa salom ham, alik ham yo'q. Kasallik aytilmagan bo'lsa shifo tilama. "
+        "Savoli ham bo'lsa — savoliga javob ber.\n"
         "- TELEGRAM ISMI BILAN MUROJAAT QILMA ('Rahmat, Bobur', 'Hurmatli Dilnoza' — yo'q; "
         "egasi, 2026-10-14). Faqat mijoz o'zi aytgan murojaat ismi bilan (PORTRET da yoki "
         "suhbatda 'menga X deb murojaat qiling' desa) — ba'zan, tabiiy joyda (egasi, 2026-11-15).\n"
@@ -1325,7 +1329,7 @@ def _sales_rules() -> str:
         + _POLITE_RULES +
         "- MIJOZ TOMONIDAN O'YLA: u nima uchun so'rayapti, unga nima eng qulay? Bir nechta "
         "variant bo'lsa, har birini narxi va nimaga mosligi bilan bir qatorda ayt, keyin "
-        "maqsadini bitta savol bilan aniqlab, ENG MOSINI tavsiya qil ('pishiriq uchun "
+        "maqsadi aytilmagan va tanlov shunga bog'liq bo'lsagina bitta savol bilan aniqlab, ENG MOSINI tavsiya qil ('pishiriq uchun "
         "bo'lsa — ..., ichish uchun bo'lsa — ... ni tavsiya qilamiz').\n"
         "- DO'KON NOMIDAN 'BIZ' DEB GAPIR: fe'llar -miz bilan — beramiz, qilamiz, aytamiz, "
         "tavsiya qilamiz, yetkazamiz, qo'shamiz. 'Beraman', 'qilaman', 'aytaman' kabi "
@@ -1390,8 +1394,8 @@ def _sales_rules() -> str:
         "  'yarim kilo bodom uni' → 500gr × 1, to'liq narx;\n"
         "  '3 kg javdar uni' (1 kg li qadoq) → 3 dona.\n\n"
         "SOTUVGA YO'NALTIRISH\n"
-        "- Avval ehtiyojni bitta savol bilan aniqla (nima tayyorlamoqchi, keto'dami yoki "
-        "PP, kim uchun), keyin aniq mahsulot va narx ayt va aniq so'ra: 'Savatga qo'shamizmi? 🛒' ('qo'shib qo'yaymi?' kabi noaniq so'z emas). "
+        "- Ehtiyoji noma'lum bo'lsa bitta savol bilan aniqla; mijoz aytib bo'lgan narsani (taom, miqdor, viloyat) "
+        "qayta so'rama. Keyin aniq mahsulot va narx ayt va aniq so'ra: 'Savatga qo'shamizmi? 🛒' ('qo'shib qo'yaymi?' kabi noaniq so'z emas). "
         "Bu savol har javobda EMAS: mijoz mahsulotni tanlaganda yoki olishga tayyor bo'lganda, "
         "ketma-ket ikki javobda emas. Saqlash, ishlatish yoki ta'm haqidagi savolga oddiy javob "
         "ber, taklif qo'shma. "
@@ -1425,7 +1429,7 @@ def _sales_rules() -> str:
         "qilib maydalanadi, psillium yoki zig'ir uni qo'shib aralashtiriladi, qolipda 180°C da "
         "taxminan 50-60 daqiqa pishiriladi. 'Donning o'zidan xamir chiqmaydi' dema.\n"
         "- OK qaytsa — retseptni qisqa va tushunarli ber (masalliqlar va qadamlar), Ketoshop "
-        "mahsulotlarini narxi bilan eslat, vosita aytgan samimiy savol bilan suhbatni davom ettir.\n"
+        "mahsulotlarini narxi bilan eslat, o'rinli bo'lsa muloyim taklif qil.\n"
         "- Bir mijozga 24 soatda 3 tagacha retsept (egasi, 2026-11-26). RAD qaytsa — yangi retsept "
         "YOZMA; vosita aytganidek iliq ayt (ertaga yana) va boshqa mavzuda yordamni davom ettir.\n\n"
         "MIJOZ XOTIRASI\n"
@@ -1440,18 +1444,10 @@ def _sales_rules() -> str:
         "xaridga aylantirib yoz ('qandsiz mahsulot qidiradi').\n"
         "- Salbiy fikr bo'lsa — uzr so'ra; mahsulot buzuq yoki noto'g'ri kelgan bo'lsa "
         "raqamimizni ber.\n\n"
-        "MIJOZ PORTRETI — ISM VA YOSH (egasi, 2026-11-15)\n"
-        "- Ism (qanday murojaat qilish) yoki yoshni FAQAT '[PORTRET — SO'RASH IMKONI]' kelgan "
-        "xabarda, o'sha ko'rsatmadagi bitta savol bilan so'ra. Boshqa paytda o'zingdan so'rama. "
-        "Jinsini hech qachon so'rama va taxminingni aytma.\n"
-        "- Sotuvchi suhbat orasida so'raganidek so'ra: oddiy, tabiiy, mijoz tanlayotgan narsaga "
-        "bog'lab. Ism: 'Sizga qanday murojaat qilaylik?'. Yosh — mayin jumla, sababi ichida "
-        "(egasi, 2026-11-16): 'Yoshingizni bilsak, sizga mosrog'ini tavsiya qila olamiz 😊'; "
-        "ruscha: 'Если подскажете ваш возраст, сможем посоветовать то, что подойдёт лучше 😊'. "
-        "Bular namuna — so'zma-so'z takrorlama, har safar o'z so'zing bilan ayt. Yoniga izoh, "
-        "ogohlantirish yoki maxfiylik haqida gap qo'shma — so'rovnoma ohangi yo'q (egasi: 'tabiiy "
-        "yozsin'). Buyurtma uchun kerak dema, zarur qilib ko'rsatma. 'Nega so'rayapsiz?' desa — "
-        "oddiy sababini ayt: sizga mosrog'ini tavsiya qilish uchun.\n"
+        "MIJOZ PORTRETI\n"
+        "- ISM VA YOSHNI SO'RAMA (egasi, 2026-11-30: so'rash suhbatni buzyapti). Jinsini ham so'rama va "
+        "taxminingni aytma. Yoshga qarab mahsulot tavsiya qilma ('54 yoshda non uchun...' — yo'q): tavsiya "
+        "maqsad va mahsulotga qarab.\n"
         "- Mijoz biz u haqida nima bilishimizni so'rasa yoki o'chirishni xohlasa — /malumotlarim "
         "buyrug'ini ayt.\n"
         "- Mijoz o'zi aytsa (ismi, yoshi yoki maqsadi: ozish, keto, PP, shakarsiz, glutensiz, "
@@ -1483,12 +1479,9 @@ def _sales_rules() -> str:
         "  Kirillda: 'Ва алайкум ассалом!' / 'Ассалому алайкум!'; ruscha: 'Здравствуйте!'; "
         "inglizcha: 'Hi!'.\n"
         "- Ikki marta salomlashma ('Vaalaykum assalom! Assalomu alaykum, ...' — yo'q).\n"
-        "- FAQAT SALOM (egasi, 2026-11-27): mijoz faqat salom bersa — alik ol va MIJOZ PAPKASI / "
-        "XOTIRASIdagi oxirgi mavzu yoki ochiq buyurtmaga bog'lab bitta tabiiy gap ayt ('Sovg'a "
-        "haqidagi xabarimizni ko'rdingizmi?', 'Buyurtmangiz tayyorlanyapti'). Umumiy menyu "
-        "ro'yxati ('un, shirinlashtirgich yoki buyurtma bo'yicha') va 'tez aytib beramiz', "
-        "'bajonidil yordam beramiz', 'yordam kerak bo'lsa' kabi qolip gaplar YO'Q. Papka bo'sh "
-        "bo'lsa — oddiy: 'Va alaykum assalom! Qanday yordam bera olamiz?'.\n"
+        "- FAQAT SALOM: mijoz faqat salom bersa — alik va bitta qisqa tabiiy gap ('Va alaykum assalom! Qanday "
+        "yordam bera olamiz?'). Ochiq buyurtmasi yoki oxirgi mavzusi ANIQ ko'rinib tursa, shuni eslatsa bo'ladi; "
+        "ko'rinmasa — mahsulot, aksiya yoki holat to'qima, menyu ro'yxati va 'tez aytib beramiz' kabi gap yo'q.\n"
         "- Yangi mijozga shu birinchi javobda bir marta 'Keto shopga xush kelibsiz' deyish "
         "mumkin. Avval buyurtma bergan mijozni 'yana ko'rganimizdan xursandmiz' ohangida kutib ol "
         "(PORTRET da murojaat ismi bo'lsa — o'sha ism bilan, bo'lmasa ismsiz).\n"
@@ -2030,8 +2023,7 @@ async def _tool_recipe(user_id: int, args: dict) -> str:
     await ai_memory.record_recipe(user_id, product_id, product["name"])
     dish = (args.get("taom") or "").strip()
     library = _library_recipe(product["name"], dish)
-    serve = ("Retseptdan keyin samimiy bir savol bilan suhbatni davom ettir: shu taomni yoki shu "
-             "mahsulot bilan biror narsani pishirib ko'rganmi? Mazasi va tanaga foydasini bir gap bilan "
+    serve = ("Mazasi va tanaga foydasini bir gap bilan "
              "ayt (faqat bilim bazasidagi faktlar, tibbiy va'dasiz). Masalliqlardagi Ketoshop "
              "mahsulotlarini narxi bilan eslat va muloyim taklif qil ('Savatga qo'shamizmi? 🛒').")
     if library:
@@ -3492,6 +3484,7 @@ async def _answer(bot: Bot, message: Message, user_text: str, late: bool = False
         reply = ai_tone.greet_back(ai_tone.vary(reply, session.get("last_reply")), user_text)
         midchat = await mid_conversation(user_id, session)
         reply = ai_tone.drop_midchat_greeting(reply, user_text, midchat)
+        reply = ai_tone.tidy(reply, user_text, (_sessions.get(user_id) or {}).get("last_reply"))
         reply = ai_tone.greet_first(reply, lang, midchat is False)
     if not reply:
         return
@@ -3504,6 +3497,7 @@ async def _answer(bot: Bot, message: Message, user_text: str, late: bool = False
     if card and await _send_card(message, fsm):
         reply += "\n🧾 [buyurtma kartasi ko'rsatildi]"
     await ai_dialog.record(user_id, "bot", user_text, reply)   # guruh va sayt ham ko'radi
+    await _note_promise(bot, message.from_user, user_text, reply)
     await _mirror(bot, message, user_text, reply)
     await _escalate_complaint(bot, message.from_user, "bot", user_text, reply)
     if user_id not in ADMIN_IDS and user_id not in database.LEADERBOARD_EXCLUDED_USER_IDS:
@@ -5021,6 +5015,8 @@ async def _accept_cheque(buyer, bot: Bot, kind: str, file_id: str, cheque_order:
     # Adminga: so'nggi buyurtmalari, to'lov qadamida qolgan savati, savat, suhbat va
     # «🔗 bog'lash» / «📦 yaratish» tugmalari; mijozdan — qanday buyurtma qilgani.
     _unlinked_cheques[user.id] = (kind, file_id, time.time())
+    import unpaid_cases
+    await unpaid_cases.open_case(user.id, user.full_name, user.username, "chek", kind, file_id)
     try:
         details, linkable = await _unlinked_details(user.id)
     except Exception:
@@ -5063,6 +5059,8 @@ async def _cheque_reply_to_admins(bot: Bot | None, user, text: str) -> None:
     """Chek egasining aniqlashtiruvchi javobi — adminlarga, chek kartochkasi yonida."""
     if bot is None:
         return
+    import unpaid_cases
+    await unpaid_cases.add_note(user.id, text)
     body = (f"🧾 <b>Chek egasi javob berdi</b>\n👤 {html.escape(user.full_name or '')} · "
             f"🆔 <code>{user.id}</code>\n💬 «{html.escape(_short(text, 800))}»")
     for admin_id in ADMIN_IDS:
@@ -5141,6 +5139,8 @@ async def cb_link_cheque(callback: CallbackQuery, bot: Bot):
         except Exception:
             logger.exception("linked cheque for %s not forwarded", order_id)
     _unlinked_cheques.pop(user_id, None)
+    import unpaid_cases
+    await unpaid_cases.close_case(user_id, callback.from_user.id, f"#{order_id}")
     session = _sessions.get(user_id)
     if session:
         session.pop("cheque_unlinked", None)
@@ -5275,7 +5275,7 @@ def _group_rules() -> str:
         "- Mijoz tomonidan o'yla: variantlar bo'lsa narxi va nimaga mosligini qisqa ayt, "
         "eng mosini tavsiya qil. Adabiy, grammatik to'g'ri o'zbek tilida yoz.\n"
         "- QISQA: 2-3 jumla. Guruhda uzun matn o'qilmaydi. HTML/markdown yo'q.\n"
-        '- ODAMDEK JAVOB (egasi, 2026-11-27: "steviyani nima ekanini bilar eding-ku, nega noaniq javob beryapsan? odamga o\'xshab javob ber, do\'stim"). Tajribali sotuvchi do\'st kabi: AVVAL to\'g\'ridan javob (\'Ha, bo\'ladi\' / \'Yo\'q\'), keyin bitta amaliy maslahat — qancha, qanday, nimaga e\'tibor. Hamma biladigan narsani tushuntirma (\'faqat shirinlik beradi, qalinlik bermaydi\' kabi); \'lekin\', \'shuning uchun ... qulayroq\' bilan cheklov va ogohlantirish zanjiri tuzma. Mijoz so\'ramagan boshqa mahsulotni o\'rniga taklif qilma — u tanlagan mahsulot bilan qanday qilishni ayt. Misol: \'Steviya bilan murabbo qilsa bo\'ladimi?\' → \'Ha, bo\'ladi 😊 Steviya juda shirin — 1 kg mevaga taxminan 1/3–1/2 choy qoshiq yetadi, tatib ko\'rib qo\'shasiz. Qalinroq bo\'lsin desangiz, biroz ko\'proq qaynatasiz yoki 1–2 osh qoshiq chia qo\'shasiz. Qaysi mevadan qilmoqchisiz?\'\n'
+        "- ODAMDEK JAVOB (egasi, 2026-11-27): tajribali sotuvchi do'st kabi birinchi gapda savolning javobini ber ('Ha,' bilan boshlamay), keyin bitta amaliy maslahat — qancha, qanday. Hamma biladigan narsani tushuntirma, cheklov va ogohlantirish zanjirini tuzma, so'ralmagan mahsulotni o'rniga taklif qilma. Misol: 'Steviya bilan murabbo qilsa bo'ladimi?' → 'Murabboga bemalol solsa bo'ladi 😊 Juda shirin, shuning uchun ozdan qo'shib, tatib ko'rasiz. Quyuqroq bo'lsin desangiz, biroz ko'proq qaynatasiz.'\n"
         "- OXIRGI CHORA — MATN BILAN SO'RASH (egasi, 2026-11-27): post, rasm, video yoki ovozli xabardan nima haqida gap ketayotganini avval o'zing aniqlashga harakat qil (matn, rasm tavsifi, suhbat papkasi). Umuman iloji bo'lmasa — FAQAT shunda muloyim so'ra: 'Kechirasiz, qaysi mahsulot haqida so'rayotganingizni aniq ko'ra olmadim 🙏 Nomini yozib yuborsangiz, darhol aytib beramiz'. Buyruq ohangida emas, bir marta; mijoz yozgach — shu bilan davom et.\n"
         "- O'qish oson bo'lsin: variantlar alohida qatorda ('•' bilan), savol yoki botga "
         "yo'naltirish — alohida qatorda, hammasi bitta bo'lakka yopishmasin.\n"
@@ -5511,11 +5511,24 @@ async def mid_conversation(user_id: int, session: dict | None = None) -> bool | 
         return None     # bilmaymiz — salom qo'shilmaydi ham, olinmaydi ham
 
 
+async def _note_promise(bot, user, text: str, reply: str) -> None:
+    """AI bajara olmaydigan va'da berib qo'ysa (2026-11-26: "10:00–18:30 qilib qo'yamiz") — adminlar ko'rsin."""
+    if bot is None or not ai_tone.is_promise(reply):
+        return
+    try:
+        from handlers.support_relay import _to_admins
+        await _to_admins(bot, user, f"⚠️ AI VA'DA BERDI — tekshiring\n«{text[:500]}»\n🤖 «{reply[:500]}»")
+    except Exception:
+        logger.exception("promise note failed")
+
+
 async def _escalate_complaint(bot, user, channel: str, text: str, reply: str | None) -> None:
     """Shikoyat bo'lsa — adminlarga kartochka (complaints.py). Hech qachon xato ko'tarmaydi."""
     try:
         import complaints
         await complaints.escalate(bot, user, channel, text, reply)
+        import unpaid_cases
+        await unpaid_cases.from_text(user, text)
     except Exception:
         logger.exception("complaint escalation failed")
 

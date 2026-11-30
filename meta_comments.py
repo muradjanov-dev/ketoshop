@@ -515,10 +515,10 @@ async def route(bot: Bot | None, row: dict, *, notify: bool = True, wait: bool =
         fallback = comment_ai.template_reply(d.category, comment_ai.kb_with_defaults(state.get("kb")))
         if fallback:
             d.reply, d.confident, action = fallback, True, "auto"
-        elif comment_ai.holding_reply(d.category):
+        elif comment_ai.holding_reply(d.category, row.get("text")):
             # Hech bir izoh javobsiz qolmasin (egasi, 2026-11-16) — iliq oraliq javob
             # ketadi, odam keyin qarashi uchun adminlarga kartochka ham boradi.
-            d.reply, action, holding = comment_ai.holding_reply(d.category), "auto", True
+            d.reply, action, holding = comment_ai.holding_reply(d.category, row.get("text")), "auto", True
     fields = {"ai_confident": bool(d and d.confident and action == "auto")}
     if d:
         fields.update(category=d.category, ai_draft=d.reply or None, ai_model=d.model, ai_dm=d.dm or None)

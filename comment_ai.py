@@ -160,11 +160,13 @@ HOLDING = {
 }
 
 
-def holding_reply(category: str | None) -> str | None:
+def holding_reply(category: str | None, text: str | None = None) -> str | None:
     """Spamdan boshqa har qanday izohga oxirgi zaxira javob."""
     if category == "spam":
         return None
-    return HOLDING.get(category or "", HOLDING["boshqa"])
+    reply = HOLDING.get(category or "", HOLDING["boshqa"])
+    # Telefon so'ralgan — shablon emas, raqam (2026-11-29: "oka nomerisni yozvorin").
+    return ensure_phone(text, reply) if category != "shikoyat" else reply
 
 
 DM_LIMIT = 1000           # Instagram Direct matni
@@ -290,6 +292,9 @@ QANDAY YOZISH — muloyim, jonli odamdek, biroz hamdardlik bilan
 - QISQA (egasi, 2026-11-28: "izohlarga qisqaroq javob yoz imkon qadar, imkon bo'lmasa mayli uzunroq"):
   odatda 1–2 qisqa gap, 200 belgigacha. Savol murakkab bo'lsa (salomatlik, shikoyat, bir nechta savol) —
   3–4 gapgacha, undan ortiq emas. Muqaddima, takror va ortiqcha emoji yo'q.
+- CHET EL (2026-11-30): odam O'zbekistondan tashqaridan yozsa, Toshkent kuryeri narxini aytma — chet elga
+  yuborish mumkinligini Direct'da aniqlashtirib berishimizni ayt, va'da berma.
+- "SALOM" emas, "Assalomu alaykum" yoki alik; retsept reklamasini har javobga qo'shma.
 - VIDEO (egasi, 2026-11-28): post matnida "VIDEO MAZMUNI" bo'lsa — videoga oid savolga shu asosida aniq
   javob ber (videoda nima deyilgan, qaysi mahsulot, retsept). Mazmunda yo'q narsani to'qima. Videodan ham
   javob topilmasa — bilganingni qisqa ayt va muloyim taklif qil: Direct'ga yoki Telegram botimizga yozsalar,
@@ -372,7 +377,9 @@ RULES = RULES.replace("{kanal}", CHANNEL)
 
 # Egasi, 2026-11-27: "izohlarga ham foydali va pp va keto retseptlarni saytimizdan olishlari
 # mumkinligini eslatib qo'ygin orada" — har javobda emas, taxminan har uchinchisida.
-RECIPE_HINT_SHARE = 0.35
+RECIPE_HINT_SHARE = 0.25          # faqat pishiriq/ishlatish haqidagi izohda (2026-11-30: 35 javobdan 9 tasida bir xil reklama)
+_RECIPE_TOPIC = re.compile(r"retsept|рецепт|pishir|пишир|\bnon\b|\bнон|xamir|хамир|keks|кекс|tort|торт|qanday (?:qil|ishlat)|"
+                           r"қандай (?:қил|ишлат)|кандай (?:кил|ишлат)|tayyorla|тайёрла|тайерла|испеч|приготов", re.IGNORECASE)
 RECIPE_HINT = ("[ESLATMA: shu javobda (o'rinli bo'lsa — shikoyat, sog'liq va spamda emas) bir gap bilan ayt: "
                "saytimizda foydali PP va keto retseptlar bor, bepul — Telegram'da «ketoshop_uz» deb qidirib, "
                "do'konimizdagi «Retseptlar» bo'limidan olsa bo'ladi. O'z so'zing bilan, qisqa.]")
@@ -384,6 +391,12 @@ RECIPE_HINT = ("[ESLATMA: shu javobda (o'rinli bo'lsa — shikoyat, sog'liq va s
 _INTEREST = re.compile(
     r"^\W*(?:\+{1,3}|\+\s*1|narx\w*|нарх\w*|info|инфо|price|цена|цену|qancha|қанча|сколько|"
     r"batafsil|батафсил|подробнее|ma'?lumot|маълумот)\W*$", re.IGNORECASE)
+_PRICE_CORE = re.compile(r"narx|нарх|narh|нарк|цен|qancha|канча|қанча|nech|неч|сколько")
+_PRICE_TALK = re.compile(
+    r"narx\w*|narh\w*|нарх\w*|нарк\w*|цен\w*|qancha\w*|канча\w*|қанча\w*|nec\w*|неч\w*|сколько|pul\w*|пул\w*|"
+    r"bn|bilan|бн|билан|ayt\w*|айт\w*|yoz\w*|ёз\w*|йоз\w*|iltimos|илтимос|buni|шуни|shuni|буни|стоит|turadi|туради|"
+    r"as+alom\w*|alaykum|alekum|ассалом\w*|салом|salom|алайкум|алейкум|ekan|экан")
+PHONE_ASK = re.compile(r"nomer|номер|telefon|телефон|\btel\b|\bтел\b|raqamingiz|рақамингиз", re.IGNORECASE)
 INTEREST_HINT = (
     "[IZOH — QIZIQISH («+», «narx», «info»): odam postdagi mahsulotga qiziqyapti. Xush kayfiyat bilan "
     "salom ber, POST MATNI/rasmdan mahsulotni katalogdan top va nomi + narxini ayt (chegirma bo'lsa — "
@@ -400,7 +413,60 @@ ORDER_LINE = {
 
 
 def is_interest(text: str | None) -> bool:
-    return bool(_INTEREST.match((text or "").strip()))
+    text = re.sub(r"@[\w.]+", " ", text or "").strip()
+    if _INTEREST.match(text):
+        return True
+    # «Narxi bn ayting», «Нархи канча», «narxini yozing» — qisqa, mahsulot nomisiz narx so'rovi.
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    return 1 <= len(words) <= 5 and all(_PRICE_TALK.fullmatch(w) for w in words) \
+        and any(_PRICE_CORE.match(w) for w in words)
+
+
+def ensure_phone(comment_text: str | None, reply: str) -> str:
+    """Telefon so'ralganda shablon emas, raqamning o'zi (2026-11-29: "oka nomerisni yozvorin")."""
+    from config import SUPPORT_PHONES
+    phone = SUPPORT_PHONES.split(",")[0].strip()
+    if not reply or not phone or not PHONE_ASK.search(comment_text or "") or re.search(r"\+?998\d", reply):
+        return reply
+    label = "Телефонимиз" if is_cyrillic(comment_text) else "Telefonimiz"
+    if re.search(r"[ыщ]", comment_text or "", re.I):
+        label = "Наш телефон"
+    return f"{label}: {phone} 😊"
+
+
+# family → [(foiz, qadoq nomi, narx matni)], eng kattasi birinchi — catalog_text to'ldiradi.
+_sale_packs: dict[str, list[tuple[float, str, str]]] = {}
+_PROMO_TALK = re.compile(r"aksiya|акция|chegirma|чегирма|скидк|[−-]\s?\d{1,2}\s?%|\d{1,2}\s?%", re.IGNORECASE)
+
+
+def _pack_size(name: str) -> str:
+    m = _PACK.search(name or "")
+    return re.sub(r"\s+", " ", m.group(0)).strip() if m else (name or "")
+
+
+def ensure_both_packs(reply: str) -> str:
+    """Aksiyadagi mahsulot (Steviya) tilga olinsa — eng katta chegirmali ikkala qadoq ham (egasi, 2026-11-28).
+    Prompt yetmadi: 29.11 da yana faqat 2 kg aytilgan."""
+    if not reply or not _PROMO_TALK.search(reply):
+        return reply
+    from translit import lat_to_cyr
+    low = reply.lower()
+    for fam, packs in _sale_packs.items():
+        if len(packs) < 2 or not (fam and (fam in low or lat_to_cyr(fam) in low or fam.replace("steviya", "stevia") in low
+                                           or (fam == "steviya" and "стевия" in low))):
+            continue
+        squeezed = re.sub(r"\s+", "", low)
+        sizes = [re.sub(r"\s+", "", _pack_size(n).lower()) for _, n, _ in packs[:2]]
+        have = [z in squeezed or lat_to_cyr(z) in squeezed for z in sizes]
+        if sum(have) != 1:
+            continue
+        pct, name, price = packs[have.index(False)]
+        cyr = is_cyrillic(reply)
+        size = _pack_size(name)
+        if cyr:
+            return f"{reply.rstrip()} {lat_to_cyr(size)} ҳам акцияда: {price} сўм (−{int(pct)}%)."
+        return f"{reply.rstrip()} {size} ham aksiyada: {price} so'm (−{int(pct)}%)."
+    return reply
 
 
 def ensure_order_path(comment_text: str | None, reply: str) -> str:
@@ -418,8 +484,10 @@ def is_cyrillic_uz(text: str) -> bool:
     return bool(re.search(r"[ўқғҳ]", text or "", re.I))
 
 
-def _recipe_hint() -> str:
+def _recipe_hint(text: str | None = None) -> str:
     import random
+    if text is not None and not _RECIPE_TOPIC.search(text):
+        return ""
     return ("\n\n" + RECIPE_HINT) if random.random() < RECIPE_HINT_SHARE else ""
 
 
@@ -432,7 +500,7 @@ def comment_prompt(c: dict) -> str:
     return (f"{platform} · {where}\nIzoh muallifi: {who}\n\n{post}"
             + (INTEREST_HINT + "\n" if is_interest(c.get("text")) else "")
             + f"IZOH:\n{(c.get('text') or '').strip()[:1500]}"
-            + (("\n\n" + c["folder"]) if c.get("folder") else "") + _recipe_hint())
+            + (("\n\n" + c["folder"]) if c.get("folder") else "") + _recipe_hint(c.get("text") or ""))
 
 
 def kb_block(kb: dict, catalog: str) -> str:
@@ -531,6 +599,7 @@ async def catalog_text() -> str:
     products = await database.admin_list_products(include_inactive=False)
     rows, sale = [], []
     sale_pct: list[tuple[float, str]] = []
+    packs: dict[str, list[tuple[float, str, str]]] = {}
     for p in sorted(products, key=lambda p: (p.get("category") or "", p.get("name") or "")):
         if p.get("b2b_only"):
             continue
@@ -543,6 +612,7 @@ async def catalog_text() -> str:
             pct = float(database.active_discount(p.get("discount_percent"), p.get("discount_until")) or 0)
             sale.append((pct, f"- {p.get('name')} — {price} so'm{note}"))
             sale_pct.append((pct, p.get("name") or ""))
+            packs.setdefault(family(p.get("name")), []).append((pct, p.get("name") or "", price))
     text = "\n".join(rows)
     # Egasi, 2026-11-26: aksiyadagini oddiy narx deb aytmasin, boshqa aksiyadagilarni ham aytsin.
     # 2026-11-28: eng katta chegirma birinchi; bir mahsulotning bir nechta qadog'i — birga.
@@ -552,6 +622,8 @@ async def catalog_text() -> str:
     families = sale_families(sale_pct)
     if families:
         text += "\n\nBIR MAHSULOTNING BIR NECHTA QADOG'I AKSIYADA\n" + "\n".join(families)
+    _sale_packs.clear()
+    _sale_packs.update({k: sorted(v, key=lambda x: -x[0]) for k, v in packs.items()})
     _catalog_cache = (time.monotonic(), text)
     return text
 
@@ -1089,6 +1161,7 @@ def finalize(comment_text: str | None, reply: str | None) -> str:
     text = _plural(text)
     text = _say_telegram(text, comment_text)
     text = ensure_order_path(comment_text, text)
+    text = ensure_both_packs(text)
     import ai_leak                     # ichki ma'lumot ochiq izohga chiqmasin (2026-11-27)
     text = ai_leak.strip(text)
     return in_script_of(comment_text, text).strip()

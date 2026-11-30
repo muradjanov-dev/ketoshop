@@ -61,7 +61,8 @@ from config import ADMIN_IDS
 logger = logging.getLogger(__name__)
 router = Router()
 
-ASK_ENABLED = os.getenv("AI_PORTRAIT_ASK", "1").strip() != "0"
+# Egasi, 2026-11-30: ism va yosh so'ralmaydi (suhbatni buzyapti); mijoz o'zi aytsa — yoziladi.
+ASK_ENABLED = os.getenv("AI_PORTRAIT_ASK", "0").strip() != "0"
 REPORT_ENABLED = os.getenv("PORTRAIT_REPORT", "1").strip() != "0"
 
 TZ_OFFSET = timedelta(hours=5)
@@ -275,7 +276,7 @@ def ask_hint(field: str) -> str:
 _ASK_PATTERNS = {
     "name": re.compile(r"ismingiz|qanday murojaat|исмингиз|қандай мурожаат|как (?:к вам )?обращаться|"
                        r"как вас зовут|ваше имя|your name|call you", re.IGNORECASE),
-    "age": re.compile(r"yoshingiz|necha yoshdasiz|nechchi yoshdasiz|ёшингиз|неча ёшдасиз|"
+    "age": re.compile(r"yoshingiz|yoshini bil|necha yoshdasiz|nechchi yoshdasiz|ёшингиз|неча ёшдасиз|"
                       r"сколько вам лет|ваш возраст|how old are you", re.IGNORECASE),
 }
 

@@ -60,10 +60,13 @@ class RecipeHintTest(unittest.TestCase):
 
     def test_hint_appears_only_sometimes(self):
         from unittest.mock import patch
-        c = {"platform": "ig", "text": "narxi qancha?"}
+        c = {"platform": "ig", "text": "bundan non pishirsa bo'ladimi?"}
         with patch("random.random", return_value=0.1):
             self.assertIn("retseptlar", comment_ai.comment_prompt(c))
         with patch("random.random", return_value=0.9):
             self.assertNotIn("ESLATMA", comment_ai.comment_prompt(c))
+        with patch("random.random", return_value=0.1):      # manzil/narx/rahmatga reklama yo'q (2026-11-30)
+            for text in ("Manzil", "Rahmat", "Нархи канча"):
+                self.assertNotIn("ESLATMA", comment_ai.comment_prompt(dict(c, text=text)))
         with patch("random.random", return_value=0.1):
             self.assertIn("Retseptlar", comment_ai.followup_prompt(dict(c, reply_text="..."), 40))
