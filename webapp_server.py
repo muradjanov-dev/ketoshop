@@ -1063,8 +1063,9 @@ async def api_savat(request: web.Request):
     lang = request.get("user_lang", "uz")
     sub = await oylik_savat.get(uid)
     return _json({
-        "allowed": True, "lang": lang, "tiers": [{"pieces": p, "percent": d} for p, d in oylik_savat.TIERS],
-        "min_pieces": oylik_savat.MIN_PIECES, "free_courier_pieces": oylik_savat.FREE_COURIER_PIECES,
+        "allowed": True, "lang": lang, "tiers": [{"sum": s, "percent": d} for s, d in oylik_savat.TIERS],
+        "min_sum": oylik_savat.MIN_SUM, "free_courier_sum": oylik_savat.FREE_COURIER_SUM,
+        "gift": await oylik_savat.gift_text(uid, lang),
         "catalog": await oylik_savat.catalog(lang),
         "subscription": {"items": sub["items"], "day": sub["day"], "delivery": sub["delivery"],
                          "status": sub["status"]} if sub else None,
@@ -1116,7 +1117,7 @@ async def api_savat_save(request: web.Request):
     if not oylik_savat.DAY_MIN <= day <= oylik_savat.DAY_MAX:
         return _json({"error": "day"}, status=400)
     if not quote["ready"]:
-        return _json({"error": "too_few", "min_pieces": oylik_savat.MIN_PIECES}, status=400)
+        return _json({"error": "too_small", "min_sum": oylik_savat.MIN_SUM}, status=400)
     if not delivery["phone"]:
         return _json({"error": "phone"}, status=400)
     if delivery["method"] != "pickup" and not delivery["address"]:

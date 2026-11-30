@@ -4,24 +4,27 @@ Egasi, 2026-11-27: kanalda "eng ko'p ishlatadigan 10 ta mahsulotingiz" deb
 so'ralgan edi. Shundan "oylik paket obunasi" g'oyasi chiqdi, keyin: "konstruktor
 qilish imkoni bormi? saytda qilsak va botda faqat juda qulay animatsiya bilan
 bo'lishi kerak kattalar ham tushunadigan harid savatiga mahsulot rasmlarini
-qo'shib". Chegirma: avval 5/8/10/11%, keyin "chegirma summasi ko'p ekan, 11+ ga
-10%, undan avvalgisiga 9%, undan avvalgisiga kamroq" — TIERS.
+qo'shib". Chegirma 2026-11-30 gacha dona soniga qarab edi (11 ta arzon mahsulotda
+zarar chiqardi); egasi: "mahsulot soniga emas balki summaga", "A variantni qil" — TIERS.
 "buni hozir saytda va botda faqat adminlarga ko'rinadigan qil ommaga chiqarma",
 "ishlatib testlab ko'raylik".
 
 Qanday ishlaydi
   * Saytda (webapp/savat.html): mijoz mahsulotlarni rasm bilan savatga
-    tashlaydi. Chegirma savatdagi DONA soniga qarab (TIERS). 10 donadan
-    Ketoshop kuryeri bepul: asosiy 25 000 olinmaydi, shahardan tashqaridagi km
-    haqi (courier_zone) odatdagidek. Oyning qaysi kuni kelishini tanlaydi
-    (1–28), qayerga yetkazishni tasdiqlaydi.
+    tashlaydi. Chegirma savatning do'kon narxidagi SUMMASIGA qarab (TIERS,
+    kamida MIN_SUM). FREE_COURIER_SUM dan kuryerning asosiy 25 000 i olinmaydi
+    (do'kondagi qoida bilan bir xil), shahardan tashqaridagi km haqi
+    (courier_zone) odatdagidek. Obuna chegirmasi allaqachon chegirmadagi va
+    foydasi MIN_MARGIN dan kam mahsulotlarga qo'shilmaydi (takes_discount).
+    Oyning qaysi kuni kelishini tanlaydi (1–28), qayerga yetkazishni tasdiqlaydi.
   * Botda: /oylik_savat — o'z savatining animatsiyasi (GIF: rasmlar birma-bir
     savatga tushadi) va katta tugmalar: ✅ Olib keling / ✏️ O'zgartirish /
     ⏭ Bu oy kerak emas / ⏸ To'xtatish. Kelish kunidan 2 kun oldin bot shu
     xabarni o'zi yuboradi (REMIND_DAYS_BEFORE). Buyurtma faqat mijoz
     «Olib keling» ni bosganda tuziladi, o'zi tuzilmaydi.
   * Buyurtma oddiy buyurtma kabi: ombordan ayriladi, adminlarga kartochka
-    keladi (izohda «📦 Oylik savat»). Mijozning oddiy savatiga tegilmaydi.
+    keladi (izohda «📦 Oylik savat»), sovg'a aksiyasi ham qo'shiladi
+    (gift_campaign). Mijozning oddiy savatiga tegilmaydi.
 
 Hozircha faqat adminlar (ADMIN_IDS) uchun: OYLIK_SAVAT_PUBLIC=1 qilinmaguncha
 saytda ham, botda ham boshqa hech kim ko'rmaydi.
@@ -39,16 +42,19 @@ import os
 from datetime import date, datetime, timedelta, timezone
 
 import database
+from config import FREE_DELIVERY_FROM
 
 logger = logging.getLogger(__name__)
 
 PUBLIC = os.getenv("OYLIK_SAVAT_PUBLIC", "0").strip() == "1"
 
-# (kamida shuncha dona, chegirma %) — kattasidan boshlab.
-# 2026-11-28: "7% -> 6%, 9 > 7%, 10 -> 9%, 10+ uchun 10%" — 8 ta 6%, yangi 9 ta 7%.
-TIERS = ((11, 10), (10, 9), (9, 7), (8, 6), (5, 4))
-MIN_PIECES = 5
-FREE_COURIER_PIECES = 10
+# (savat summasi do'kon narxida kamida shuncha so'm, chegirma %) — kattasidan boshlab.
+# Egasi, 2026-11-30, A variant: 300 000 — 2%, 500 000 — 3%, 800 000 — 5% va bepul
+# kuryer, 1 000 000 — 6% va bepul kuryer.
+TIERS = ((1_000_000, 6), (800_000, 5), (500_000, 3), (300_000, 2))
+MIN_SUM = TIERS[-1][0]
+FREE_COURIER_SUM = FREE_DELIVERY_FROM
+MIN_MARGIN = 0.20
 MAX_LINES = 40
 MAX_QTY = 20
 DAY_MIN, DAY_MAX = 1, 28
@@ -63,7 +69,8 @@ FEATURED = (
     "eritritol 500", "steviya 200", "himalay tuz 1000", "no'xat uni 1kg",
     "zig'ir uni 500", "kepak. -o",
 )
-MINI = FEATURED[:1] + ("eritritol 500", "steviya 200", "zig'ir uni 500", "himalay tuz 1000")
+# Kichik savat ham MIN_SUM dan oshsin.
+MINI = FEATURED[:2] + ("eritritol 500", "steviya 200", "zig'ir uni 500", "himalay tuz 1000", "no'xat uni 1kg")
 
 _table_ready = False
 
@@ -100,20 +107,28 @@ async def _ensure(conn) -> None:
 
 # ───────────────────────── narx ─────────────────────────
 
-def tier_percent(pieces: float) -> int:
+def tier_percent(total: float) -> int:
     for need, percent in TIERS:
-        if pieces >= need:
+        if total >= need:
             return percent
     return 0
 
 
-def next_tier(pieces: float) -> dict | None:
-    """Keyingi pog'ona: {need: yana nechta, percent} yoki None (eng yuqorisida)."""
+def next_tier(total: float) -> dict | None:
+    """Keyingi pog'ona: {need: yana necha so'm, percent} yoki None (eng yuqorisida)."""
     for need, percent in sorted(TIERS):
-        if pieces < need:
-            return {"need": int(need - pieces + 0.999), "percent": percent,
-                    "free_courier": need >= FREE_COURIER_PIECES}
+        if total < need:
+            return {"need": int(round(need - total)), "percent": percent,
+                    "free_courier": need >= FREE_COURIER_SUM}
     return None
+
+
+def takes_discount(product: dict) -> bool:
+    """Obuna chegirmasi shu mahsulotga qo'shiladimi: hozir chegirmada bo'lmasa va
+    foydasi kamida MIN_MARGIN bo'lsa. Kirim narxi yozilmagan — qo'shilmaydi."""
+    full, shelf = float(product.get("price") or 0), _shelf(product)
+    cost = float(product.get("cost_price") or 0)
+    return shelf > 0 and shelf >= full and cost > 0 and (shelf - cost) / shelf >= MIN_MARGIN
 
 
 def _shelf(product: dict) -> float:
@@ -135,57 +150,60 @@ def clean_items(raw) -> list[dict]:
 
 
 def price(items: list[dict], products: dict[int, dict], delivery: dict | None = None) -> dict:
-    """Savat narxi: har qator chegirma bilan, yetkazish, jami va mijoz qancha tejaydi."""
+    """Savat narxi: chegirma, yetkazish, jami va mijoz qancha tejaydi (do'kondan
+    xuddi shu savatni oddiy buyurtma qilganga nisbatan)."""
     delivery = delivery or {}
-    lines, shelf_total, pieces = [], 0.0, 0
-    for it in items:
-        p = products.get(it["product_id"])
-        if not p or not p.get("is_active"):
-            continue
-        pieces += it["quantity"]
-    percent = tier_percent(pieces)
-    for it in items:
-        p = products.get(it["product_id"])
-        if not p or not p.get("is_active"):
-            continue
+    active = [(it, products[it["product_id"]]) for it in items
+              if (products.get(it["product_id"]) or {}).get("is_active")]
+    shelf_total = sum(_shelf(p) * it["quantity"] for it, p in active)
+    percent = tier_percent(shelf_total)
+    lines, fixed = [], 0
+    for it, p in active:
         shelf = _shelf(p)
-        final = round(shelf * (100 - percent) / 100) if percent else shelf
         line = {"product_id": int(p["id"]), "name": p.get("name"), "quantity": it["quantity"],
-                "price": float(final), "unit": p.get("unit") or "", "seller_id": p.get("seller_id")}
-        if percent:
+                "price": shelf, "unit": p.get("unit") or "", "seller_id": p.get("seller_id")}
+        if not takes_discount(p):
+            fixed += 1
+        elif percent:
+            line["price"] = float(round(shelf * (100 - percent) / 100))
             line["original_price"] = shelf
             line["discount_percent"] = percent
         lines.append(line)
-        shelf_total += shelf * it["quantity"]
     subtotal = sum(l["price"] * l["quantity"] for l in lines)
     method = delivery.get("method") or "self"
     lat, lng = delivery.get("lat"), delivery.get("lng")
     from handlers.cart import SELF_DELIVERY_FEE, delivery_fee_for
-    fee, saved_delivery = 0, 0
+    fee, free = 0, False
     if method == "self":
-        import courier_zone
-        extra = courier_zone.extra_fee(lat, lng)
-        normal = delivery_fee_for("self", subtotal, lat=lat, lng=lng)
-        if pieces >= FREE_COURIER_PIECES:
-            fee = extra
-            saved_delivery = max(0, normal - extra)
-        else:
-            fee = normal
+        # The shop's own threshold, on the same (undiscounted) sum — so our
+        # discount never pushes a basket back under it.
+        free = shelf_total >= FREE_COURIER_SUM
+        fee = delivery_fee_for("self", max(shelf_total, FREE_COURIER_SUM) if free else subtotal, lat=lat, lng=lng)
     elif method == "uzpost":
         import regions
         import uzpost
         far = uzpost.is_far(regions.region_from_pin(lat, lng) or regions.region_from_text(delivery.get("address")))
         fee = delivery_fee_for("uzpost", subtotal, items=lines, far=far)
-    savings = round(shelf_total - subtotal) + saved_delivery
+    # The free courier is the shop's for everyone — it is not counted as our saving.
+    savings = round(shelf_total - subtotal)
+    pieces = sum(it["quantity"] for it, _ in active)
     return {
-        "lines": lines, "pieces": pieces, "percent": percent, "next": next_tier(pieces),
+        "lines": lines, "pieces": pieces, "percent": percent, "next": next_tier(shelf_total), "fixed": fixed,
         "shelf_total": round(shelf_total), "subtotal": round(subtotal),
-        "delivery_fee": int(fee), "delivery_saved": int(saved_delivery),
-        "free_courier": pieces >= FREE_COURIER_PIECES and method == "self",
+        "delivery_fee": int(fee), "free_courier": free,
         "total": round(subtotal + fee), "savings": savings, "savings_year": savings * 12,
-        "ready": pieces >= MIN_PIECES, "min_pieces": MIN_PIECES,
-        "self_fee": SELF_DELIVERY_FEE,
+        "ready": shelf_total >= MIN_SUM, "min_sum": MIN_SUM, "self_fee": SELF_DELIVERY_FEE,
     }
+
+
+async def gift_text(user_id: int, lang: str) -> str:
+    """The gift campaign's line — only for someone whose order really gets it."""
+    try:
+        import gift_campaign
+        return await gift_campaign.card_line(lang) if gift_campaign.is_eligible_user(user_id) else ""
+    except Exception:
+        logger.warning("Oylik savat: gift line failed", exc_info=True)
+        return ""
 
 
 async def products_for(items: list[dict]) -> dict[int, dict]:
@@ -299,7 +317,7 @@ async def catalog(lang: str) -> dict:
         products.append({
             "id": p["id"], "name": localize_product_text(p.get("name"), p.get("name_ru"), lang),
             "price": round(shelf), "unit": p.get("unit") or "", "stock": float(p.get("quantity") or 0),
-            "category": p.get("category"), "photo_url": photo_url(p.get("image_url") or p.get("photo_id")),
+            "no_discount": not takes_discount(p), "category": p.get("category"), "photo_url": photo_url(p.get("image_url") or p.get("photo_id")),
             "raw_name": (p.get("name") or "").lower(),
         })
 
@@ -367,10 +385,13 @@ async def place_order(bot, user_id: int) -> dict:
         office = await uzpost.nearest_office(delivery["lat"], delivery["lng"]) if delivery["lat"] else None
         post_office = uzpost.office_line(office) or uzpost.index_in_text(address)
     note = f"📦 Oylik savat (obuna) · {quote['pieces']} dona · −{quote['percent']}%"
+    # The gift every bot order gets (100 gr Eritritol) — at 0 so'm, so the total stays.
+    import gift_campaign
+    order_items = quote["lines"] + await gift_campaign.gift_lines(user_id, quote["lines"])
     try:
         order_id, low_stock = await database.create_order(
             user_id=user_id, customer_name=delivery["name"] or "—", phone=delivery["phone"],
-            address=address, items=quote["lines"], total=quote["total"], payment_method="cash",
+            address=address, items=order_items, total=quote["total"], payment_method="cash",
             latitude=delivery["lat"], longitude=delivery["lng"], delivery_method=delivery["method"],
             address_note=note, post_office=post_office, clear_cart=False, **pickup)
     except database.InsufficientStockError as exc:
@@ -381,7 +402,7 @@ async def place_order(bot, user_id: int) -> dict:
     from handlers.cart import _notify_sellers, notify_low_stock, send_order_thanks
     if low_stock:
         await notify_low_stock(bot, low_stock)
-    await _notify_sellers(bot, order_id, quote["lines"], {
+    await _notify_sellers(bot, order_id, order_items, {
         "placed": "bot", "customer_name": delivery["name"], "phone": delivery["phone"],
         "secondary_phone": None, "address": address, "address_note": note, "total": quote["total"],
         "latitude": delivery["lat"], "longitude": delivery["lng"], "user_id": user_id,
@@ -506,8 +527,8 @@ async def gif_for(bot, items: list[dict], products: dict[int, dict], quote: dict
         p = products.get(it["product_id"]) or {}
         photos.append(await _image_bytes(bot, p.get("image_url") or p.get("photo_id")))
     try:
-        return render_gif(photos, quote["percent"], quote["total"],
-                          quote["shelf_total"] + quote["delivery_fee"] + quote["delivery_saved"])
+        return render_gif(photos, quote["percent"] if quote["savings"] else 0, quote["total"],
+                          quote["shelf_total"] + quote["delivery_fee"])
     except Exception:
         logger.warning("Oylik savat GIF failed", exc_info=True)
         return None
@@ -519,6 +540,8 @@ TEXTS = {
     "uz": {
         "title": "📦 <b>Oylik savatingiz</b>",
         "pieces": "{pieces} ta mahsulot · <b>−{percent}%</b> chegirma",
+        "pieces_only": "{pieces} ta mahsulot",
+        "fixed": "ℹ️ Chegirmadagi va ayrim mahsulotlarga obuna chegirmasi qo'shilmaydi",
         "total": "💰 Har oy: <b>{total} so'm</b>",
         "shelf": "Do'konda: <s>{shelf} so'm</s>",
         "savings": "💚 Siz har oy <b>{savings} so'm</b> tejaysiz (yiliga {year} so'm)",
@@ -526,8 +549,9 @@ TEXTS = {
         "when": "📅 Har oy {day}-sanada · keyingisi: {next}",
         "paused": "⏸ Hozir to'xtatilgan",
         "none": ("📦 <b>Oylik savat</b>\n\nKerakli mahsulotlarni bir marta yig'ing, har oy o'zi uyingizga "
-                 "keladi. Qancha ko'p bo'lsa, shuncha arzon:\n"
-                 "• 5 ta — −4%\n• 8 ta — −6%\n• 9 ta — −7%\n• 10 ta — −9% va bepul yetkazish\n• 11 ta va ko'p — −10%"),
+                 "keladi. Savat qancha katta bo'lsa, chegirma shuncha ko'p:\n"
+                 "• 300 000 so'mdan — −2%\n• 500 000 so'mdan — −3%\n• 800 000 so'mdan — −5% va bepul yetkazish\n"
+                 "• 1 000 000 so'mdan — −6% va bepul yetkazish"),
         "btn_build": "📦 Savatni yig'ish",
         "btn_order": "✅ Olib keling",
         "btn_edit": "✏️ O'zgartirish",
@@ -540,13 +564,15 @@ TEXTS = {
         "paused_ok": "⏸ Obuna to'xtatildi. Xohlagan payt «▶️ Qayta yoqish» ni bosing.",
         "resumed": "▶️ Obuna yana yoqildi.",
         "stock": "⚠️ «{name}» yetarli emas (bor: {available}). Savatni o'zgartirib qayta bosing.",
-        "not_ready": "⚠️ Savatda kamida 5 ta mahsulot, telefon va manzil bo'lishi kerak — «✏️ O'zgartirish».",
+        "not_ready": "⚠️ Savat kamida 300 000 so'm bo'lishi, telefon va manzil yozilishi kerak — «✏️ O'zgartirish».",
         "no_webapp": "Sayt manzili sozlanmagan (WEBAPP_URL).",
         "test_note": "🧪 Sinov: hozircha faqat adminlar ko'radi.",
     },
     "ru": {
         "title": "📦 <b>Ваша ежемесячная корзина</b>",
         "pieces": "{pieces} товаров · скидка <b>−{percent}%</b>",
+        "pieces_only": "{pieces} товаров",
+        "fixed": "ℹ️ На товары со скидкой и некоторые другие скидка подписки не действует",
         "total": "💰 Каждый месяц: <b>{total} сум</b>",
         "shelf": "В магазине: <s>{shelf} сум</s>",
         "savings": "💚 Вы экономите <b>{savings} сум</b> в месяц ({year} сум в год)",
@@ -554,8 +580,9 @@ TEXTS = {
         "when": "📅 Каждый месяц {day}-го · следующая: {next}",
         "paused": "⏸ Сейчас на паузе",
         "none": ("📦 <b>Ежемесячная корзина</b>\n\nСоберите нужные продукты один раз — каждый месяц они "
-                 "сами приедут к вам. Чем больше, тем выгоднее:\n"
-                 "• 5 шт — −4%\n• 8 шт — −6%\n• 9 шт — −7%\n• 10 шт — −9% и бесплатная доставка\n• 11 шт и больше — −10%"),
+                 "сами приедут к вам. Чем больше корзина, тем больше скидка:\n"
+                 "• от 300 000 сум — −2%\n• от 500 000 сум — −3%\n• от 800 000 сум — −5% и бесплатная доставка\n"
+                 "• от 1 000 000 сум — −6% и бесплатная доставка"),
         "btn_build": "📦 Собрать корзину",
         "btn_order": "✅ Привезите",
         "btn_edit": "✏️ Изменить",
@@ -568,7 +595,7 @@ TEXTS = {
         "paused_ok": "⏸ Подписка остановлена. Нажмите «▶️ Включить снова», когда захотите.",
         "resumed": "▶️ Подписка снова включена.",
         "stock": "⚠️ «{name}» недостаточно (есть: {available}). Измените корзину и нажмите снова.",
-        "not_ready": "⚠️ В корзине должно быть минимум 5 товаров, телефон и адрес — «✏️ Изменить».",
+        "not_ready": "⚠️ Корзина должна быть от 300 000 сум, нужны телефон и адрес — «✏️ Изменить».",
         "no_webapp": "Адрес сайта не настроен (WEBAPP_URL).",
         "test_note": "🧪 Тест: пока видят только админы.",
     },
@@ -584,17 +611,21 @@ def t(key: str, lang: str, **kw) -> str:
     return text
 
 
-def summary_text(sub: dict, quote: dict, lang: str, today: date) -> str:
+def summary_text(sub: dict, quote: dict, lang: str, today: date, gift: str = "") -> str:
     lines = [t("title", lang), ""]
     for l in quote["lines"]:
         lines.append(f"• {html.escape(str(l['name']))} × {l['quantity']}")
-    lines += ["", t("pieces", lang, pieces=quote["pieces"], percent=quote["percent"]),
-              t("total", lang, total=_som(quote["total"])),
-              t("shelf", lang, shelf=_som(quote["shelf_total"] + quote["delivery_fee"] + quote["delivery_saved"]))]
+    lines += ["", t("pieces" if quote["savings"] else "pieces_only", lang, pieces=quote["pieces"],
+                    percent=quote["percent"]), t("total", lang, total=_som(quote["total"]))]
     if quote["savings"]:
+        lines.append(t("shelf", lang, shelf=_som(quote["shelf_total"] + quote["delivery_fee"])))
         lines.append(t("savings", lang, savings=_som(quote["savings"]), year=_som(quote["savings_year"])))
     if quote["free_courier"]:
         lines.append(t("free", lang))
+    if gift:
+        lines.append(gift)
+    if quote["percent"] and quote["fixed"]:
+        lines.append(t("fixed", lang))
     lines.append(t("when", lang, day=sub["day"], next=next_date(int(sub["day"]), today).strftime("%d.%m")))
     if sub.get("status") != "active":
         lines.append(t("paused", lang))
@@ -649,7 +680,7 @@ async def send_card(bot, user_id: int, lang: str, head: str | None = None) -> No
     items = clean_items(sub["items"])
     products = await products_for(items)
     quote = price(items, products, clean_delivery(sub.get("delivery")))
-    text = summary_text(sub, quote, lang, datetime.now(TZ).date())
+    text = summary_text(sub, quote, lang, datetime.now(TZ).date(), await gift_text(user_id, lang))
     if head:
         text = head + "\n\n" + text
     kb = keyboard(sub, lang)

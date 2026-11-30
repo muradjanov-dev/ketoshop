@@ -40,7 +40,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--sun); outli
 
 /* ── start ── */
 .start { display: grid; gap: 14px; padding-block: 20px 8px; }
-.ladder { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .ladder .rung b { font-size: 18px; }
 .rung { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 6px; text-align: center; }
 .rung b { display: block; font-family: var(--display); font-size: 22px; color: var(--leaf); }
@@ -75,7 +75,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--sun); outli
 .bar .tick { position: absolute; top: -4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line);
   font-size: 10px; font-weight: 800; display: grid; place-items: center; }
 .bar .tick.on { background: var(--leaf); border-color: var(--leaf); color: #fff; }
-.ticks { position: relative; height: 18px; font-size: 12px; color: var(--hint); }
+.ticks { position: relative; height: 34px; font-size: 12px; line-height: 1.3; color: var(--hint); text-align: center; }
+.ticks b { display: block; color: var(--text); }
 .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .next { font-size: 15px; font-weight: 600; background: var(--sun-soft); border-radius: 12px; padding: 6px 10px; margin-top: 4px; }
 .next.done { background: var(--leaf-soft); color: var(--leaf); }
@@ -210,46 +211,48 @@ if (tg && tg.colorScheme === 'dark') document.documentElement.setAttribute('data
 const T = {
   uz: {
     soon: "📦 Oylik savat tez orada ochiladi.", err: "Ulanib bo'lmadi. Qayta urinib ko'ring.",
-    title: "Oylik savat", lead: "Kerakli mahsulotlarni bir marta yig'ing — har oy o'zi uyingizga keladi. Qancha ko'p bo'lsa, shuncha arzon.",
-    pcs: "ta", free: "+ bepul yetkazish",
-    standart: "Odamlar tanlagan 10 ta", standartSub: "Kanaldagi so'rovda eng ko'p yozilganlar · −9% va bepul yetkazish",
-    mini: "Kichik savat — 5 ta", miniSub: "Eng zarurlari · −4%", own: "O'zim yig'aman", ownSub: "Rasmlarga qarab tanlayman",
+    title: "Oylik savat", lead: "Kerakli mahsulotlarni bir marta yig'ing — har oy o'zi uyingizga keladi. Savat qancha katta bo'lsa, chegirma shuncha ko'p.",
+    pcs: "ta", k: "ming", mln: "mln", free: "800 000 so'mdan yetkazish bepul",
+    standart: "Odamlar tanlagan savat", standartSub: "Kanaldagi so'rovda eng ko'p yozilganlar",
+    mini: "Kichik savat", miniSub: "Eng zarurlari", own: "O'zim yig'aman", ownSub: "Rasmlarga qarab tanlayman",
     featured: "⭐ Ko'p oladi", all: "Hammasi", search: "Qidirish: bodom, steviya…", add: "Savatga qo'shish", addWord: "Qo'shish",
     added: "savatga tushdi ✓", removed: "bittasi olindi", cheer: "Zo'r! Endi −{p}% chegirma", viewLab: "Ko'rinish",
     v8Hint: "Rasmni bosing — savatga tushadi. Kamaytirish uchun qizil «−».",
     viewNames: { v2: "Katta rasmlar (2 ta)", v4: "4 tadan", v8: "8 tadan, faqat rasm", list: "Ro'yxat" },
-    perMonth: "har oy", save: "Har oy {s} tejaysiz", needMore: "Yana {n} ta qo'shing — {p}% chegirma",
-    needFree: "Yana {n} ta qo'shing — {p}% chegirma va bepul yetkazish", minNeed: "Kamida {n} ta mahsulot tanlang",
-    top: "Eng katta chegirma — 10% 🎉", next: "Davom etish →", back: "← Orqaga",
+    perMonth: "har oy", save: "Har oy {s} tejaysiz", needMore: "Yana {n} qo'shsangiz — {p}% chegirma",
+    needFree: "Yana {n} qo'shsangiz — {p}% chegirma va bepul yetkazish", minNeed: "Obuna {m} dan: yana {n} qo'shsangiz — {p}% chegirma",
+    fixed: "Chegirmadagi va ayrim mahsulotlarga obuna chegirmasi qo'shilmaydi.",
+    top: "Eng katta chegirma — {p}% 🎉", next: "Davom etish →", back: "← Orqaga",
     dayH: "Har oy qaysi kuni olib kelaylik?", wayH: "Qanday olasiz?", self: "Kuryer uyga olib keladi", pickup: "Do'kondan o'zim olaman",
     uzpost: "Pochta orqali (viloyatlar)", name: "Ismingiz", phone: "Telefon", address: "Manzil",
     addressPh: "Shahar, ko'cha, uy", sumH: "Hisob", goods: "Mahsulotlar", discount: "Chegirma", delivery: "Yetkazish",
     freeW: "bepul", total: "Har oy to'laysiz", yearly: "Yiliga {s} tejaysiz",
     saveBtn: "✅ Obunani saqlash", saving: "Saqlanmoqda…", doneH: "Savatingiz tayyor!",
     doneP: "Botga qarang — savatingiz rasmini yubordik. Har oy {d}-sanadan 2 kun oldin eslatamiz.", close: "Yopish",
-    eDay: "Kunni tanlang", ePhone: "Telefon raqamni yozing", eAddr: "Manzilni yozing", eFew: "Kamida 5 ta mahsulot kerak",
+    eDay: "Kunni tanlang", ePhone: "Telefon raqamni yozing", eAddr: "Manzilni yozing", eFew: "Savat kamida {m} bo'lishi kerak",
     som: "so'm", test: "🧪 Sinov — faqat adminlar ko'radi", edit: "Savatni o'zgartirish",
   },
   ru: {
     soon: "📦 Ежемесячная корзина скоро откроется.", err: "Не удалось подключиться. Попробуйте ещё раз.",
-    title: "Ежемесячная корзина", lead: "Соберите нужные продукты один раз — каждый месяц они сами приедут к вам. Чем больше, тем выгоднее.",
-    pcs: "шт", free: "+ бесплатная доставка",
-    standart: "10 продуктов, которые выбрали люди", standartSub: "Самые популярные из опроса в канале · −9% и бесплатная доставка",
-    mini: "Маленькая корзина — 5 шт", miniSub: "Самое нужное · −4%", own: "Соберу сам", ownSub: "Выберу по фото",
+    title: "Ежемесячная корзина", lead: "Соберите нужные продукты один раз — каждый месяц они сами приедут к вам. Чем больше корзина, тем больше скидка.",
+    pcs: "шт", k: "тыс.", mln: "млн", free: "от 800 000 сум доставка бесплатно",
+    standart: "Корзина, которую выбрали люди", standartSub: "Самые популярные из опроса в канале",
+    mini: "Маленькая корзина", miniSub: "Самое нужное", own: "Соберу сам", ownSub: "Выберу по фото",
     featured: "⭐ Часто берут", all: "Все", search: "Поиск: миндаль, стевия…", add: "Добавить в корзину", addWord: "Добавить",
     added: "в корзине ✓", removed: "одну убрали", cheer: "Отлично! Теперь скидка −{p}%", viewLab: "Вид",
     v8Hint: "Нажмите на фото — оно попадёт в корзину. Убрать — красный «−».",
     viewNames: { v2: "Крупные фото (по 2)", v4: "По 4", v8: "По 8, только фото", list: "Список" },
-    perMonth: "в месяц", save: "Экономия {s} в месяц", needMore: "Добавьте ещё {n} — скидка {p}%",
-    needFree: "Добавьте ещё {n} — скидка {p}% и бесплатная доставка", minNeed: "Выберите минимум {n} товаров",
-    top: "Самая большая скидка — 10% 🎉", next: "Дальше →", back: "← Назад",
+    perMonth: "в месяц", save: "Экономия {s} в месяц", needMore: "Ещё {n} — и скидка {p}%",
+    needFree: "Ещё {n} — скидка {p}% и бесплатная доставка", minNeed: "Подписка от {m}: ещё {n} — и скидка {p}%",
+    fixed: "На товары со скидкой и некоторые другие скидка подписки не действует.",
+    top: "Самая большая скидка — {p}% 🎉", next: "Дальше →", back: "← Назад",
     dayH: "Какого числа привозить каждый месяц?", wayH: "Как получите?", self: "Курьер привезёт домой", pickup: "Заберу из магазина",
     uzpost: "Почтой (регионы)", name: "Ваше имя", phone: "Телефон", address: "Адрес",
     addressPh: "Город, улица, дом", sumH: "Расчёт", goods: "Товары", discount: "Скидка", delivery: "Доставка",
     freeW: "бесплатно", total: "Платите в месяц", yearly: "Экономия в год: {s}",
     saveBtn: "✅ Сохранить подписку", saving: "Сохраняем…", doneH: "Корзина готова!",
     doneP: "Загляните в бот — мы отправили фото корзины. Напомним за 2 дня до {d}-го числа.", close: "Закрыть",
-    eDay: "Выберите день", ePhone: "Укажите телефон", eAddr: "Укажите адрес", eFew: "Нужно минимум 5 товаров",
+    eDay: "Выберите день", ePhone: "Укажите телефон", eAddr: "Укажите адрес", eFew: "Корзина должна быть от {m}",
     som: "сум", test: "🧪 Тест — видят только админы", edit: "Изменить корзину",
   },
 };
@@ -273,19 +276,31 @@ function api(path, body) {
 }
 
 /* ── pricing, instantly on the phone; the server's quote replaces it ── */
-function tier(pieces) { for (const t of S.data.tiers) if (pieces >= t.pieces) return t.percent; return 0; }
-function nextTier(pieces) {
-  const up = S.data.tiers.slice().sort((a, b) => a.pieces - b.pieces).find(t => pieces < t.pieces);
-  return up ? { need: up.pieces - pieces, percent: up.percent, free: up.pieces >= S.data.free_courier_pieces } : null;
+function tier(sum) { for (const t of S.data.tiers) if (sum >= t.sum) return t.percent; return 0; }
+function nextTier(sum) {
+  const up = S.data.tiers.slice().sort((a, b) => a.sum - b.sum).find(t => sum < t.sum);
+  return up ? { need: up.sum - sum, percent: up.percent, free: up.sum >= S.data.free_courier_sum } : null;
+}
+const short = n => n >= 1e6 ? (n / 1e6) + ' ' + L.mln : (n / 1e3) + ' ' + L.k;
+const few = () => L.eFew.replace('{m}', fmt(S.data.min_sum));
+const topText = () => L.top.replace('{p}', S.data.tiers[0].percent);
+function nextText(lq) {
+  const nx = lq.next;
+  const tpl = lq.shelf_total < S.data.min_sum ? L.minNeed
+    : nx.free && lq.shelf_total < S.data.free_courier_sum ? L.needFree : L.needMore;
+  return tpl.replace('{m}', fmt(S.data.min_sum)).replace('{n}', fmt(nx.need)).replace('{p}', nx.percent);
 }
 const byId = id => S.data.catalog.products.find(p => p.id === id);
 function local() {
   let pieces = 0, shelf = 0;
   S.items.forEach((q, id) => { const p = byId(id); if (p) { pieces += q; shelf += p.price * q; } });
-  const pct = tier(pieces);
+  const pct = tier(shelf);
   let sub = 0;
-  S.items.forEach((q, id) => { const p = byId(id); if (p) sub += Math.round(p.price * (100 - pct) / 100) * q; });
-  return { pieces, percent: pct, shelf_total: shelf, subtotal: sub, savings: shelf - sub, next: nextTier(pieces) };
+  S.items.forEach((q, id) => {
+    const p = byId(id);
+    if (p) sub += (p.no_discount ? p.price : Math.round(p.price * (100 - pct) / 100)) * q;
+  });
+  return { pieces, percent: pct, shelf_total: shelf, subtotal: sub, savings: shelf - sub, next: nextTier(shelf) };
 }
 function itemsBody() { return [...S.items].map(([product_id, quantity]) => ({ product_id, quantity })); }
 function requote() {
@@ -318,16 +333,21 @@ function boot() {
 
 function start() {
   dock.hidden = true;
-  const rungs = S.data.tiers.slice().sort((a, b) => a.pieces - b.pieces).map(t =>
-    `<div class="rung"><b>−${t.percent}%</b><span>${t.pieces}${t.pieces >= 11 ? '+' : ''} ${L.pcs}</span></div>`).join('');
+  const rungs = S.data.tiers.slice().sort((a, b) => a.sum - b.sum).map(t =>
+    `<div class="rung"><b>−${t.percent}%</b><span>${short(t.sum)}+</span></div>`).join('');
+  // What is in a ready basket and what it costs — from today's shelf, never a fixed promise.
+  const about = (k, txt) => {
+    const ps = (S.data.catalog.presets[k] || []).map(byId).filter(Boolean);
+    return ps.length ? `${txt} · ${ps.length} ${L.pcs} · ${fmt(ps.reduce((s, p) => s + p.price, 0))}` : txt;
+  };
   app.innerHTML = `<div class="start">
     ${S.data.test ? `<span class="test">${esc(L.test)}</span>` : ''}
     <h1>📦 ${esc(L.title)}</h1>
     <p class="hint" style="margin:0">${esc(L.lead)}</p>
     <div class="ladder">${rungs}</div>
-    <p class="hint" style="margin:-4px 0 4px;text-align:center">10 ${L.pcs} ${esc(L.free)}</p>
-    <button class="choice star" data-pre="standart"><span class="ico">⭐</span><span><b>${esc(L.standart)}</b><small>${esc(L.standartSub)}</small></span></button>
-    <button class="choice" data-pre="mini"><span class="ico">🧺</span><span><b>${esc(L.mini)}</b><small>${esc(L.miniSub)}</small></span></button>
+    <p class="hint" style="margin:-4px 0 4px;text-align:center">🚚 ${esc(L.free)}</p>
+    <button class="choice star" data-pre="standart"><span class="ico">⭐</span><span><b>${esc(L.standart)}</b><small>${esc(about('standart', L.standartSub))}</small></span></button>
+    <button class="choice" data-pre="mini"><span class="ico">🧺</span><span><b>${esc(L.mini)}</b><small>${esc(about('mini', L.miniSub))}</small></span></button>
     <button class="choice" data-pre="own"><span class="ico">✋</span><span><b>${esc(L.own)}</b><small>${esc(L.ownSub)}</small></span></button>
   </div>`;
   app.querySelectorAll('[data-pre]').forEach(b => b.addEventListener('click', () => {
@@ -385,6 +405,7 @@ function visible() {
 
 function cardHtml(p, pct) {
   const q = S.items.get(p.id) || 0, star = S.data.catalog.featured.includes(p.id);
+  if (p.no_discount) pct = 0;
   const now = pct ? Math.round(p.price * (100 - pct) / 100) : p.price;
   const photo = p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" loading="lazy">` : '<span class="noimg">🛍</span>';
   if (S.view === 'v8') {
@@ -503,7 +524,7 @@ function cheer(pct) {
   const n = document.createElement('div');
   n.className = 'cheer'; n.setAttribute('role', 'status');
   const nx = local().next;
-  n.innerHTML = `🎉 ${esc(L.cheer.replace('{p}', pct))}` + (nx ? `<small>${esc((nx.free && local().pieces < S.data.free_courier_pieces ? L.needFree : L.needMore).replace('{n}', nx.need).replace('{p}', nx.percent))}</small>` : `<small>${esc(L.top)}</small>`);
+  n.innerHTML = `🎉 ${esc(L.cheer.replace('{p}', pct))}` + `<small>${esc(nx ? nextText(local()) : topText())}</small>`;
   document.body.appendChild(n);
   try { tg.HapticFeedback.notificationOccurred('success'); } catch (e) {}
   if (!reduced()) n.animate([{ opacity: 0, transform: 'translate(-50%, -24px) scale(.9)' }, { opacity: 1, transform: 'translate(-50%, 0) scale(1.04)', offset: .6 },
@@ -514,18 +535,17 @@ function cheer(pct) {
 
 function paintTop() {
   const top = $('#top'); if (!top) return;
-  const lq = local(), sq = S.quote && S.quote.pieces === lq.pieces ? S.quote : null;
+  const lq = local(), sq = S.quote && S.quote.pieces === lq.pieces && S.quote.shelf_total === Math.round(lq.shelf_total) ? S.quote : null;
   const total = sq ? sq.subtotal : lq.subtotal, shelf = sq ? sq.shelf_total : lq.shelf_total, pct = lq.percent;
   const savings = sq ? sq.savings : lq.savings;
   const imgs = []; S.items.forEach((q, id) => { const p = byId(id); if (p) for (let i = 0; i < q && imgs.length < 9; i++) imgs.push(p); });
   const extra = lq.pieces - imgs.length;
   const heap = imgs.map(p => p.photo_url ? `<img src="${esc(p.photo_url)}" alt="">` : '<i>🛍</i>').join('') + (extra > 0 ? `<i>+${extra}</i>` : '');
-  const maxP = 12, ticks = S.data.tiers.map(t => t.pieces).sort((a, b) => a - b);
+  const maxP = S.data.tiers[0].sum * 1.1, ticks = S.data.tiers.map(t => t.sum).sort((a, b) => a - b);
   const nx = lq.next;
   let msg;
-  if (lq.pieces < S.data.min_pieces) msg = `<div class="next">${esc(L.minNeed.replace('{n}', S.data.min_pieces))}</div>`;
-  else if (nx) msg = `<div class="next">${esc((nx.free && lq.pieces < S.data.free_courier_pieces ? L.needFree : L.needMore).replace('{n}', nx.need).replace('{p}', nx.percent))}</div>`;
-  else msg = `<div class="next done">${esc(L.top)}</div>`;
+  if (nx) msg = `<div class="next">${esc(nextText(lq))}</div>`;
+  else msg = `<div class="next done">${esc(topText())}</div>`;
   top.innerHTML = `<div class="top-row">
       <div class="basket" aria-hidden="true"><div class="heap">${heap}</div>
         <svg viewBox="0 0 112 70"><path d="M22 8 Q56 -24 90 8" fill="none" stroke="var(--basket-rim)" stroke-width="6" stroke-linecap="round"/>
@@ -533,20 +553,20 @@ function paintTop() {
           <path d="M14 34 H98 M17 48 H95 M20 60 H92" stroke="var(--basket-rim)" stroke-width="2.5"/>
           <path d="M34 22 L38 66 M56 22 V66 M78 22 L74 66" stroke="var(--basket-rim)" stroke-width="2"/></svg>
         <span class="count">${lq.pieces}</span></div>
-      <div class="nums"><div><span class="total">${fmt(total)}</span>${pct ? `<span class="pct">−${pct}%</span>` : ''}</div>
-        <div>${pct ? `<span class="shelf">${fmt(shelf)}</span>` : ''} <span class="hint">${esc(L.perMonth)}</span></div>
+      <div class="nums"><div><span class="total">${fmt(total)}</span>${savings > 0 ? `<span class="pct">−${pct}%</span>` : ''}</div>
+        <div>${savings > 0 ? `<span class="shelf">${fmt(shelf)}</span>` : ''} <span class="hint">${esc(L.perMonth)}</span></div>
         ${savings > 0 ? `<div class="save">💚 ${esc(L.save.replace('{s}', fmt(savings)))}</div>` : ''}</div>
     </div>
-    <div class="bar"><div class="fill" style="width:${Math.min(100, lq.pieces / maxP * 100)}%"></div>
-      ${ticks.map(n => `<span class="tick${lq.pieces >= n ? ' on' : ''}" style="left:${n / maxP * 100}%">${n}</span>`).join('')}</div>
-    <div class="ticks">${ticks.map(n => `<span style="left:${n / maxP * 100}%">−${tier(n)}%</span>`).join('')}</div>
+    <div class="bar"><div class="fill" style="width:${Math.min(100, lq.shelf_total / maxP * 100)}%"></div>
+      ${ticks.map(n => `<span class="tick${lq.shelf_total >= n ? ' on' : ''}" style="left:${n / maxP * 100}%"></span>`).join('')}</div>
+    <div class="ticks">${ticks.map(n => `<span style="left:${n / maxP * 100}%"><b>−${tier(n)}%</b>${short(n)}</span>`).join('')}</div>
     ${msg}`;
 }
 
 function paintDock(where) {
   dock.hidden = false;
   if (where === 'builder') {
-    const ready = local().pieces >= S.data.min_pieces;
+    const ready = local().shelf_total >= S.data.min_sum;
     dockIn.innerHTML = `<button class="big" id="go" ${ready ? '' : 'disabled'}>${esc(L.next)}</button>`;
     $('#go').addEventListener('click', () => { haptic('medium'); step2(); });
   } else if (where === 'step2') {
@@ -597,21 +617,23 @@ function paintSummary() {
   const box = $('#sum'); if (!box) return;
   const q = S.quote, lq = local();
   if (!q) { box.innerHTML = '<span class="hint">⏳</span>'; return; }
-  const deliv = q.free_courier ? `<s class="hint">${fmt(q.self_fee)}</s> ${esc(L.freeW)}${q.delivery_fee ? ' + ' + fmt(q.delivery_fee) : ''}`
+  const deliv = q.free_courier ? `${q.delivery_fee ? fmt(q.delivery_fee) : esc(L.freeW)}`
     : (S.delivery.method === 'pickup' ? esc(L.freeW) : fmt(q.delivery_fee));
   box.innerHTML = `
     <div class="row"><span>${esc(L.goods)} (${q.pieces} ${L.pcs})</span><span>${fmt(q.shelf_total)}</span></div>
-    <div class="row" style="color:var(--leaf)"><span>${esc(L.discount)} −${q.percent}%</span><span>−${fmt(q.shelf_total - q.subtotal)}</span></div>
+    ${q.savings > 0 ? `<div class="row" style="color:var(--leaf)"><span>${esc(L.discount)} −${q.percent}%</span><span>−${fmt(q.savings)}</span></div>` : ''}
+    ${q.percent && q.fixed ? `<div class="hint">ℹ️ ${esc(L.fixed)}</div>` : ''}
     <div class="row"><span>${esc(L.delivery)}</span><span>${deliv}</span></div>
     <div class="row t"><span>${esc(L.total)}</span><span>${fmt(q.total)}</span></div>
-    ${q.savings > 0 ? `<div class="win">💚 ${esc(L.save.replace('{s}', fmt(q.savings)))}<small>${esc(L.yearly.replace('{s}', fmt(q.savings_year)))}</small></div>` : ''}`;
+    ${q.savings > 0 ? `<div class="win">💚 ${esc(L.save.replace('{s}', fmt(q.savings)))}<small>${esc(L.yearly.replace('{s}', fmt(q.savings_year)))}</small></div>` : ''}
+    ${S.data.gift ? `<div class="hint">${S.data.gift}</div>` : ''}`;
 }
 
 function saveSub() {
   const err = $('#err'), btn = $('#sv');
   const show = m => { err.textContent = m; err.hidden = false; haptic('heavy'); };
   err.hidden = true;
-  if (local().pieces < S.data.min_pieces) return show(L.eFew);
+  if (local().shelf_total < S.data.min_sum) return show(few());
   if (!S.day) return show(L.eDay);
   if (!String(S.delivery.phone || '').trim()) return show(L.ePhone);
   if (S.delivery.method !== 'pickup' && !String(S.delivery.address || '').trim()) return show(L.eAddr);
@@ -625,7 +647,7 @@ function saveSub() {
   }).catch(e => {
     btn.disabled = false; btn.textContent = L.saveBtn;
     const code = e.message;
-    show(code === 'phone' ? L.ePhone : code === 'address' ? L.eAddr : code === 'day' ? L.eDay : code === 'too_few' ? L.eFew : L.err);
+    show(code === 'phone' ? L.ePhone : code === 'address' ? L.eAddr : code === 'day' ? L.eDay : code === 'too_small' ? few() : L.err);
   });
 }
 

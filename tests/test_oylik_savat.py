@@ -13,69 +13,118 @@ import keyboards
 import oylik_savat as o
 
 P = {
-    1: {"id": 1, "name": "Bodom uni 500gr", "price": 87000, "discount_percent": 0, "discount_until": None,
-        "is_active": 1, "unit": "dona"},
-    2: {"id": 2, "name": "Steviya 200gr", "price": 33000, "discount_percent": 12, "discount_until": None,
-        "is_active": 1, "unit": "dona"},
-    3: {"id": 3, "name": "Yashirin", "price": 10000, "discount_percent": 0, "is_active": 0},
+    # a plain product with a healthy margin: takes the subscription discount
+    1: {"id": 1, "name": "Psillium 150gr", "price": 100000, "cost_price": 40000, "discount_percent": 0,
+        "discount_until": None, "is_active": 1, "unit": "dona"},
+    # already discounted: keeps its shelf price
+    2: {"id": 2, "name": "Steviya 2 kg", "price": 300000, "cost_price": 60000, "discount_percent": 50,
+        "discount_until": None, "is_active": 1, "unit": "dona"},
+    3: {"id": 3, "name": "Yashirin", "price": 500000, "cost_price": 100000, "discount_percent": 0, "is_active": 0},
+    # 17% margin: keeps its shelf price
+    4: {"id": 4, "name": "Bodom uni 500gr", "price": 100000, "cost_price": 83000, "discount_percent": 0,
+        "discount_until": None, "is_active": 1, "unit": "dona"},
+    # no cost written: keeps its shelf price
+    5: {"id": 5, "name": "Dos bros", "price": 100000, "cost_price": 0, "discount_percent": 0, "is_active": 1},
 }
 CITY = {"method": "self", "lat": 41.311, "lng": 69.279}
 
 
-def q(pieces_1, pieces_2=0, delivery=CITY):
-    items = o.clean_items([{"product_id": 1, "quantity": pieces_1}, {"product_id": 2, "quantity": pieces_2}])
-    return o.price(items, P, delivery)
+def basket(*pairs, delivery=CITY):
+    return o.price(o.clean_items([{"product_id": p, "quantity": n} for p, n in pairs]), P, delivery)
 
 
 class TierTest(unittest.TestCase):
-    def test_owner_tiers(self):
-        self.assertEqual([o.tier_percent(n) for n in (4, 5, 7, 8, 9, 10, 11, 25)], [0, 4, 4, 6, 7, 9, 10, 10])
+    def test_owner_variant_a(self):
+        sums = (0, 299_999, 300_000, 499_999, 500_000, 799_999, 800_000, 999_999, 1_000_000, 5_000_000)
+        self.assertEqual([o.tier_percent(s) for s in sums], [0, 0, 2, 2, 3, 3, 5, 5, 6, 6])
+        self.assertEqual(o.MIN_SUM, 300_000)
+
+    def test_free_courier_is_the_shops_own_threshold(self):
+        from config import FREE_DELIVERY_FROM
+        self.assertEqual(o.FREE_COURIER_SUM, FREE_DELIVERY_FROM)
 
     def test_next_tier_hint(self):
-        self.assertEqual(o.next_tier(3), {"need": 2, "percent": 4, "free_courier": False})
-        self.assertEqual(o.next_tier(9), {"need": 1, "percent": 9, "free_courier": True})
-        self.assertIsNone(o.next_tier(11))
+        self.assertEqual(o.next_tier(120_000), {"need": 180_000, "percent": 2, "free_courier": False})
+        self.assertEqual(o.next_tier(700_000), {"need": 100_000, "percent": 5, "free_courier": True})
+        self.assertIsNone(o.next_tier(1_000_000))
 
 
 class PriceTest(unittest.TestCase):
-    def test_percent_on_every_line_and_savings(self):
-        r = q(3, 2)                                   # 5 pieces → −4%
-        self.assertEqual(r["percent"], 4)
-        bodom, stevia = r["lines"]
-        self.assertEqual(bodom["price"], round(87000 * .96))
-        self.assertEqual(bodom["original_price"], 87000)
-        self.assertEqual(stevia["original_price"], 29040)             # 12% shelf discount first
-        self.assertEqual(r["savings"], r["shelf_total"] - r["subtotal"])
-        self.assertEqual(r["delivery_fee"], 25000)
-        self.assertEqual(r["total"], r["subtotal"] + 25000)
-        self.assertEqual(r["savings_year"], r["savings"] * 12)
+    def test_discount_by_sum_not_by_pieces(self):
+        r = basket((1, 5))                                             # 500 000 → −3%
+        self.assertEqual((r["percent"], r["lines"][0]["price"], r["lines"][0]["original_price"]), (3, 97000, 100000))
+        self.assertEqual((r["shelf_total"], r["subtotal"], r["savings"]), (500000, 485000, 15000))
+        self.assertEqual((r["delivery_fee"], r["total"]), (25000, 510000))
+        self.assertEqual(r["savings_year"], 180000)
 
-    def test_ten_pieces_free_courier_counts_as_savings(self):
-        r = q(10)
-        self.assertEqual((r["percent"], r["delivery_fee"], r["delivery_saved"]), (9, 0, 25000))
-        self.assertTrue(r["free_courier"])
-        self.assertEqual(r["savings"], 870000 - 791700 + 25000)
+    def test_protected_products_keep_their_price(self):
+        r = basket((1, 2), (2, 1), (4, 1), (5, 1))                     # 200 + 150 + 100 + 100 = 550 000 → −3%
+        self.assertEqual(r["percent"], 3)
+        prices = {l["product_id"]: l["price"] for l in r["lines"]}
+        self.assertEqual(prices, {1: 97000, 2: 150000, 4: 100000, 5: 100000})
+        self.assertNotIn("discount_percent", next(l for l in r["lines"] if l["product_id"] == 4))
+        self.assertEqual((r["savings"], r["fixed"]), (6000, 3))        # they count to the sum, not to the discount
+
+    def test_every_discounted_line_still_earns(self):
+        for pid, p in P.items():
+            if o.takes_discount(p):
+                self.assertGreater(o._shelf(p) * .94, p["cost_price"])
+
+    def test_free_courier_stays_free_after_the_discount(self):
+        r = basket((1, 8))                                             # 800 000 → −5% = 760 000
+        self.assertEqual((r["percent"], r["subtotal"], r["delivery_fee"], r["free_courier"]), (5, 760000, 0, True))
+        self.assertEqual(r["savings"], 40000)                          # the shop gives the courier to everyone here
+        self.assertEqual(basket((1, 10))["percent"], 6)
 
     def test_outside_city_km_still_paid_with_free_courier(self):
         import courier_zone
-        far = {"method": "self", "lat": 41.469, "lng": 69.582}
-        r = q(11, delivery=far)
+        r = basket((1, 9), delivery={"method": "self", "lat": 41.469, "lng": 69.582})
         self.assertEqual(r["delivery_fee"], courier_zone.extra_fee(41.469, 69.582))
         self.assertGreater(r["delivery_fee"], 0)
 
     def test_pickup_free_uzpost_paid(self):
-        self.assertEqual(q(5, delivery={"method": "pickup"})["delivery_fee"], 0)
-        self.assertGreater(q(5, delivery={"method": "uzpost", "address": "Samarqand"})["delivery_fee"], 0)
+        self.assertEqual(basket((1, 5), delivery={"method": "pickup"})["delivery_fee"], 0)
+        self.assertGreater(basket((1, 5), delivery={"method": "uzpost", "address": "Samarqand"})["delivery_fee"], 0)
 
-    def test_too_few_and_hidden_products(self):
-        r = o.price(o.clean_items([{"product_id": 1, "quantity": 2}, {"product_id": 3, "quantity": 5}]), P, CITY)
-        self.assertEqual(r["pieces"], 2)
-        self.assertFalse(r["ready"])
+    def test_too_small_and_hidden_products(self):
+        r = basket((1, 2), (3, 5))
+        self.assertEqual((r["pieces"], r["shelf_total"], r["ready"]), (2, 200000, False))
+        self.assertTrue(basket((1, 3))["ready"])
+
+    def test_eleven_cheap_pieces_get_nothing(self):
+        cheap = {9: dict(P[1], id=9, price=17000, cost_price=14000)}
+        r = o.price(o.clean_items([{"product_id": 9, "quantity": 11}]), cheap, CITY)
+        self.assertEqual((r["percent"], r["free_courier"], r["ready"]), (0, False, False))
 
     def test_clean_items(self):
         self.assertEqual(o.clean_items([{"product_id": 1, "quantity": 3}, {"product_id": "1", "quantity": "30"},
                                         {"product_id": 0, "quantity": 1}, "x", {"product_id": 2}]),
                          [{"product_id": 1, "quantity": o.MAX_QTY}])
+
+
+class GiftTest(unittest.TestCase):
+    """The order carries the gift every bot order gets; the money does not change."""
+
+    def test_order_has_the_gift_line(self):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+        import database
+        import gift_campaign
+        gift = {"product_id": 93, "name": "Eritritol 100gr", "quantity": 1, "price": 0, "is_gift": True, "is_bonus": True}
+        create = AsyncMock(return_value=(77, []))
+        notify = AsyncMock()
+        sub = {"items": [{"product_id": 1, "quantity": 5}], "status": "active",
+               "delivery": {"method": "self", "name": "A", "phone": "+998901234567", "address": "X", "lat": 41.311, "lng": 69.279}}
+        with patch.object(o, "get", AsyncMock(return_value=sub)), patch.object(o, "products_for", AsyncMock(return_value=P)), \
+                patch.object(o, "mark", AsyncMock()), patch.object(database, "create_order", create), \
+                patch.object(gift_campaign, "gift_lines", AsyncMock(return_value=[gift])) as gl, \
+                patch("handlers.cart._notify_sellers", notify), patch("handlers.cart.send_order_thanks", AsyncMock()):
+            out = asyncio.run(o.place_order(MagicMock(), 42))
+        self.assertEqual(out, {"order_id": 77, "total": 510000})
+        self.assertEqual(gl.await_args.args[0], 42)
+        self.assertEqual(create.await_args.kwargs["items"][-1], gift)
+        self.assertEqual(create.await_args.kwargs["total"], 510000)
+        self.assertEqual(notify.await_args.args[2][-1], gift)
 
 
 class DatesTest(unittest.TestCase):
@@ -115,10 +164,16 @@ class GifTest(unittest.TestCase):
 
 class TextTest(unittest.TestCase):
     def test_summary_in_each_language(self):
-        r = q(10)
+        r = basket((1, 8), (4, 1))
         sub = {"day": 15, "status": "active"}
         uz = o.summary_text(sub, r, "uz", date(2026, 12, 1))
-        self.assertIn("−9%", uz)
+        self.assertIn("−5%", uz)
+        self.assertIn("Yetkazish bepul", uz)
+        self.assertIn("qo'shilmaydi", uz)
+        self.assertIn("SOVGA", o.summary_text(sub, r, "uz", date(2026, 12, 1), "SOVGA"))
+        plain = o.summary_text(sub, basket((4, 3)), "uz", date(2026, 12, 1))      # nothing is discounted
+        self.assertNotIn("−2%", plain)
+        self.assertNotIn("<s>", plain)
         self.assertIn("tejaysiz", uz)
         self.assertIn("15.12", uz)
         self.assertIn("экономите", o.summary_text(sub, r, "ru", date(2026, 12, 1)))
