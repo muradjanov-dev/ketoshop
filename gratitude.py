@@ -17,9 +17,9 @@ import time
 from translit import lat_to_cyr
 
 FULL = [
-    ("Arzimaydi, xursand bo'ldik 💚 Sog' bo'ling!", "Не за что, нам очень приятно 💚 Будьте здоровы!"),
+    ("Arzimaydi 💚 Sog' bo'ling!", "Не за что 💚 Будьте здоровы!"),
     ("Sizga katta rahmat, kuningiz xayrli o'tsin 🌿", "Вам большое спасибо, хорошего дня 🌿"),
-    ("Sizga ham rahmat! Yordam berganimizdan xursandmiz 😊", "И вам спасибо! Рады, что смогли помочь 😊"),
+    ("Sizga ham katta rahmat! Sog'-omon bo'ling 😊", "И вам большое спасибо! Будьте здоровы 😊"),
 ]
 SHORT = [
     ("Sizga ham katta rahmat! 😊 Sog'lig'ingiz mustahkam bo'lsin 💚",

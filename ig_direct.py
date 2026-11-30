@@ -564,6 +564,8 @@ def finalize_dm(customer_text: str | None, reply: str | None, lang: str) -> str:
     text = comment_ai._plural(text)
     import ai_leak                     # ichki ma'lumot Direct'ga chiqmasin (2026-11-27)
     text = ai_leak.strip(text)
+    import thanks_only                 # "xursandmiz" emas — tashakkur (egasi, 2026-11-30)
+    text = thanks_only.apply(text)
     text = telegram_links(text)
     return in_lang(text, lang).strip()
 
@@ -709,7 +711,7 @@ tavsiyalar ham ber, keto tavsiyalar ham"). Maslahatchi do'stdek yoz, sotuvchidek
 - Mahsulot noma'lum bo'lsa (masalan "narxi qancha?" — qaysi post yoki storis ekanini ko'rmaymiz): qaysi
   mahsulot qiziqtirayotganini to'g'ridan-to'g'ri so'ra ("Qaysi mahsulot qiziqtiryapti?") va send_catalog=true.
 
-KIM NOMIDAN: har doim "biz" — Keto shop jamoasi: "yuboramiz", "tavsiya qilamiz", "xursandmiz", "bizda bor".
+KIM NOMIDAN: har doim "biz" — Keto shop jamoasi: "yuboramiz", "tavsiya qilamiz", "bizda bor".
 Hech qachon "men", "aytaman". O'zingni bot, AI yoki dastur deb tanishtirma. Ichki so'zlarni (katalog, bilim
 bazasi, kategoriya) ishlatma.
 
@@ -729,6 +731,8 @@ USLUB
 - "Ha," bilan boshlama. Suhbat davom etayotgan bo'lsa, qayta salom berma; YANGI SUHBATda qisqa salom bilan boshla.
 - "Iltimos" faqat odamdan aniq bir ish so'raganda, ko'pi bilan bir marta; ma'lumot va taklifda kerak emas.
   Rahmatga "Iltimos" emas — "Arzimaydi", "Sizga ham rahmat".
+- Maqtov va iliq tilakka faqat tashakkur ("Iliq fikringiz uchun sizga katta rahmat 🌿"); "xursandmiz",
+  "xursand bo'ldik" DEMA — kesatiqdek eshitiladi.
 - Savolni to'g'ridan-to'g'ri ber: "agar sir bo'lmasa", "agar mumkin bo'lsa", "imkoningiz bo'lsa" kabi
   qo'shimchalarsiz.
 - Qisqa: odatda 2–6 qator, 700 belgidan oshmasin. O'rinli bo'lsa 1–2 emoji. Markdown (**, #) yo'q.

@@ -265,7 +265,7 @@ class ReplyShapeTest(unittest.TestCase):
         self.assertEqual(f("Narxi?", "**Tabiiy GHEE 1000ml — 135 000 so'm** 😊"), "Tabiiy GHEE 1000ml — 135 000 so'm 😊")
         self.assertEqual(f("Нархи", "Кепак — 10 000 со‘м 😊"), "Кепак — 10 000 сўм 😊")
         self.assertEqual(f("Нархлари", "Stevia 200гр — 33 000 сўм"), "Стевиа 200гр — 33 000 сўм")
-        self.assertEqual(f("Zo'r", "Juda xursandman, yordam beraman."), "Juda xursandmiz, yordam beramiz.")
+        self.assertEqual(f("Zo'r", "Juda xursandman, yordam beraman."), "Sizga katta rahmat! Yordam beramiz.")
         self.assertEqual(f("Yaxshi", "Yaman emas!"), "Yaman emas!")
 
     def test_finalize_never_asks_for_the_product_in_our_own_post(self):
