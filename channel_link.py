@@ -18,6 +18,10 @@ SHOP_URL = f"https://t.me/{BOT_USERNAME}/shop"
 SHOP_LABEL = "🛒 Дўконни очиш"          # the channel reads Cyrillic Uzbek
 
 
+# First line of the ending of a content post (channel_posts.FOOTER).
+FOOTER_HEAD = "🛍 Соғлом маҳсулотлар дунёсини кашф этинг:"
+
+
 def link_line(url: str, label: str = SHOP_LABEL) -> str:
     """«👉 Дўконни очиш 👈» — bold, tappable, in the text itself."""
     return f'👉 <b><a href="{html.escape(url, quote=True)}">{html.escape(label, quote=False)}</a></b> 👈'

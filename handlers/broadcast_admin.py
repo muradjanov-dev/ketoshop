@@ -746,7 +746,7 @@ async def kanal_test(message: Message):
     )
     # Exactly as the channel gets it: the shop link in the text, no button.
     await message.answer(
-        channel_posts.build_text(slug) + "\n\n" + channel_posts.link_line(),
+        channel_posts.finish(channel_posts.build_text(slug), slug),
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
     )

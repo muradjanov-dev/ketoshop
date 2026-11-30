@@ -37,6 +37,22 @@ DESC_IN_CARD_MAX = 650
 SOLD_OUT_NOTES = 5
 
 
+async def shown_price(product: dict) -> tuple[float, int, object]:
+    """(price on the card, discount percent, its end date or None)."""
+    import bot_discount
+    discount_until = product.get("discount_until")
+    discount = active_discount(product.get("discount_percent"), discount_until)
+    final_price = effective_price(product["price"], discount, discount_until)
+    # 10% bot/site-order price on every card while it is on (owner,
+    # 2026-10-12) — the very price checkout charges; its end date is in the
+    # reminder line below, so no separate "until" line.
+    bot_price = await bot_discount.display_price(product)
+    if bot_price is not None:
+        discount = bot_discount.shown_percent(product["price"], bot_price)
+        final_price, discount_until = bot_price, None
+    return final_price, discount, discount_until
+
+
 async def build_caption(product: dict, lang: str, rate: float | None,
                         extra: str | None = None, tip: str | None = None,
                         lead: str | None = None) -> str:
@@ -79,16 +95,7 @@ async def build_caption(product: dict, lang: str, rate: float | None,
     sold_out = (get_text(f"product_out_of_stock_{abs(int(product.get('id') or 0)) % SOLD_OUT_NOTES}", lang)
                 if product["quantity"] <= 0 else "")
 
-    discount_until = product.get("discount_until")
-    discount = active_discount(product.get("discount_percent"), discount_until)
-    final_price = effective_price(product["price"], discount, discount_until)
-    # 10% bot/site-order price on every card while it is on (owner,
-    # 2026-10-12) — the very price checkout charges; its end date is in the
-    # reminder line below, so no separate "until" line.
-    bot_price = await bot_discount.display_price(product)
-    if bot_price is not None:
-        discount = bot_discount.shown_percent(product["price"], bot_price)
-        final_price, discount_until = bot_price, None
+    final_price, discount, discount_until = await shown_price(product)
 
     # «🧾 Tarkibi» right under the description (owner, 2026-10-28) — read
     # from the row on every card, so an admin's edit shows at once.
