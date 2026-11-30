@@ -276,7 +276,7 @@ class RulesTest(unittest.TestCase):
             self.assertIn("@ketoshopbot", rules)
             self.assertIn("@ketoshop_uz", rules)
             self.assertNotIn("{kanal}", rules)
-        self.assertIn("Shikoyat, sog'liq, manzil, yetkazish va spamda qo'shma", comment_ai.RULES)
+        self.assertIn("Rahmat, maqtov, shikoyat, sog'liq, manzil, yetkazish va spamda qo'shma", comment_ai.RULES)
 
     def test_iltimos_only_where_natural(self):
         # Egasi, 2026-11-13: "iltimos deyilmaydigan joylarda iltimos deb notabiiy yozyapsan".
