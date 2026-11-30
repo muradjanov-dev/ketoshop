@@ -310,7 +310,8 @@ def _listing(catalog: list[dict]) -> str:
 
 
 async def parse(text: str, catalog: list[dict], known: dict | None = None) -> dict:
-    return (await ask(text, catalog, known, _model()))[0]
+    raw, cost, _ = await ask(text, catalog, known, _model())
+    return {**raw, "_cost": cost}
 
 
 async def ask(text: str, catalog: list[dict], known: dict | None, model: str, effort: str = "medium",
@@ -493,6 +494,7 @@ async def on_voice(message: Message, state: FSMContext):
         lines.append(("" if w.startswith("⚠️") else "⚠️ ") + html.escape(w))
     if draft["note"]:
         lines.append(f"📝 {html.escape(draft['note'])}")
+    lines += ["", await eleven_balance.cost_line(who, media.duration or 0, float(raw.get("_cost") or 0))]
     await wait.edit_text("\n".join(lines).rstrip(), parse_mode="HTML")
     await _next(message, state)
 
@@ -957,14 +959,16 @@ async def on_edit_voice(message: Message, state: FSMContext):
         await message.answer("⚠️ Ovoz 5 daqiqa va 20 MB dan oshmasin.")
         return
     try:
-        text, _, _ = await _hear(message, await products())
+        text, who, _ = await _hear(message, await products())
     except Exception:
         logger.exception("Voice order: edit by voice failed")
         text = ""
     if not text:
         await message.answer("⚠️ Ovozni tushuna olmadim, yozib yuboring.")
         return
-    await message.answer(f"🎧 {html.escape(text[:300], quote=False)}", parse_mode="HTML")
+    media = message.voice or message.audio or message.video_note
+    await message.answer(f"🎧 {html.escape(text[:300], quote=False)}\n" + await eleven_balance.cost_line(who, media.duration or 0),
+                         parse_mode="HTML")
     await _apply(message, state, text.rstrip(" .!"))
 
 

@@ -121,6 +121,21 @@ class ElevenCheckTest(unittest.TestCase):
             _run(eb.book("OpenAI", 60, False))                                    # never in the way
 
 
+class CostLineTest(unittest.TestCase):
+    def test_shown_under_a_voice(self):
+        with patch("targets.current_usd_rate", AsyncMock(return_value=(12000.0, None))):
+            text = _run(eb.cost_line("ElevenLabs", 60, 0.016))
+            for part in ("$0.0042", "$0.0160", "<b>$0.0202</b>", "242 so'm"):
+                self.assertIn(part, text)
+            self.assertNotIn("GPT", _run(eb.cost_line("OpenAI", 5)))
+        with patch("targets.current_usd_rate", AsyncMock(side_effect=RuntimeError)):
+            self.assertIn("$0.0202", _run(eb.cost_line("ElevenLabs", 60, 0.016)))
+
+    def test_parse_carries_the_cost(self):
+        with patch.object(vo, "ask", AsyncMock(return_value=({"name": "A"}, 0.01, 2.0))), patch.object(vo, "_model", lambda: "gpt"):
+            self.assertEqual(_run(vo.parse("x", []))["_cost"], 0.01)
+
+
 class CreditsGoneTest(unittest.TestCase):
     def test_not_called_a_bad_key(self):
         with patch.object(vo, "get_key", AsyncMock(return_value="k")), patch.object(vo, "_openai", AsyncMock(return_value="m")), \

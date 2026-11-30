@@ -11,6 +11,7 @@ ham kuzatib borishimiz kerak api dan").
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from datetime import datetime, timedelta, timezone
@@ -41,14 +42,35 @@ class Unavailable(Exception):
     """Why the subscription could not be read (shown to the admin)."""
 
 
+def cost(who: str, seconds: float, terms: bool = True) -> float:
+    """Dollars for hearing this many seconds, at the API list price."""
+    if who == "ElevenLabs":
+        return seconds / 3600 * (HOUR_USD + (TERMS_HOUR_USD if terms else 0))
+    return seconds / 60 * OPENAI_MINUTE_USD
+
+
+async def cost_line(who: str, seconds: float, gpt: float | None = None) -> str:
+    """«💸 Sarf: …» under a heard voice (admin only). gpt — None: no model was asked."""
+    hear = cost(who, seconds)
+    total = hear + (gpt or 0)
+    som = ""
+    try:
+        import targets
+        rate, _ = await asyncio.wait_for(targets.current_usd_rate(), 3)
+        som = f" (≈ {_num(round(total * rate))} so'm)" if rate else ""
+    except Exception:
+        logger.debug("USD rate unavailable for the cost line", exc_info=True)
+    parts = [f"eshitish ({who}) ${hear:.4f}"] + ([f"GPT ${gpt:.4f}"] if gpt is not None else [])
+    return f"💸 Sarf: {' + '.join(parts)}" + (f" = <b>${total:.4f}</b>" if len(parts) > 1 else "") + som
+
+
 async def book(who: str, seconds: float, terms: bool) -> None:
     """One heard voice → today's AI usage. Never in the way of an order."""
     try:
         if who == "ElevenLabs":
-            cost = seconds / 3600 * (HOUR_USD + (TERMS_HOUR_USD if terms else 0))
-            await database.record_ai_usage("scribe · ovozni eshitish", "elevenlabs", 0, 0, 0, cost)
+            await database.record_ai_usage("scribe · ovozni eshitish", "elevenlabs", 0, 0, 0, cost(who, seconds, terms))
         else:
-            await database.record_ai_usage("transcribe · ovozni eshitish", "openai", 0, 0, 0, seconds / 60 * OPENAI_MINUTE_USD)
+            await database.record_ai_usage("transcribe · ovozni eshitish", "openai", 0, 0, 0, cost(who, seconds, terms))
     except Exception:
         logger.debug("voice hearing cost not recorded", exc_info=True)
 
