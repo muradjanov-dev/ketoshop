@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 _MARK_UZ = "istalgan savolingizni"
 _MARK_RU = "любой вопрос"
 _MARK_CYR = "исталган саволингизни"
+_MARK_CHANNEL = "💬 Саволингиз бўлса,"
 TEXT_LIMIT, CAPTION_LIMIT = 4096, 1024
 _CAPTIONED = (SendPhoto, SendVideo, SendAnimation, SendDocument)
 
@@ -49,9 +50,9 @@ DM = {
 
 
 def channel_line() -> str:
+    """Short (owner, 2026-11-30: "bu ibora juda uzunlik qilyapti, qisqartirishimiz kerak")."""
     from config import BOT_USERNAME
-    return (f"💬 Тушунмаган жойингиз бўлса ёки бирор маҳсулотнинг фойдаси, зарари, бошқасидан фарқини "
-            f"билмоқчи бўлсангиз — @{BOT_USERNAME} га исталган саволингизни ёзинг, тушунтириб берамиз.")
+    return f"{_MARK_CHANNEL} @{BOT_USERNAME} га ёзсангиз бўлади"
 
 
 def dm_line(lang: str | None) -> str:
@@ -92,7 +93,7 @@ def mark(user_id: int) -> None:
 
 
 def _has(text: str) -> bool:
-    return any(m in text for m in (_MARK_UZ, _MARK_RU, _MARK_CYR))
+    return any(m in text for m in (_MARK_UZ, _MARK_RU, _MARK_CYR, _MARK_CHANNEL))
 
 
 def _visible_length(text: str) -> int:
@@ -103,8 +104,13 @@ def _visible_length(text: str) -> int:
 def with_line(text: str | None, line: str, limit: int) -> str | None:
     if not text or _has(text):
         return text
-    import html
-    out = f"{text.rstrip()}\n\n{html.escape(line, quote=False)}"
+    import channel_link
+    line = html.escape(line, quote=False)
+    if channel_link.FOOTER_HEAD in text:        # a content post: above its ending
+        body, _, foot = text.rpartition(channel_link.FOOTER_HEAD)
+        out = f"{body.rstrip()}\n\n{line}\n\n{channel_link.FOOTER_HEAD}{foot}"
+    else:
+        out = f"{text.rstrip()}\n\n{line}"
     return out if _visible_length(out) <= limit else text
 
 

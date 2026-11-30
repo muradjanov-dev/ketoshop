@@ -42,7 +42,17 @@ SEND_MINUTE = 47
 CHECK_EVERY = 60        # daqiqa aniqligi uchun har daqiqada tekshiramiz
 
 SHOP_URL = f"https://t.me/{BOT_USERNAME}/shop"
-BUTTON_LABEL = "🛒 Дўконни очиш"
+
+# How a content post ends (owner, 2026-11-30: "saytga 2 ta link shart emas,
+# pastdagisini olib tashla, tugashi shunday bo'lsin"). One shop link. The
+# last line is the channel signature (channel_signature.py), so it is not
+# signed twice; post_ask puts its question line above this block.
+FOOTER = (f"{channel_link.FOOTER_HEAD}\n{SHOP_URL}\n\n"
+          "📞 Мурожаат учун: +998993641343\n\n"
+          "💚 @ketoshop_uz — Сизнинг Кето дўконингиз")
+# The same three lines as the source texts carry them — cut before the post is
+# rewritten, so neither the AI nor the template can repeat them.
+_SOURCE_FOOTER = ("🛒 Буюртма бериш:", "📞 Мурожаат учун:", "💚 @ketoshop_uz")
 
 
 def _now_tk() -> datetime:
@@ -66,7 +76,8 @@ def build_text(slug: str) -> str:
     Matnda `<`, `>`, `&` yo'q (tekshirilgan), lekin kelajakda paydo bo'lsa
     Telegram xato bermasligi uchun escape qilinadi."""
     title, text = content.POSTS[slug]
-    text = text.strip()
+    text = "\n".join(line for line in text.strip().split("\n")
+                     if not line.startswith((*_SOURCE_FOOTER, "#"))).strip()
     # Latifalarda alohida sarlavha yo'q — matnning o'zi zarba gapi bilan boshlanadi.
     if slug.startswith("lat-"):
         return html.escape(text, quote=False)
@@ -76,10 +87,20 @@ def build_text(slug: str) -> str:
     return f"<b>{title_html}</b>\n\n{body_html}"
 
 
-def link_line() -> str:
-    """The shop link, inside the post — no inline button: it would hide the
-    comments (channel_link.py)."""
-    return channel_link.link_line(SHOP_URL, BUTTON_LABEL)
+def hashtags(slug: str) -> str:
+    """The post's own «#…» line, or "". """
+    return "\n".join(line.strip() for line in content.POSTS[slug][1].split("\n")
+                     if line.startswith("#"))
+
+
+def finish(body: str, slug: str, extra: str = "") -> str:
+    """The whole post: the text (rewritten or not), its hashtag, the discount
+    line while there is one, and the ending — always FOOTER, once."""
+    parts = [body.strip(), extra.strip(), hashtags(slug), FOOTER]
+    text = "\n\n".join(p for p in parts if p)
+    if len(text) > 4096 and extra:
+        return finish(body, slug)
+    return text
 
 
 async def _notify_admins(bot: Bot, text: str):
@@ -100,10 +121,7 @@ async def post_to_channel(bot: Bot, slug: str) -> int | None:
     # Jonli, norasmiy va har xil uzunlikda (egasi, 2026-11-15) — shart buzilsa shablon.
     text = await channel_voice.rewrite(build_text(slug), "kontent", 4096)
     # "Bot orqali buyurtma — 10% chegirma" under every post while it is on.
-    footer = await bot_discount.channel_footer()
-    if len(text) + len(footer) <= 4096:
-        text += footer
-    text = channel_link.with_link(text, SHOP_URL, BUTTON_LABEL)
+    text = finish(text, slug, await bot_discount.channel_footer())
     try:
         msg = await bot.send_message(
             REQUIRED_CHANNEL_ID,

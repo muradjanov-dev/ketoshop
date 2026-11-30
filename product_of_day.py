@@ -24,6 +24,7 @@ the rest of the bot.
 """
 import asyncio
 import logging
+import re
 from datetime import datetime, timedelta
 
 from aiogram import Bot
@@ -178,6 +179,24 @@ def channel_link_line(product_id: int, lang: str = CHANNEL_LANG) -> str:
     return channel_link.link_line(product_card.product_link(product_id), label)
 
 
+def _som(value) -> str:
+    return f"{int(value):,}".replace(",", " ")
+
+
+async def with_price(caption: str, product: dict) -> str:
+    """The channel post always says the price (owner, 2026-11-30: "buni narxi
+    bilan qo'y"): the AI rewrite may drop it. Added only when «30 000 сўм» is
+    not already there — «400 000 сўмдан» of a promise is not the price."""
+    final, discount, _ = await product_card.shown_price(product)
+    digits = r"[ \u00a0.,]?".join(re.escape(d) for d in str(int(final)))
+    plain = re.sub(r"<[^>]+>", "", caption)
+    if re.search(rf"(?<!\d){digits}\s*сўм(?!дан)", plain):
+        return caption
+    old = f"<s>{_som(product['price'])}</s> → " if discount > 0 else ""
+    percent = f" (−{discount}%)" if discount > 0 else ""
+    return f"{caption.rstrip()}\n\n💰 Нархи: {old}<b>{_som(final)} сўм</b>{percent}"
+
+
 async def post_to_channel(bot: Bot, product: dict, day=None) -> bool:
     """The same card in the channel. Failure here never stops the broadcast —
     the channel is a bonus reach, the buyers are the point."""
@@ -194,6 +213,7 @@ async def post_to_channel(bot: Bot, product: dict, day=None) -> bool:
             product_ideas.recipe_block(product, CHANNEL_LANG, _recipe_seed(day)))
         import channel_voice
         caption = await channel_voice.rewrite(caption, "kun_mahsuloti", 1024 - 120)
+        caption = await with_price(caption, product)
         caption = f"{caption.rstrip()}\n\n{channel_link_line(product['id'])}"
         await product_card.send_product_message(bot, REQUIRED_CHANNEL_ID, product, caption, None)
         return True
