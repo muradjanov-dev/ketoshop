@@ -56,6 +56,13 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(g.clamp_points("kuryer", 500), 120)
         self.assertTrue(g.passed("kuryer", 1, 1))
 
+    def test_board_is_monthly(self):
+        for day, start in ((date(2026, 11, 30), date(2026, 11, 1)), (date(2026, 12, 1), date(2026, 12, 1))):
+            self.assertEqual(g.month_start(day), start)
+        page = open("webapp/games2.js", encoding="utf-8").read()
+        self.assertIn("Bu oy eng faollar", page)
+        self.assertNotIn("Haftalik reyting", page)
+
     def test_board_names_are_short(self):
         self.assertEqual(g._name("Dilnoza Karimova", 5), "Dilnoza K.")
         self.assertEqual(g._name("", 12345), "O'yinchi 345")

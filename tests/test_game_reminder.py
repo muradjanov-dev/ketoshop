@@ -197,6 +197,25 @@ class PostgresTest(unittest.TestCase):
         self.assertEqual(st["remind_ignored"], 0)
         self.assertEqual(st["remind_last"], "2026-11-18")        # games.finish keeps the reminder's keys
 
+    def test_report_counts_who_played_after_a_reminder(self):
+        run = self.loop.run_until_complete
+        now = datetime.utcnow()
+        day = games.today_tk(now)
+
+        async def pushes():
+            async with self.pool.acquire() as c:
+                await c.execute("CREATE TABLE user_push_day (user_id BIGINT, day DATE, count INT, kinds TEXT[])")
+                await c.execute("INSERT INTO user_push_day VALUES (1, $1, 1, ARRAY[$2]), (2, $1, 1, ARRAY[$2]), "
+                                "(3, $1, 1, ARRAY['tips'])", day, gr.KIND)
+        run(pushes())
+        run(games.finish(1, {"game": "myth", "points": 8, "total": 10}, now))
+        run(gr._update_state(2, remind_off=True))
+        run(gr._update_state(3, remind_ignored=3))
+        r = run(gr.report(day))
+        self.assertEqual((r["sent"], r["played"]), (2, 1))
+        self.assertEqual((r["players"], r["off"], r["stopped"]), (3, 1, 1))
+        self.assertEqual(r["days"], [{"day": day.isoformat(), "players": 1, "sent": 2, "played": 1}])
+
 
 if __name__ == "__main__":
     unittest.main()

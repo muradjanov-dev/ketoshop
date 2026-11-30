@@ -1462,6 +1462,13 @@ async def api_reviews(request: web.Request):
 
 
 @require_auth
+async def api_game_reminder(request: web.Request):
+    """GET /admin/api/game-reminder — read-only: how the games' streak reminders do (game_reminder.report)."""
+    import game_reminder
+    return _json(await game_reminder.report(game_reminder._now_tk().date()))
+
+
+@require_auth
 async def api_activity(request: web.Request):
     """GET /admin/api/activity — read-only: bot and Mini App engagement per
     Tashkent day since tracking began, unique users for 7/30 days and all
@@ -2682,6 +2689,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/product-sales.xlsx", api_product_sales_xlsx)
     app.router.add_get("/admin/api/reviews", api_reviews)
     app.router.add_get("/admin/api/activity", api_activity)
+    app.router.add_get("/admin/api/game-reminder", api_game_reminder)
     app.router.add_get("/admin/api/site-analytics", api_site_analytics)
     app.router.add_get("/admin/api/shop-links", api_shop_links)
     app.router.add_get("/admin/api/feedback", api_feedback)

@@ -7,7 +7,7 @@
    Our own game: a small neutral town, the Ketoshop van, orders to pick up and
    deliver, ingredients to collect, other cars to steer around (a bump only
    costs seconds). Canvas, no images, no libraries; a joystick on phones and the
-   arrow keys on a computer. The score goes to the week's board and Keto
+   arrow keys on a computer. The score goes to the month's board and Keto
    (games.py, game "kuryer"). Loaded before the page's main script. */
 (function () {
   'use strict';

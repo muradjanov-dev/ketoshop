@@ -5,7 +5,8 @@ Owner: "keto o'yinlarni yana noodatiy bilim o'yinlarini va sarguzasht sifat
 o'yinlarni ko'paytirishimiz kerak" → "hamma taklif qilingan o'yinlarni qur va
 prodga chiqar faqat yuqori strategiya va inson psixologiyasini ham hisobga olib
 qur bog'liqlik bo'lsin". The proposal he approved: seven new games, a small
-daily-capped Keto reward, a weekly leaderboard and a share button.
+daily-capped Keto reward, a leaderboard (monthly since 2026-11-30, owner: "bu oy
+eng faollar deb chiqargin") and a share button.
 
 The games themselves run in the page (webapp/games2.js). The server keeps
 what must not live on one phone and pays the Keto:
@@ -21,7 +22,7 @@ what must not live on one phone and pays the Keto:
         of a buyer's game Keto per day never passes DAILY_CAP.
   * the state of the page   GET  /api/games/state
       today's puzzle number, streak, story chapter and map station open now,
-      today's Keto from games, the week's top 10 and the buyer's own place,
+      today's Keto from games, the month's top 10 and the buyer's own place,
       and how many people solved today's puzzle (social proof).
 
 Psychology, kept honest (no paid boosts, no fake scarcity, no countdowns):
@@ -30,7 +31,7 @@ Psychology, kept honest (no paid boosts, no fake scarcity, no countdowns):
   - goal gradient: three small daily tasks with a progress ring and a bonus;
   - curiosity: one story chapter and one map station open per day, each
     ending with what comes next;
-  - mastery and social proof: best results, the week's board, "N people
+  - mastery and social proof: best results, the month's board, "N people
     solved it today".
 Staff and the shop's own accounts never earn and never show on the board.
 """
@@ -84,6 +85,10 @@ def today_tk(now: datetime | None = None) -> date:
 
 def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())          # Monday
+
+
+def month_start(day: date) -> date:
+    return day.replace(day=1)
 
 
 def clue_index(day: date, count: int) -> int:
@@ -258,7 +263,7 @@ def _name(full_name: str | None, user_id: int) -> str:
 
 
 async def board(conn, user_id: int, day: date) -> dict:
-    """This week's top players: per (user, game, day) the best play counts."""
+    """This month's most active players: per (user, game, day) the best play counts."""
     rows = await conn.fetch(
         """WITH best AS (
                SELECT user_id, game, day, MAX(points) AS p FROM game_plays
@@ -270,7 +275,7 @@ async def board(conn, user_id: int, day: date) -> dict:
            FROM tot t LEFT JOIN users u ON u.user_id = t.user_id
            WHERE t.pts > 0
            ORDER BY t.pts DESC, t.user_id LIMIT 500""",
-        week_start(day), list(_staff()))
+        month_start(day), list(_staff()))
     top, me = [], None
     for r in rows:
         item = {"name": _name(r["full_name"], r["user_id"]), "points": r["pts"], "rank": int(r["rnk"]),
