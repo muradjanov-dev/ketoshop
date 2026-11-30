@@ -177,7 +177,8 @@ class FlowTest(unittest.TestCase):
     def setUp(self):
         self.learn = AsyncMock()
         for target, attr, value in [(vo, "ADMIN_IDS", [1]), (vo, "products", AsyncMock(return_value=CAT)),
-                                    (vo, "learned", AsyncMock(return_value={})), (vo, "learn", self.learn),
+                                    (vo, "learned", AsyncMock(return_value={})), (vo, "learn", self.learn), (vo.voice_log, "heard", AsyncMock(return_value=None)),
+                                    (vo.eleven_balance, "cost_line", AsyncMock(return_value="💸 Sarf: $0.0202")),
                                     (vo, "transcribe", AsyncMock(return_value=("bodom uni ikkita", "ElevenLabs", ""))),
                                     (database, "get_product", AsyncMock(side_effect=lambda i: next((p for p in CAT if p["id"] == i), None)))]:
             p = patch.object(target, attr, value)

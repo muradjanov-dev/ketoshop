@@ -24,7 +24,8 @@ keyingi safar shu so'zga birinchi taklif bo'ladi.
 
 Kalit: /ovoz_kalit <kalit> (faqat shaxsiy chatda; xabar darhol o'chiriladi,
 kalit ElevenLabs'da tekshiriladi). Alohida jadvalda, zaxira nusxaga kirmaydi.
-Ovoz va matn jurnalga yozilmaydi.
+Ovoz va matn jurnalga yozilmaydi; matn voice_samples jadvalida qoladi
+(voice_log.py — modellarni solishtirish uchun). Sarf va qoldiq: eleven_balance.py.
 """
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ import logging
 import os
 import re
 import struct
+import time
 
 import aiohttp
 from aiogram import F, Router
@@ -44,8 +46,10 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 import database
+import eleven_balance
 import manual_order
 import phone_utils
+import voice_log
 import voice_match
 from config import ADMIN_IDS
 from handlers.admin import AdminStates
@@ -72,6 +76,10 @@ class VoiceStates(StatesGroup):
 
 class KeyRejected(Exception):
     """ElevenLabs does not accept the key."""
+
+
+class CreditsGone(RuntimeError):
+    """The key is fine, the ElevenLabs credits are used up."""
 
 
 # ───────────────────────── kalit ─────────────────────────
@@ -138,8 +146,11 @@ async def _eleven(key: str, audio: bytes, filename: str, mime: str, terms: list[
                 if resp.status == 200:
                     return str((await resp.json(content_type=None)).get("text") or "").strip()
                 last = f"{model} {resp.status}"
-                if resp.status in (401, 403):
-                    raise KeyRejected((await resp.text())[:200])
+                if resp.status in (401, 402, 403):
+                    body = (await resp.text())[:300]
+                    if resp.status == 402 or "quota_exceeded" in body:
+                        raise CreditsGone(f"ElevenLabs: {resp.status}")
+                    raise KeyRejected(body[:200])
                 # 400/422: this model name or the word list is not taken — the next try is plainer.
                 if resp.status not in (400, 404, 422):
                     break
@@ -166,18 +177,26 @@ async def _openai(audio: bytes, filename: str) -> str:
     raise RuntimeError("OpenAI ham ishlamadi") from last
 
 
-async def transcribe(audio: bytes, filename: str, mime: str, terms: list[str]) -> tuple[str, str, str]:
+async def transcribe(audio: bytes, filename: str, mime: str, terms: list[str], seconds: float = 0) -> tuple[str, str, str]:
     """(matn, kim eshitdi, ogohlantirish). Xato — RuntimeError."""
     key, warn = await get_key(), ""
     if key:
         try:
-            return await _eleven(key, audio, filename, mime, terms), "ElevenLabs", ""
+            text = await _eleven(key, audio, filename, mime, terms)
+            await eleven_balance.book("ElevenLabs", seconds, bool(terms))
+            return text, "ElevenLabs", ""
+        except CreditsGone:
+            warn = "⚠️ ElevenLabs krediti tugagan (/ai_balans) — OpenAI eshitdi."
+            import ai_balance
+            ai_balance.note_eleven_gone()
         except KeyRejected:
             warn = "⚠️ ElevenLabs kalitni qabul qilmadi (/ovoz_kalit) — OpenAI eshitdi."
         except Exception as exc:
             logger.warning("voice order: ElevenLabs failed: %s", exc)
             warn = "⚠️ ElevenLabs javob bermadi — OpenAI eshitdi."
-    return await _openai(audio, filename), "OpenAI", warn
+    text = await _openai(audio, filename)
+    await eleven_balance.book("OpenAI", seconds, False)
+    return text, "OpenAI", warn
 
 
 def silence_wav(seconds: float = 1.0, rate: int = 8000) -> bytes:
@@ -291,30 +310,43 @@ def _listing(catalog: list[dict]) -> str:
 
 
 async def parse(text: str, catalog: list[dict], known: dict | None = None) -> dict:
+    raw, cost, _ = await ask(text, catalog, known, _model())
+    return {**raw, "_cost": cost}
+
+
+async def ask(text: str, catalog: list[dict], known: dict | None, model: str, effort: str = "medium",
+              tag: str = " · ovozli buyurtma") -> tuple[dict, float, float]:
+    """(the model's answer, its cost in dollars, seconds it took)."""
+    import ai_balance
     import ai_provider
     import comment_ai
     import openai
     key = await comment_ai._openai_key()
     if not key:
         raise RuntimeError("OpenAI kaliti yo'q")
-    model = _model()
     names = {int(p["id"]): p["name"] for p in catalog}
     hints = "\n".join(f"«{said}» → {names[pid]}" for said, picks in list((known or {}).items())[-80:]
                       for pid in sorted(picks, key=picks.get, reverse=True)[:2] if pid in names)
     listing = _listing(catalog) + (f"\n\nADMIN AVVAL TANLAGANLARI (o'lchami o'zgarishi mumkin):\n{hints}" if hints else "")
     client = openai.AsyncOpenAI(api_key=key, timeout=90.0, max_retries=1)
-    resp = await client.responses.create(
-        model=model, instructions=RULES,
-        input=[{"role": "user", "content": [{"type": "input_text", "text": f"MAHSULOTLAR:\n{listing}\n\nMATN:\n{text[:6000]}"}]}],
-        reasoning={"effort": "medium"}, max_output_tokens=8000,
-        text={"format": {"type": "json_schema", "name": "ovozli_buyurtma", "schema": SCHEMA, "strict": True}})
+    began, cost = time.monotonic(), 0.0
+    try:
+        resp = await client.responses.create(
+            model=model, instructions=RULES,
+            input=[{"role": "user", "content": [{"type": "input_text", "text": f"MAHSULOTLAR:\n{listing}\n\nMATN:\n{text[:6000]}"}]}],
+            reasoning={"effort": effort}, max_output_tokens=8000,
+            text={"format": {"type": "json_schema", "name": "ovozli_buyurtma", "schema": SCHEMA, "strict": True}})
+    except Exception as exc:
+        ai_balance.note_error(exc)
+        raise
+    secs = time.monotonic() - began
     try:
         usage = ai_provider._openai_usage(getattr(resp, "usage", None))
-        await database.record_ai_usage(model + " · ovozli buyurtma", "openai", usage.input, usage.cached, usage.output,
-                                       ai_provider.estimate_cost(model, usage.input, usage.cached, usage.output))
+        cost = ai_provider.estimate_cost(model, usage.input, usage.cached, usage.output)
+        await database.record_ai_usage(model + tag, "openai", usage.input, usage.cached, usage.output, cost)
     except Exception:
         logger.debug("voice order usage not recorded", exc_info=True)
-    return json.loads(getattr(resp, "output_text", "") or "{}")
+    return json.loads(getattr(resp, "output_text", "") or "{}"), cost, secs
 
 
 def _grams(v) -> float:
@@ -445,12 +477,15 @@ async def on_voice(message: Message, state: FSMContext):
         if len(text) < 3:
             await wait.edit_text("🤔 Ovozda gap eshitilmadi. Qayta yuboring yoki ismni yozing.")
             return
-        draft = build(await parse(text, catalog, known), catalog, text, known)
+        raw = await parse(text, catalog, known)
+        draft = build(raw, catalog, text, known)
     except Exception:
         logger.exception("Voice order failed")
         await wait.edit_text("⚠️ Ovozni tushuna olmadim. Qayta yuboring yoki mijoz ismini yozib, odatdagidek davom eting.")
         return
-    await state.set_data({"lang": lang, "voice": True, "latitude": None, "longitude": None,
+    media = message.voice or message.audio or message.video_note
+    sample = await voice_log.heard(message.from_user.id, text, who, media.duration or 0, _model(), raw)
+    await state.set_data({"lang": lang, "voice": True, "sample": sample, "latitude": None, "longitude": None,
                           **{k: draft[k] for k in ("name", "phone", "address", "items", "payment", "delivery", "status", "todo", "said")}})
     lines = [f"🎧 <b>Eshitilgani</b> ({who}):", f"<blockquote expandable>{html.escape(text[:1500], quote=False)}</blockquote>", ""]
     if draft["todo"]:                      # a question comes next; without one the review card itself does
@@ -459,6 +494,7 @@ async def on_voice(message: Message, state: FSMContext):
         lines.append(("" if w.startswith("⚠️") else "⚠️ ") + html.escape(w))
     if draft["note"]:
         lines.append(f"📝 {html.escape(draft['note'])}")
+    lines += ["", await eleven_balance.cost_line(who, media.duration or 0, float(raw.get("_cost") or 0))]
     await wait.edit_text("\n".join(lines).rstrip(), parse_mode="HTML")
     await _next(message, state)
 
@@ -474,7 +510,7 @@ async def _hear(message: Message, catalog: list[dict]) -> tuple[str, str, str]:
     await message.bot.download(media.file_id, destination=buf)
     name = getattr(media, "file_name", None) or ("ovoz.mp4" if message.video_note else "ovoz.ogg")
     mime = getattr(media, "mime_type", None) or ("video/mp4" if message.video_note else "audio/ogg")
-    return await transcribe(buf.getvalue(), name, mime, keyterms(catalog))
+    return await transcribe(buf.getvalue(), name, mime, keyterms(catalog), media.duration or 0)
 
 
 def _summary(data: dict) -> list[str]:
@@ -923,14 +959,16 @@ async def on_edit_voice(message: Message, state: FSMContext):
         await message.answer("⚠️ Ovoz 5 daqiqa va 20 MB dan oshmasin.")
         return
     try:
-        text, _, _ = await _hear(message, await products())
+        text, who, _ = await _hear(message, await products())
     except Exception:
         logger.exception("Voice order: edit by voice failed")
         text = ""
     if not text:
         await message.answer("⚠️ Ovozni tushuna olmadim, yozib yuboring.")
         return
-    await message.answer(f"🎧 {html.escape(text[:300], quote=False)}", parse_mode="HTML")
+    media = message.voice or message.audio or message.video_note
+    await message.answer(f"🎧 {html.escape(text[:300], quote=False)}\n" + await eleven_balance.cost_line(who, media.duration or 0),
+                         parse_mode="HTML")
     await _apply(message, state, text.rstrip(" .!"))
 
 

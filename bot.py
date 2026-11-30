@@ -336,6 +336,8 @@ async def main():
     # 🏠/🛒 tugmalaridan (start_router) keyin.
     import voice_order
     dp.include_router(voice_order.router)
+    import voice_log
+    dp.include_router(voice_log.router)
     # 🔐 /malumotlarim — mijoz o'zi haqida saqlanganini ko'radi va o'chiradi.
     dp.include_router(customer_portrait_router)
     dp.include_router(onboarding_video_router)
@@ -653,7 +655,7 @@ async def main():
     # AI sotuvchi: har kuni 23:58 da adminlarga o'sha kungi token va $ sarfi.
     from ai_sales import usage_report_loop as ai_usage_report_loop
     ai_usage_report_task = asyncio.create_task(ai_usage_report_loop(bot))
-    # ⚠️ OpenAI balansi ~$1 qolganda yoki kredit tugaganda — hamma adminlarga (ai_balance.py).
+    # ⚠️ OpenAI/ElevenLabs qoldig'i kamayganda, oylik budjet 80%/100% bo'lganda — hamma adminlarga (ai_balance.py).
     from ai_balance import loop as ai_balance_loop
     asyncio.create_task(ai_balance_loop(bot))
     # 🧑‍🤝‍🧑 Mijoz portreti: har kuni 23:30 da adminlarga qaysi ma'lumot nechta

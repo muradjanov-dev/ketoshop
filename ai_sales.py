@@ -4305,9 +4305,12 @@ async def _usage_report_tick(bot: Bot, now_tk=None):
         logger.warning("AI sales for the daily report unavailable", exc_info=True)
         sales = None
     text = usage_report_text(due, rows, month, questions, rate, sales, await ai_stats.day_line(due))
+    import ai_balance
+    money = await ai_balance.report_lines()          # qoldiq va budjet — faqat adminlarga
     for admin_id in list(dict.fromkeys(ADMIN_IDS)):
         try:
-            await bot.send_message(admin_id, text, parse_mode="HTML", disable_notification=True)
+            await bot.send_message(admin_id, text + (f"\n\n{money}" if money else ""), parse_mode="HTML",
+                                   disable_notification=True, disable_web_page_preview=True)
         except Exception:
             logger.debug("AI usage report to %s failed", admin_id)
         await asyncio.sleep(0.05)
@@ -4456,7 +4459,8 @@ def usage_lines(today: list[dict], month: dict) -> list[str]:
     if not today:
         lines.append("   Bugun AI ishlatilmadi — $0.00")
     for row in today:
-        known = ai_provider.price_for(row["model"]) is not None
+        # "gpt-6.1-terra · izohlar", "scribe · ..." — sarfi o'zi yozilgan, narxi jadvalda bo'lmasa ham
+        known = float(row["cost_usd"] or 0) > 0 or ai_provider.price_for(row["model"]) is not None
         cost = f"${float(row['cost_usd']):.2f}" if known else "narx noma'lum"
         lines.append(
             f"   <code>{html.escape(row['model'])}</code> — {int(row['requests'])} so'rov · "

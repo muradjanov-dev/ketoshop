@@ -250,6 +250,8 @@ def _add_spend(model: str, usage, searches: int = 0) -> float:
             int(getattr(details, "cached_tokens", 0) or 0), int(getattr(usage, "output_tokens", 0) or 0))
     _spent()
     _spend["usd"] += cost
+    import ai_balance
+    ai_balance.book_later(model + " · yurist", usage, cost)
     return cost
 
 
