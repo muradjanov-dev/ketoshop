@@ -61,6 +61,12 @@ class TidyTest(unittest.TestCase):
         out = t.greet_first(t.tidy("Ва алайкум ассалом! Бодом сути йўқ.", "бодом сути борми", None), "uz_cyr", True)
         self.assertEqual(out, "Ассалому алайкум! Бодом сути йўқ.")
 
+    def test_greeting_in_the_script_of_the_reply(self):
+        self.assertTrue(t.greet_first("Почта орқали ҳам юборамиз.", "uz", True).startswith("Ассалому алайкум!"))
+        self.assertTrue(t.greet_first("Pochta orqali yuboramiz.", "uz_cyr", True).startswith("Assalomu alaykum!"))
+        self.assertTrue(t.greet_first("Есть, 41 000 сум.", "ru", True).startswith("Здравствуйте!"))
+        self.assertTrue(t.greet_first("Доставка по городу быстрая, выбирайте.", "uz", True).startswith("Здравствуйте!"))
+
     def test_promise_detected(self):
         self.assertTrue(t.is_promise("10:00 дан 18:30 гача қилиб қўямиз, шу орада олиб боришга узатамиз."))
         self.assertFalse(t.is_promise("Kuryer odatda 24 soat ichida yetkazadi."))

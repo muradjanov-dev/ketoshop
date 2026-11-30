@@ -199,6 +199,14 @@ def greet_first(reply: str, lang: str, needed: bool) -> str:
     """Uzoq tanaffusdan keyin (yoki birinchi marta) javob salomsiz bo'lsa — qisqa salom qo'shadi."""
     if not reply or not needed or _REPLY_GREETING.match(reply):
         return reply
+    # Salom javobning yozuvida (2026-11-30: "Assalomu alaykum! Почта орқали..." chiqqan edi).
+    text = re.sub(r"https?://[^ ]+|@[A-Za-z0-9_]+", " ", reply)
+    cyr, lat = len(re.findall("[а-яёўқғҳ]", text, re.I)), len(re.findall("[a-z]", text, re.I))
+    if cyr > lat:
+        russian = not re.search("[ўқғҳ]", text, re.I) and (lang == "ru" or re.search("[ыщ]", text, re.I))
+        lang = "ru" if russian else "uz_cyr"
+    elif lat > cyr:
+        lang = "uz"
     return f"{_OPENING_GREETING.get(lang, _OPENING_GREETING['uz'])} {reply[0].upper()}{reply[1:]}"
 
 
