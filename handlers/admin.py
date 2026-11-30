@@ -3617,6 +3617,8 @@ async def manual_save(callback: CallbackQuery, state: FSMContext):
     import order_admin_feed
     order_admin_feed.manual_created(callback.bot, order_id, callback.from_user)
     await state.clear()
+    import voice_log
+    await voice_log.saved(callback.bot, data, order_id)
     await callback.message.edit_text(
         get_text("manual_saved", lang, order_id=order_id),
         reply_markup=admin_panel_keyboard(lang),
