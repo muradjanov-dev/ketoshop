@@ -162,6 +162,23 @@ async def send_today(bot: Bot, day=None) -> dict | None:
             "week": week, "theme": theme, "message_id": message_id}
 
 
+async def send_question(bot: Bot, text: str, day) -> int | None:
+    """The evening question (channel_questions.py) in place of the day's content
+    post: sent as written, the day is closed, the content queue does not move."""
+    if not REQUIRED_CHANNEL_ID:
+        return None
+    try:
+        msg = await bot.send_message(REQUIRED_CHANNEL_ID, text, parse_mode=ParseMode.HTML,
+                                     disable_web_page_preview=True)
+    except Exception:
+        logger.exception("Kechki savol yuborilmadi (%s)", day)
+        return None
+    state = await database.get_channel_post_state()
+    await database.advance_channel_post(f"savol-{day.isoformat()}", state["position"], state["cycle"],
+                                        msg.message_id, state["position"], state["cycle"], day)
+    return msg.message_id
+
+
 async def skip_next() -> str:
     """Navbatdagi postni hech kimga yubormasdan o'tkazib yuboradi."""
     state = await database.get_channel_post_state()
@@ -186,6 +203,15 @@ async def _tick(bot: Bot):
 
     import channel_cap
     if not await channel_cap.claim("kontent"):       # kuniga ko'pi bilan 2 ta post (channel_cap.py)
+        return
+    import channel_questions
+    question = channel_questions.text_for(now_tk.date())
+    if question:
+        if await send_question(bot, question, now_tk.date()) is None:
+            await channel_cap.release("kontent")        # the next minute tries again
+            return
+        await _notify_admins(bot, "📣 <b>Kanalga kechki savol chiqdi:</b>\n\n" + question +
+                             "\n\nIzohlarga bir-ikki og'iz javob berib tursangiz, odamlar ko'proq yozadi 💬")
         return
     result = await send_today(bot, now_tk.date())
     if result is None:
