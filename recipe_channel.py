@@ -257,8 +257,12 @@ async def _tick(bot: Bot) -> None:
     key = f"recipe-channel-{recipe['slug']}-{now.date().isoformat()}"
     if not await database.claim_release_notes(key):
         return
+    import channel_cap
+    if not await channel_cap.claim("retsept"):       # kuniga ko'pi bilan 2 ta post (channel_cap.py)
+        return
     if not await post_to_channel(bot, recipe):
         await database.release_release_notes(key)       # retried on the next tick
+        await channel_cap.release("retsept")
         return
     await _notify_admins(bot, admin_note(recipe, slot["is_new"], recipes.waiting(now.date())))
 

@@ -323,6 +323,9 @@ async def _tick(bot: Bot) -> None:
     key = f"keto-fakt-{day.isoformat()}"
     if not await database.claim_release_notes(key):
         return
+    import channel_cap
+    if not await channel_cap.claim("fakt"):       # kuniga ko'pi bilan 2 ta post (channel_cap.py)
+        return
     try:
         import channel_voice
         post = await channel_voice.rewrite(await build_post(day), "fakt", 4096)
@@ -330,6 +333,7 @@ async def _tick(bot: Bot) -> None:
                                parse_mode=ParseMode.HTML, disable_web_page_preview=True)
     except Exception:
         await database.release_release_notes(key)          # retried on the next tick
+        await channel_cap.release("fakt")
         logger.exception("Keto fakt channel post failed (%s)", key)
         return
     question = html.escape(fact_for(day)[2].replace("⟦", "").replace("⟧", ""), quote=False)

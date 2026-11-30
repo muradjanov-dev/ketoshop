@@ -202,7 +202,10 @@ async def post_to_channel(bot: Bot, product: dict, day=None) -> bool:
     the channel is a bonus reach, the buyers are the point."""
     if not REQUIRED_CHANNEL_ID:
         return False
+    import channel_cap
     import gamification
+    if not await channel_cap.claim("mahsulot"):     # kuniga ko'pi bilan 2 ta post (channel_cap.py)
+        return False
     try:
         # No single reader to rate, so the channel advertises the entry-level
         # cashback every buyer is guaranteed — never more than they'd get.
@@ -219,6 +222,7 @@ async def post_to_channel(bot: Bot, product: dict, day=None) -> bool:
         return True
     except Exception:
         logger.exception("Spotlight channel post failed")
+        await channel_cap.release("mahsulot")
         return False
 
 

@@ -184,6 +184,9 @@ async def _tick(bot: Bot) -> None:
     key = f"channel-features-{day.isoformat()}"
     if not await database.claim_release_notes(key):
         return
+    import channel_cap
+    if not await channel_cap.claim("imkoniyat"):       # kuniga ko'pi bilan 2 ta post (channel_cap.py)
+        return
     post = post_for(day)
     try:
         import channel_voice
@@ -192,6 +195,7 @@ async def _tick(bot: Bot) -> None:
                                disable_web_page_preview=True)
     except Exception:
         await database.release_release_notes(key)
+        await channel_cap.release("imkoniyat")
         logger.exception("Channel features post failed (%s)", key)
         return
     for admin_id in ADMIN_IDS:

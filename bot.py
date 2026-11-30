@@ -191,6 +191,9 @@ async def main():
     # post — registered last, so it signs the final text (channel_signature.py).
     import channel_signature
     bot.session.middleware(channel_signature.ChannelSignatureMiddleware())
+    # Kanalga kuniga ko'pi bilan 2 ta post (channel_cap.py): qo'lda chiqqani ham hisobda.
+    import channel_cap
+    bot.session.middleware(channel_cap.ChannelCapMiddleware())
     storage = PostgresStorage()
     dp = Dispatcher(storage=storage)
     dp.update.outer_middleware(admin_mood.CurrentUserMiddleware())
