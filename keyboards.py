@@ -60,6 +60,7 @@ ADMIN_COMMANDS = [
     BotCommand(command="reklama_bog", description="🔗 Reklama kampaniyasi ↔ bot havolasi"),
     BotCommand(command="izohlar", description="💬 Instagram/Facebook izohlari: javobsizlar, AI"),
     BotCommand(command="izoh_hisobot", description="📋 AI bugun qayerda javob berdi, qaysilariga bera olmadi"),
+    BotCommand(command="aksiya_xabar", description="🔥 Aksiya xabari: ko'rish, hammaga yuborish, holati"),
     BotCommand(command="mijoz_fikri", description="💬 «Peshqadam mijozlarimiz fikri»: keyingi izoh, kanalga ✅"),
     BotCommand(command="kanal_izohlar", description="💬 Kanal postlaridagi hamma izohlar, fayl qilib"),
     BotCommand(command="oylik_savat", description="📦 Oylik savat obunasi (sinov, faqat adminlar)"),
