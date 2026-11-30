@@ -184,8 +184,12 @@ async def _tick(bot: Bot):
     if state["last_sent_date"] == now_tk.date():
         return  # bugun allaqachon chiqqan
 
+    import channel_cap
+    if not await channel_cap.claim("kontent"):       # kuniga ko'pi bilan 2 ta post (channel_cap.py)
+        return
     result = await send_today(bot, now_tk.date())
     if result is None:
+        await channel_cap.release("kontent")
         await _notify_admins(
             bot,
             "⚠️ <b>Kanal posti yuborilmadi</b>\n"

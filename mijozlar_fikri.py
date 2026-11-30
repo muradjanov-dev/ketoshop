@@ -336,8 +336,15 @@ async def publish(bot: Bot, key: str) -> int | None:
         post = await conn.fetchval("SELECT post_text FROM quote_picks WHERE key = $1", key)
     if not post or not REQUIRED_CHANNEL_ID:
         return None
-    m = await bot.send_message(REQUIRED_CHANNEL_ID, post, parse_mode=ParseMode.HTML,
-                               disable_web_page_preview=True)
+    import channel_cap
+    if not await channel_cap.claim("fikr"):         # bugun navbat yoki joy yo'q — «approved» bo'lib kutadi
+        return None
+    try:
+        m = await bot.send_message(REQUIRED_CHANNEL_ID, post, parse_mode=ParseMode.HTML,
+                                   disable_web_page_preview=True)
+    except Exception:
+        await channel_cap.release("fikr")
+        raise
     async with database.pool.acquire() as conn:
         await conn.execute("UPDATE quote_picks SET status = 'posted', channel_message_id = $2 WHERE key = $1",
                            key, m.message_id)
@@ -376,9 +383,13 @@ async def on_button(cb: CallbackQuery):
             pass
         if POST_FROM <= hour < POST_TO:
             try:
-                await publish(cb.bot, key)
-                await cb.message.answer("✅ Kanalga chiqdi.")
-                await _close_cards(cb.bot, key, f"✅ {who} kanalga chiqardi.", here)
+                if await publish(cb.bot, key):
+                    await cb.message.answer("✅ Kanalga chiqdi.")
+                    await _close_cards(cb.bot, key, f"✅ {who} kanalga chiqardi.", here)
+                else:
+                    await cb.message.answer("✅ Tasdiqlandi. Kanalga bugun o'rin yo'q (kuniga 2 ta post) — "
+                                            "navbati kelgan kuni o'zi chiqadi.")
+                    await _close_cards(cb.bot, key, f"✅ {who} tasdiqladi (navbat kutmoqda).", here)
             except Exception:
                 logger.exception("mijozlar fikri: publish failed")
                 await cb.message.answer("⚠️ Kanalga chiqmadi — 10 daqiqadan keyin bot qayta urinadi.")

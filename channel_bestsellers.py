@@ -109,11 +109,15 @@ async def _tick(bot: Bot) -> None:
     key = f"channel-bestsellers:{day.isoformat()}"
     if not await database.claim_release_notes(key):
         return
+    import channel_cap
+    if not await channel_cap.claim("top10"):       # kuniga ko'pi bilan 2 ta post (channel_cap.py)
+        return
     try:
         await bot.send_message(REQUIRED_CHANNEL_ID, text, parse_mode=ParseMode.HTML,
                                disable_web_page_preview=True)
     except (TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter):
         await database.release_release_notes(key)
+        await channel_cap.release("top10")
         logger.warning("Bestseller channel post rejected; retry next tick (%s)", key, exc_info=True)
     except Exception:
         # Timeout/disconnect can happen AFTER Telegram accepted the message.

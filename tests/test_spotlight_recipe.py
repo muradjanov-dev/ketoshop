@@ -7,6 +7,7 @@ from datetime import date
 from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault("DATABASE_URL", "postgresql://test/test")
+os.environ["CHANNEL_CAP"] = "0"          # the 2-a-day limit has its own tests
 os.environ.setdefault("BOT_TOKEN", "1:test")
 
 import product_card
