@@ -31,12 +31,17 @@ class TopOffersTest(unittest.TestCase):
         self.assertEqual(self._call({173: dict(on, id=173, discount_percent=0),
                                      174: dict(on, id=174, quantity=0)}), [])
 
-    def test_banner_is_at_the_very_top_of_home_and_respects_reduced_motion(self):
+    def test_banner_is_above_every_page_and_respects_reduced_motion(self):
         html = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webapp",
                                  "index.html"), encoding="utf-8").read()
-        home = html.index('id="page-home"')
-        self.assertLess(home, html.index('id="top-offer-banner"'))
-        self.assertLess(html.index('id="top-offer-banner"'), html.index('id="home-recipe"'))
+        # 2026-11-30: "har bir oynaga" — outside the pages, above the first of them.
+        self.assertEqual(html.count('id="top-offer-banner"'), 1)
+        self.assertLess(html.index('id="top-offer-banner"'), html.index('<div class="page'))
+        switch = html[html.index("function switchPage(page)"):html.index("// ===== SYSTEM BACK BUTTON")]
+        self.assertIn("syncTopOffer();", switch)
+        self.assertIn("['checkout', 'cheque', 'order-success'].includes(activePage)", html)
+        popup = html[html.index("function topOfferQuiet()"):html.index("function openTopOffers(")]
+        self.assertNotIn("page-home", popup)          # the popup no longer waits for the home page
         self.assertIn(".top-offer, .top-offer::after, .top-offer .to-badge { animation: none; }", html)
         self.assertIn("loadTopOffers();", html)
 
