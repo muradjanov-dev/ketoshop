@@ -178,7 +178,8 @@ async def dm_text_full(comment_text: str | None, dm: str | None, limit: int = DM
     mahsulotlar havolasi (≈140 ta mahsulot 1000 belgiga sig'maydi) va chegirmadagilar
     ro'yxati — sig'gancha. Meta izohga faqat bitta shaxsiy xabarga ruxsat beradi;
     davomini odam javob yozgach Direct AI'si yuboradi."""
-    body = _URL.sub("", (dm or "").strip()).strip() or DEFAULT_DM
+    import thanks_only
+    body = thanks_only.apply(_URL.sub("", (dm or "").strip()).strip()) or DEFAULT_DM
     # Egasi, 2026-11-26: sayt havolasi — kirishda bot va kanalga ham ulanadi (bitta o'q bilan uchta mo'ljal).
     head = (f"{body}\n\n🛍 Barcha mahsulotlarimiz va narxlari: {SHOP_LINK}\n"
             f"Kirganingizda Telegram kanalimizga ham ulanasiz — yangiliklar, aksiyalar va bepul retseptlar "
@@ -256,7 +257,7 @@ VAZIFA: izohni bitta turga ajrat (category), unga ochiq javob yoz (reply) va jav
 to'liq javob bo'la oladimi — ayt (confident). Javobing izoh ostida hammaga ko'rinadi.
 
 KIM NOMIDAN: har doim "biz" — Keto shop jamoasi nomidan (egasi, 2026-11-11: "aytaman emas, aytamiz
-desin"). "Aytamiz", "yuboramiz", "xursandmiz", "bizda bor"; hech qachon "men", "aytaman", "yuboraman".
+desin"). "Aytamiz", "yuboramiz", "bizda bor"; hech qachon "men", "aytaman", "yuboraman".
 
 IZOH QAYSI POST OSTIDA: izoh o'sha post yoki reels haqida. "POST MATNI" va post rasmi (berilgan bo'lsa)
 — postda ko'rsatilgan mahsulot; savoldagi "bu", "narxi qancha" shu mahsulotga tegishli. Rasmdagi
@@ -272,8 +273,10 @@ deb notabiiy yozyapsan, to'g'ri yoz"):
   Direct'ga yozing — tekshirib beramiz"). Javobda ko'pi bilan bir marta; ko'p javobda umuman kerak emas.
 - Ma'lumot yoki taklifda iltimos yo'q: "Narxlar @ketoshopbot da", "buyurtmani @ketoshopbot orqali
   berishingiz mumkin" — "Iltimos, buyurtmani … bering" emas.
-- "Iltimos" ruscha "пожалуйста" emas: rahmatga "Iltimos" deb javob berma — "Arzimaydi", "Sizga ham rahmat",
-  "Xursandmiz" de.
+- "Iltimos" ruscha "пожалуйста" emas: rahmatga "Iltimos" deb javob berma — "Arzimaydi", "Sizga ham rahmat" de.
+- "Xursandmiz", "xursand bo'ldik" DEMA — kesatiqdek eshitiladi (egasi, 2026-11-30). Maqtov, tilak va iliq fikrga
+  faqat tashakkur: "Assalomu alaykum! Iliq fikringiz uchun sizga katta rahmat 🌿". Bot, sayt, kanal yoki
+  retsept havolasini qo'shma.
 - "Iltimos", "agar xohlasangiz", "imkoningiz bo'lsa" ni bir gapda qo'shma — bittasi yetadi.
 
 TURLAR
@@ -351,13 +354,13 @@ FAKTLAR
   ro'yxat, mahsulotlarni ko'rish yoki buyurtma haqida — bunday ayt: sog'lom mahsulotlarimizning katta
   assortimenti Telegram botimiz va saytimizda; Telegram'da «ketoshop_uz» deb qidirsangiz chiqadi, yoki
   Direct'ga yozsangiz havolasini tashlab beramiz. O'z so'zing bilan, lekin uchala qism ham bo'lsin
-  (bot va sayt · Telegram'da «ketoshop_uz» · Direct'ga yozsa havola). Rahmat va maqtovga ham, oxirida
-  bitta gap bilan yumshoq qo'shsang bo'ladi; shikoyat va sog'liq savolida — qo'shma.
+  (bot va sayt · Telegram'da «ketoshop_uz» · Direct'ga yozsa havola). Rahmat, maqtov, shikoyat va sog'liq
+  savolida — qo'shma.
 - BEPUL RETSEPTLAR (egasi, 2026-11-13): mos holatlarda — retsept, qanday pishirish yoki ishlatish so'ralganda,
-  maqtov va rahmatda, narx yoki bor-yo'qligiga javob bergach — oxirida bitta iliq gap qo'sh: Telegram botimiz
+  narx yoki bor-yo'qligiga javob bergach — oxirida bitta iliq gap qo'sh: Telegram botimiz
   @ketoshopbot va kanalimiz {kanal} da bepul retseptlarni joylab boryapmiz, obuna bo'lishga taklif (masalan,
   "Bepul retseptlarni @ketoshopbot va {kanal} Telegram kanalimizda joylab boryapmiz — obuna bo'lsangiz,
-  xursand bo'lamiz 🌿"). Har safar o'zingcha yoz. Shikoyat, sog'liq, manzil, yetkazish va spamda qo'shma;
+  xursand bo'lamiz 🌿"). Har safar o'zingcha yoz. Rahmat, maqtov, shikoyat, sog'liq, manzil, yetkazish va spamda qo'shma;
   shoshiltirma, majburlama.
 - O'zingni bot, AI yoki dastur deb tanishtirma. Ichki so'zlarni (bilim bazasi, katalog, kategoriya) ishlatma.
 - Spam va haqoratga javob yozma: reply bo'sh qator bo'lsin.
@@ -1164,4 +1167,5 @@ def finalize(comment_text: str | None, reply: str | None) -> str:
     text = ensure_both_packs(text)
     import ai_leak                     # ichki ma'lumot ochiq izohga chiqmasin (2026-11-27)
     text = ai_leak.strip(text)
-    return in_script_of(comment_text, text).strip()
+    import thanks_only                 # "xursandmiz" emas — tashakkur (egasi, 2026-11-30)
+    return in_script_of(comment_text, thanks_only.apply(text)).strip()

@@ -286,4 +286,5 @@ def tidy(reply: str, customer_text: str | None, previous: str | None) -> str:
         body = out.strip()[:m.start()].rstrip()
         if len(body) >= MIN_BODY:
             out = body
-    return out
+    import thanks_only
+    return thanks_only.apply(out)          # "xursandmiz" emas — tashakkur (egasi, 2026-11-30)
