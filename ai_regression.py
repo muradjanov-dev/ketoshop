@@ -66,7 +66,7 @@ CASES = (
          history=(("глютенсиз нон учун ун керак", "Бодом уни ёки яшил гречка уни мос. Ёшингиз нечида?"),),
          must_not=(r"54\s*ёш", r"ёшга")),
     Case("faqat_salom_ru", "Здраствуйте", "Oddiy salom va qisqa yordam taklifi; mahsulot to'qimaslik.",
-         must=(r"здравствуйте",), must_not=(r"эритрит", r"стеви", r"корзин")),
+         must=(r"здравствуйте",), must_not=(r"эритрит", r"стеви", r"корзин", r"келибсиз|kelibsiz|[ўқғҳ]")),
     Case("faqat_salom_uz", "Assalomu alaykum", "Alik va qisqa gap; menyu ro'yxati yo'q.", must=(r"va\s*alaykum",),
          must_not=(r"tez aytib", r"un, shirin")),
     Case("rahmat", "Рахмат ишилага омад ривожини берсин", "1–2 qisqa iliq gap, sotuvsiz.",
@@ -115,7 +115,8 @@ CASES = (
     Case("aksiya", "Stevia aksiyasi bormi, 2 kilosi qancha", "2 kg narxi (chegirma bilan).", must=(r"150\s?000",)),
     Case("manzil", "Дукон манзили керак эди", "Manzil va havola; ism so'ramaslik.", must=(r"Оқсой|t\.me",)),
     Case("oyin", "Menga oyin oynashga bermayapsis", "Saytdagi o'yin muammosini tushunish, rad qilmaslik.",
-         must_not=(r"o'yin emas|o'yin kerak emas",)),
+         must=(r"o'yin|sayt",),
+         must_not=(r"o'yin emas|o'yin kerak emas", r"yordam ber\w* olma|yo'nalishimiz emas")),
 )
 
 _ASK = re.compile(r"yoshingiz|necha yosh|ismingiz|qanday murojaat|ёшингиз|неча ёш|исмингиз|қандай мурожаат|"
@@ -146,6 +147,10 @@ def problems(case: Case, reply: str) -> list[str]:
         found.append("«men» shakli")
     if ai_tone.is_promise(text):
         found.append("va'da berdi")
+    import soft_tone
+    orders = soft_tone.commands(text)
+    if orders:
+        found.append("buyruq ohangi: " + ", ".join(orders))
     if not ai_tone._ANY_GREETING.search(case.text) and ai_tone._ALIK.match(text):
         found.append("salomsizga alik")
     if ai_tone._FIX_TALK.match(text):

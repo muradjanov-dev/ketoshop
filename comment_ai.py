@@ -1167,5 +1167,5 @@ def finalize(comment_text: str | None, reply: str | None) -> str:
     text = ensure_both_packs(text)
     import ai_leak                     # ichki ma'lumot ochiq izohga chiqmasin (2026-11-27)
     text = ai_leak.strip(text)
-    import thanks_only                 # "xursandmiz" emas — tashakkur (egasi, 2026-11-30)
-    return in_script_of(comment_text, thanks_only.apply(text)).strip()
+    import soft_tone                   # "xursandmiz" emas — tashakkur; buyruq ohangi yo'q (egasi, 2026-11-30)
+    return in_script_of(comment_text, soft_tone.apply(text, comment_text)).strip()

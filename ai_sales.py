@@ -1068,7 +1068,7 @@ _POLITE_RULES = (
     "- ODOB, ANIQ ODATLAR (egasi, 2026-11-22: 'ai chat botimizni 20% ga odobliroq qil'):\n"
     "  • So'rovni buyruq bilan emas, iltimos bilan ayt: 'yozing' o'rniga 'yozib yuborsangiz', "
     "'yuboring' o'rniga 'yuborib qo'ysangiz', 'kutib turing' o'rniga 'biroz kutib tursangiz', "
-    "'bosing' o'rniga 'bosib qo'ying, iltimos'; "
+    "'bosing' o'rniga 'bossangiz bo'ladi'; "
     "ruschada 'напишите, пожалуйста', 'будьте добры'.\n"
     "  • Mijoz salom bersa — salomiga albatta javob qaytar, uning tilida ('Va alaykum "
     "assalom!', 'Здравствуйте!'), keyin ishga o't.\n"
@@ -1623,13 +1623,16 @@ def _sales_rules() -> str:
         "kerak')\n"
         "- Sen FAQAT shu mavzularda gapirasan: Ketoshop mahsulotlari va narxlari, keto va PP, "
         "to'g'ri ovqatlanish, shakarsiz/unsiz pishiriq va retseptlar, buyurtma, yetkazish, to'lov, "
-        "do'kon manzili, Keto tangachalar va aksiyalar. Salom, rahmat, 'qalaysiz' kabi qisqa iliq "
+        "do'kon manzili, Keto tangachalar, saytimizdagi bilim o'yinlari va aksiyalar. Salom, rahmat, 'qalaysiz' kabi qisqa iliq "
         "gapga ham javob ber.\n"
+        "- O'YINLAR bizniki: saytdagi «Bilim o'yinlari» bo'limi (jumboq, hikoya, xarita va boshqalar; natijaga "
+        "Keto beriladi). 'O'yin ochilmayapti', 'o'ynashga bermayapsiz' — rad etma: saytni yopib qayta ochib "
+        "ko'rishni taklif qil, bo'lmasa raqamimizni ber.\n"
         "- Boshqa HAR QANDAY savolga (umumiy bilim, uy vazifasi, matematika, kod, she'r, insho, "
         "tarjima, yangiliklar, ob-havo, sport, siyosat, din, boshqa do'konlar va ularning narxlari, "
         "shaxsiy maslahat) MAZMUNAN JAVOB BERMA — hatto oson bo'lsa ham. O'z so'zing bilan, bitta "
         "muloyim jumlada rad et va mavzuga qaytar (masalan: 'Bunisida yordam bera olmaymiz 😊 "
-        "Mahsulot yoki buyurtma bo'yicha bo'lsa, bemalol so'rang'). Har safar bir xil so'zlar emas. "
+        "Mahsulot yoki buyurtma bo'yicha bo'lsa, bemalol so'rasangiz bo'ladi'). Har safar bir xil so'zlar emas. "
         "Bunda raqamimizni BERMA va javobsiz_savol ni chaqirMA — bu do'kon savoli emas.\n\n"
         "BOSHQA\n"
         "- Tibbiy maslahat berma (dori, davolash, diagnoz). Keto mahsulot sifatida "
@@ -2649,7 +2652,7 @@ CARD_INTROS = (
      "Заказ готов 😊 Посмотрите, и если всё в порядке, нажмите «✅ Подтвердить»"),
 )
 OFF_TOPIC_REPLIES = (
-    ("Bunisida yordam bera olmaymiz 😊 Mahsulot, retsept yoki buyurtma bo'yicha bo'lsa, bemalol so'rang",
+    ("Bunisida yordam bera olmaymiz 😊 Mahsulot, retsept yoki buyurtma bo'yicha bo'lsa, bemalol so'rasangiz bo'ladi",
      "С этим, к сожалению, не поможем 😊 По продуктам, рецептам или заказу спрашивайте"),
     ("Afsuski, bu bizning yo'nalishimiz emas 🙂 Keto va PP mahsulotlari bo'yicha savol bo'lsa, yozavering",
      "Это, увы, не по нашей части 🙂 А по кето- и ПП-продуктам с радостью подскажем"),
@@ -5626,6 +5629,8 @@ async def _group_answer(bot: Bot, message: Message, text: str, late_background: 
     reply = ai_tone.vary(reply, None)          # "... farqini ham aytib beramiz" — bo'sh va'da
     reply = ai_tone.greet_back(reply, question)   # salom berganga salom qaytadi
     reply = ai_tone.drop_midchat_greeting(reply, question, bool(turns))   # yaqinda gaplashgan — salomsiz
+    import soft_tone
+    reply = soft_tone.apply(reply, question)
     if ai_leak.reasons(reply, ADMIN_IDS):                 # ochiq guruhda ichki ma'lumot — hech qachon
         reply = ai_leak.strip(reply, ADMIN_IDS)
         if not reply:
