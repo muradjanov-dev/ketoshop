@@ -21,8 +21,9 @@ def product(pid, name, price=100000.0):
 CAT = [product(1, "Bodom uni 500gr", 87000.0), product(2, "Bodom uni 200gr", 43000.0), product(3, "Steviya 200gr", 33000.0)]
 
 
-def item(said="bodom uni", pid=1, cands=(), qty=2, price=0):
-    return {"said": said, "product_id": pid, "candidates": list(cands), "quantity": qty, "price": price}
+def item(said="bodom uni", pid=1, cands=(), qty=2, price=0, pack_g=500, total_g=0):
+    return {"said": said, "product_id": pid, "candidates": list(cands), "quantity": qty, "price": price,
+            "pack_g": pack_g, "total_g": total_g}
 
 
 def raw(**kw):
@@ -39,7 +40,8 @@ class BuildTest(unittest.TestCase):
     def test_unsure_product_is_asked_never_guessed(self):
         d = vo.build(raw(items=[item(pid=0, cands=[2, 1, 999])]), CAT)
         self.assertEqual(d["items"], [])
-        self.assertEqual(d["todo"], [{"kind": "item", "said": "bodom uni", "qty": 2.0, "price": None, "candidates": [2, 1]}])
+        self.assertEqual(d["todo"], [{"kind": "item", "said": "bodom uni", "qty": 2.0, "pack_g": 500.0, "total_g": 0.0,
+                                      "price": None, "why": "", "candidates": [1, 2]}])
 
     def test_an_id_outside_the_catalogue_is_not_taken(self):
         d = vo.build(raw(items=[item(pid=555)]), CAT)
@@ -51,10 +53,11 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(vo.build(raw(address="", delivery="pickup"), CAT)["address"], "Olib ketdi")
 
     def test_quantity_not_said_and_price_rules(self):
-        d = vo.build(raw(items=[item(qty=0), item(said="steviya", pid=3, qty=1, price=99000)]), CAT)
+        d = vo.build(raw(items=[item(qty=0), item(said="steviya", pid=3, qty=1, price=99000, pack_g=0)]), CAT)
         self.assertEqual([i["quantity"] for i in d["items"]], [1, 1])
         self.assertEqual(d["items"][1]["price"], 33000.0)              # never above the shelf
         self.assertEqual(len(d["warnings"]), 2)
+        self.assertEqual(d["said"]["1"]["said"], "bodom uni")
         cheaper = vo.build(raw(items=[item(price=80000)]), CAT)["items"][0]
         self.assertEqual((cheaper["price"], cheaper["original_price"]), (80000.0, 87000.0))
 
@@ -62,6 +65,10 @@ class BuildTest(unittest.TestCase):
         d = vo.build(raw(items=[item(qty=1), item(qty=2)], payment="bitcoin", status="xx"), CAT)
         self.assertEqual([(i["product_id"], i["quantity"]) for i in d["items"]], [(1, 3)])
         self.assertEqual((d["payment"], d["status"]), ("", ""))
+
+    def test_phone_not_in_the_text_as_digits_is_flagged(self):
+        self.assertEqual(vo.build(raw(), CAT, "telefoni 90 123-45-67")["warnings"], [])
+        self.assertIn("telefon", vo.build(raw(), CAT, "telefoni to'qson, bir yuz yigirma uch")["warnings"][0])
 
     def test_keyterms_fit_elevenlabs(self):
         terms = vo.keyterms(CAT + [product(9, "Zaytun yog'i(qovurish uchun) 1000ml"), product(8, "a b c d e f g h " * 9)])
@@ -87,15 +94,19 @@ class TranscribeTest(unittest.TestCase):
 class FakeElevenTest(unittest.TestCase):
     """The real request code against a local server."""
 
+    def setUp(self):
+        self.extras = []
+
     def serve(self, replies):
         from aiohttp import web
         from aiohttp.test_utils import TestServer
-        seen = []
+        seen, extras = [], self.extras
 
         async def handler(request):
             form = await request.post()
             seen.append((request.headers.get("xi-api-key"), form["model_id"], form["language_code"], len(form.getall("keyterms", [])),
                          form["file"].filename))
+            extras.append((form.get("numbers_format"), form.get("secondary_language_codes")))
             status, body = replies[min(len(seen) - 1, len(replies) - 1)]
             return web.json_response(body, status=status)
 
@@ -115,11 +126,13 @@ class FakeElevenTest(unittest.TestCase):
         go, seen = self.serve([(200, {"text": " salom ", "language_code": "uzb"})])
         self.assertEqual(asyncio.run(go()), "salom")
         self.assertEqual(seen, [("KEY", "scribe_v3", "uzb", 2, "a.ogg")])
+        self.assertEqual(self.extras, [("digits", "rus")])
 
     def test_unknown_model_falls_to_the_next(self):
-        go, seen = self.serve([(400, {}), (400, {}), (200, {"text": "ok"})])
+        go, seen = self.serve([(400, {}), (400, {}), (400, {}), (200, {"text": "ok"})])
         self.assertEqual(asyncio.run(go()), "ok")
-        self.assertEqual([(m, k) for _, m, _, k, _ in seen], [("scribe_v3", 2), ("scribe_v3", 0), ("scribe_v2", 0)])
+        self.assertEqual([(m, k) for _, m, _, k, _ in seen], [("scribe_v3", 2), ("scribe_v3", 2), ("scribe_v3", 0), ("scribe_v2", 0)])
+        self.assertEqual(self.extras[1:], [(None, None)] * 3)          # no other model takes them
 
     def test_bad_key_and_outage(self):
         go, _ = self.serve([(401, {})])
@@ -162,7 +175,9 @@ def message(**kw):
 
 class FlowTest(unittest.TestCase):
     def setUp(self):
+        self.learn = AsyncMock()
         for target, attr, value in [(vo, "ADMIN_IDS", [1]), (vo, "products", AsyncMock(return_value=CAT)),
+                                    (vo, "learned", AsyncMock(return_value={})), (vo, "learn", self.learn),
                                     (vo, "transcribe", AsyncMock(return_value=("bodom uni ikkita", "ElevenLabs", ""))),
                                     (database, "get_product", AsyncMock(side_effect=lambda i: next((p for p in CAT if p["id"] == i), None)))]:
             p = patch.object(target, attr, value)
@@ -177,38 +192,159 @@ class FlowTest(unittest.TestCase):
             asyncio.run(vo.on_voice(m, state))
         return m, state, confirm, pay
 
-    def test_full_order_goes_to_the_usual_confirm_and_saves_nothing(self):
-        with patch.object(admin, "add_manual_order", AsyncMock()) as save:
-            m, state, confirm, _ = self.voice(raw())
-            confirm.assert_awaited_once()
+    def press(self, state, data):
+        cb = MagicMock(data=data, message=message())
+        cb.from_user.id, cb.answer, cb.message.edit_text = 1, AsyncMock(), AsyncMock()
+        with patch.object(admin, "_show_manual_confirm", AsyncMock()) as confirm, \
+                patch.object(admin, "ask_manual_payment", AsyncMock()) as pay, \
+                patch.object(admin, "add_manual_order", AsyncMock()) as save:
+            asyncio.run(vo.on_edit_button(cb, state))
             save.assert_not_awaited()
+        cb.confirm, cb.pay = confirm, pay
+        return cb
+
+    def write(self, state, text):
+        m = message(text=text)
+        asyncio.run(vo.on_edit_text(m, state))
+        return m
+
+    def buttons(self, call):
+        return [b.callback_data for r in call.kwargs["reply_markup"].inline_keyboard for b in r]
+
+    def test_full_order_shows_the_card_then_the_usual_confirm(self):
+        m, state, confirm, _ = self.voice(raw())
+        confirm.assert_not_awaited()
+        self.assertEqual(state.state, vo.VoiceStates.review)
+        self.assertIn("ved:i:0", self.buttons(m.answer.await_args))
+        self.press(state, "ved:go").confirm.assert_awaited_once()
         self.assertEqual((state.data["name"], state.data["phone"], state.data["payment"]), ("Dilnoza", "+998901234567", "cash"))
         shown = m.answer.return_value.edit_text.await_args.args[0]
         self.assertIn("bodom uni ikkita", shown)
+        self.assertNotIn("Dilnoza", shown)                             # the card has it
         self.assertIn("ElevenLabs", shown)
 
     def test_unsaid_payment_continues_with_the_usual_steps(self):
-        _, _, confirm, pay = self.voice(raw(payment=""))
-        pay.assert_awaited_once()
-        confirm.assert_not_awaited()
+        _, state, *_ = self.voice(raw(payment=""))
+        cb = self.press(state, "ved:go")
+        cb.pay.assert_awaited_once()
+        cb.confirm.assert_not_awaited()
 
     def test_asks_product_then_phone(self):
         m, state, confirm, _ = self.voice(raw(phone="", items=[item(pid=0, cands=[1, 2])]))
         self.assertEqual(state.state, vo.VoiceStates.item)
         buttons = [b.callback_data for r in m.answer.await_args.kwargs["reply_markup"].inline_keyboard for b in r]
-        self.assertEqual(buttons, ["vord:1", "vord:2", "vord:0"])
+        self.assertEqual(buttons, ["vord:1", "vord:2", "ved:t", "vord:0", "ved:card"])
         cb = MagicMock(data="vord:2", message=message())
         cb.from_user.id, cb.answer, cb.message.edit_text = 1, AsyncMock(), AsyncMock()
         asyncio.run(vo.on_pick(cb, state))
         self.assertEqual([(i["product_id"], i["quantity"]) for i in state.data["items"]], [(2, 2)])
+        self.learn.assert_awaited_once_with("bodom uni", 2)
         self.assertEqual(state.state, vo.VoiceStates.phone)
         bad = message(text="12")
         asyncio.run(vo.on_phone(bad, state))
         self.assertIn("noto'g'ri", bad.answer.await_args.args[0])
-        with patch.object(admin, "_show_manual_confirm", AsyncMock()) as confirm:
-            asyncio.run(vo.on_phone(message(text="90 765 43 21"), state))
-            confirm.assert_awaited_once()
+        asyncio.run(vo.on_phone(message(text="90 765 43 21"), state))
+        self.assertEqual(state.state, vo.VoiceStates.review)
         self.assertEqual(state.data["phone"], "+998907654321")
+
+    def test_every_field_can_be_changed(self):
+        _, state, *_ = self.voice(raw())
+        for field, typed, want in (("name", "Nodira opa", "Nodira opa"), ("phone", "90 765 43 21", "+998907654321"),
+                                   ("address", "Yunusobod 4", "Yunusobod 4")):
+            self.press(state, f"ved:f:{field}")
+            self.assertEqual(state.state, vo.VoiceStates.edit)
+            self.write(state, typed)
+            self.assertEqual((state.data[field], state.state), (want, vo.VoiceStates.review))
+        self.press(state, "ved:f:phone")
+        self.assertIn("noto'g'ri", self.write(state, "12").answer.await_args.args[0])
+        self.assertEqual(state.data["phone"], "+998907654321")
+        for field, code in (("payment", "online"), ("delivery", "bts"), ("status", "pending")):
+            self.press(state, f"ved:set:{field}:{code}")
+            self.assertEqual(state.data[field], code)
+        self.press(state, "ved:set:payment:bitcoin")
+        self.assertEqual(state.data["payment"], "online")
+
+    def test_a_new_address_drops_the_old_point(self):
+        _, state, *_ = self.voice(raw())
+        state.data.update(latitude=41.3, longitude=69.2)
+        self.press(state, "ved:f:address")
+        self.write(state, "Yunusobod 4")
+        self.assertEqual((state.data["latitude"], state.data["longitude"]), (None, None))
+        self.press(state, "ved:f:address")
+        self.write(state, "41.311081, 69.240562")
+        self.assertAlmostEqual(state.data["latitude"], 41.311081)
+
+    def test_line_quantity_price_and_removal(self):
+        _, state, *_ = self.voice(raw())
+        self.press(state, "ved:inc:0")
+        self.assertEqual(state.data["items"][0]["quantity"], 3)
+        self.press(state, "ved:q:0")
+        self.write(state, "5 ta")
+        self.assertEqual(state.data["items"][0]["quantity"], 5)
+        self.press(state, "ved:p:0")
+        self.assertIn("baland", self.write(state, "99000").answer.await_args.args[0])
+        self.write(state, "10%")
+        self.assertEqual((state.data["items"][0]["price"], state.data["items"][0]["original_price"]), (78300.0, 87000.0))
+        self.press(state, "ved:rm:0")
+        self.assertEqual(state.data["items"], [])
+        self.press(state, "ved:i:0")                                    # a button of a line that is gone
+        self.assertEqual(state.state, vo.VoiceStates.review)
+
+    def test_product_is_swapped_by_button_or_by_name_and_remembered(self):
+        _, state, *_ = self.voice(raw())
+        cb = self.press(state, "ved:sw:0")
+        self.assertIn("ved:pick:2", self.buttons(cb.message.edit_text.await_args))
+        self.press(state, "ved:pick:3")                                 # not offered
+        self.assertEqual(state.data["items"][0]["product_id"], 1)
+        self.press(state, "ved:sw:0")
+        self.press(state, "ved:pick:2")
+        self.assertEqual([i["product_id"] for i in state.data["items"]], [2])
+        self.learn.assert_awaited_with("bodom uni", 2)
+        self.press(state, "ved:sw:0")
+        self.assertIn("ved:pick:3", self.buttons(self.write(state, "стевия").answer.await_args))
+        self.press(state, "ved:pick:3")
+        self.assertEqual([(i["product_id"], i["quantity"], i["price"]) for i in state.data["items"]], [(3, 2, 33000.0)])
+
+    def test_product_is_added_and_by_voice_too(self):
+        _, state, *_ = self.voice(raw())
+        self.press(state, "ved:add")
+        m = message(voice=MagicMock(duration=2, file_size=10, file_name=None, mime_type="audio/ogg"), audio=None, video_note=None)
+        with patch.object(vo, "transcribe", AsyncMock(return_value=("Steviya.", "ElevenLabs", ""))):
+            asyncio.run(vo.on_edit_voice(m, state))
+        self.assertIn("ved:pick:3", self.buttons(m.answer.await_args))
+        self.press(state, "ved:pick:3")
+        self.assertEqual([i["product_id"] for i in state.data["items"]], [1, 3])
+
+    def test_unclear_product_found_by_name_closes_the_question(self):
+        _, state, *_ = self.voice(raw(items=[item(), item(said="shirinlik", pid=0, cands=[])]))
+        self.assertEqual(state.state, vo.VoiceStates.item)
+        self.press(state, "ved:t")
+        self.write(state, "steviya")
+        self.press(state, "ved:pick:3")
+        self.assertEqual((state.data["todo"], len(state.data["items"])), ([], 2))
+
+    def test_closed_order_strangers_and_cancel(self):
+        for data, uid in (({"lang": "uz"}, 1), ({"voice": True}, 9)):
+            state = State(**data)
+            cb = MagicMock(data="ved:cancel", message=message())
+            cb.from_user.id, cb.answer = uid, AsyncMock()
+            asyncio.run(vo.on_edit_button(cb, state))
+            self.assertEqual(state.data, data)
+        _, state, *_ = self.voice(raw())
+        self.press(state, "ved:cancel")
+        self.assertEqual(state.data, {})
+
+    def test_menu_button_for_admins_only(self):
+        def data(is_admin):
+            return [b.callback_data for r in keyboards.main_menu_keyboard("uz", is_admin=is_admin).inline_keyboard for b in r]
+        self.assertIn("voice_order:start", data(True))
+        self.assertNotIn("voice_order:start", data(False))
+        for uid, want in ((1, AdminStates.manual_name), (9, None)):
+            state, cb = State(), MagicMock(data="voice_order:start", message=message())
+            cb.from_user.id, cb.answer, cb.message.chat.type = uid, AsyncMock(), "private"
+            with patch.object(database, "get_user_language", AsyncMock(return_value="uz")):
+                asyncio.run(vo.on_menu_button(cb, state))
+            self.assertEqual(state.state, want)
 
     def test_a_product_that_was_not_offered_is_refused(self):
         _, state, *_ = self.voice(raw(items=[item(pid=0, cands=[1])]))

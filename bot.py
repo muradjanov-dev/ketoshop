@@ -279,9 +279,6 @@ async def main():
     # 🔥 Steviya/Eritritol aksiyasi — hammaga xabar, admin tugmasi bilan (aksiya_xabar.py).
     import aksiya_xabar
     dp.include_router(aksiya_xabar.router)
-    # 🎤 Qo'lda buyurtma ovoz bilan (voice_order.py) — admin routeridan oldin.
-    import voice_order
-    dp.include_router(voice_order.router)
     dp.include_router(channel_comments.router)
     # 📦 Oylik savat — obuna konstruktori; hozircha faqat adminlar (oylik_savat.py).
     import oylik_savat
@@ -335,6 +332,10 @@ async def main():
     from call_centre_bot import router as call_centre_router
     dp.include_router(call_centre_router)
     dp.include_router(start_router)
+    # 🎤 Qo'lda buyurtma ovoz bilan (voice_order.py) — admin routeridan oldin,
+    # 🏠/🛒 tugmalaridan (start_router) keyin.
+    import voice_order
+    dp.include_router(voice_order.router)
     # 🔐 /malumotlarim — mijoz o'zi haqida saqlanganini ko'radi va o'chiradi.
     dp.include_router(customer_portrait_router)
     dp.include_router(onboarding_video_router)

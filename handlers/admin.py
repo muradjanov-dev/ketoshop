@@ -3541,6 +3541,8 @@ async def _show_manual_confirm(target, state: FSMContext, lang: str) -> None:
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=get_text("btn_manual_add_more", lang), callback_data="manualconfirm:addmore")],
+        # Ovozli buyurtma: istalgan joyini o'zgartirish (voice_order._show_card).
+        *([[InlineKeyboardButton(text="✏️ Tahrirlash", callback_data="ved:card")]] if data.get("voice") else []),
         [
             InlineKeyboardButton(text=get_text("btn_yes", lang), callback_data="manualconfirm:yes"),
             InlineKeyboardButton(text=get_text("btn_no", lang), callback_data="manualconfirm:no"),
