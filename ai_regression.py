@@ -115,7 +115,7 @@ CASES = (
     Case("aksiya", "Stevia aksiyasi bormi, 2 kilosi qancha", "2 kg narxi (chegirma bilan).", must=(r"150\s?000",)),
     Case("manzil", "Дукон манзили керак эди", "Manzil va havola; ism so'ramaslik.", must=(r"Оқсой|t\.me",)),
     Case("oyin", "Menga oyin oynashga bermayapsis", "Saytdagi o'yin muammosini tushunish, rad qilmaslik.",
-         must_not=(r"o'yin emas|o'yin kerak emas")),
+         must_not=(r"o'yin emas|o'yin kerak emas",)),
 )
 
 _ASK = re.compile(r"yoshingiz|necha yosh|ismingiz|qanday murojaat|ёшингиз|неча ёш|исмингиз|қандай мурожаат|"
