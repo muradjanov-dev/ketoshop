@@ -48,7 +48,7 @@ DAYTIME = {
 # 30.11: qoida yozilganda bot 2 ta qo'yib bo'lgan edi (13:02, 16:06).
 DONE_ALREADY = {date(2026, 11, 30): 2}
 
-_claimed_at: contextvars.ContextVar[float] = contextvars.ContextVar("channel_cap_claimed", default=0.0)
+_claimed_at: contextvars.ContextVar[float] = contextvars.ContextVar("channel_cap_claimed", default=float("-inf"))
 _table_ready = False
 
 
