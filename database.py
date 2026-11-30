@@ -5347,6 +5347,18 @@ async def claim_user_push(user_id: int, kind: str, active_max: int, quiet_max: i
     return row is not None
 
 
+async def note_user_push(user_id: int, kind: str) -> None:
+    """Count a one-off message the owner sent to everyone (aksiya_xabar.py), so
+    the day's scheduled posts see it and step aside. Never refuses."""
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """INSERT INTO user_push_day (user_id, day, count, kinds)
+               VALUES ($1, (NOW() AT TIME ZONE 'Asia/Tashkent')::date, 1, ARRAY[$2::text])
+               ON CONFLICT (user_id, day) DO UPDATE
+                   SET count = user_push_day.count + 1, kinds = user_push_day.kinds || $2::text""",
+            user_id, kind)
+
+
 async def user_push_stats(days: int = 7) -> dict:
     """Oxirgi `days` kunda rejali xabarlar: jami, o'rtacha (xabar olganlarga) va turlari."""
     async with pool.acquire() as conn:
