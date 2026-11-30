@@ -200,3 +200,82 @@ def greet_first(reply: str, lang: str, needed: bool) -> str:
     if not reply or not needed or _REPLY_GREETING.match(reply):
         return reply
     return f"{_OPENING_GREETING.get(lang, _OPENING_GREETING['uz'])} {reply[0].upper()}{reply[1:]}"
+
+
+# ─────────── 2026-11-30: notabiiy javoblar tahlilidan keyingi kafolatlar ───────────
+_STRESS = re.compile("\u0301")
+_ODD = str.maketrans({"ә": "а", "Ә": "А", "ə": "а", "Ə": "А"})
+_CURLY = re.compile(r"(?<=[A-Za-zА-Яа-яЁёЎўҚқҒғҲҳ])[‘’ʻʼ`´](?=[A-Za-zА-Яа-яЁёЎўҚқҒғҲҳ])")
+_CYR_O = re.compile(r"о'(?=[а-яёўқғҳ])|О'(?=[а-яёўқғҳА-ЯЁЎҚҒҲ])")
+_CYR_G = re.compile(r"(?<=[а-яёўқғҳ])г'|\bг'")
+
+
+def clean_letters(text: str) -> str:
+    """Buzuq harflar: urg'u belgisi (пиши́риқ), begona ə, jingalak apostrof (yo‘q), kirill ichida
+    apostrof qolgani (со'м → сўм, ёг' → ёғ, ё'қ → йўқ)."""
+    text = _CURLY.sub("'", _STRESS.sub("", text or "").translate(_ODD))
+    text = re.sub(r"ё'(?=[а-яқғҳ])", "йў", text)
+    text = re.sub(r"Ё'(?=[а-яқғҳ])", "Йў", text)
+    text = _CYR_O.sub(lambda m: "ў" if m.group(0)[0] == "о" else "Ў", text)
+    return re.sub(r"(?<=[а-яёўқғҳ])'(?=[а-яёўқғҳ])", "ъ", _CYR_G.sub("ғ", text))
+
+
+_ANY_GREETING = re.compile(r"as+alom|\bsalom|салом|алайкум|алейкум|здравств|привет|добр(?:ый|ое)\s|\bhello\b",
+                           re.IGNORECASE)
+_ALIK = re.compile(r"^\W*(?:va\s*alaykum\s*(?:as+alom|salom)|ва\s*алайкум\s*(?:ас+алом|салом))[!.,]*\s*",
+                   re.IGNORECASE)
+_FIX_TALK = re.compile(r"^\W*(?:kechirasiz|кечирасиз|извините)[,!]?\s*[^.!?\n]{0,40}?(?:narx|нарх|цен)[^.!?\n]*?"
+                       r"(?:yozib|yozamiz|ёзиб|ёзамиз|уточн|исправ)[^.!?\n]*[.!]\s*", re.IGNORECASE)
+_OFFER_TAIL = re.compile(
+    r"(?:^|(?<=[.!?\n😊🌿🙂👍]))\s*(?:agar\s+)?(?:xohlasangiz|istasangiz|агар\s+хоҳласангиз|хоҳласангиз|"
+    r"агар\s+истасангиз|если\s+хотите)[^.!?\n]*?(?:ayt|yoz|ber|айт|ёз|бер|подскаж|расскаж|напиш)[^.!?\n]*"
+    r"[.!?]?\W*$", re.IGNORECASE)
+_NEEDED_OFFER = re.compile(
+    r"@|savat|rasmiylash|buyurtma|yetkaz|jo'nat|qo'sh(?:ib|amiz)|operator|shifokor|\+998|"
+    r"сават|расмийлаш|буюртма|етказ|жўнат|қўш(?:иб|амиз)|шифокор|корзин|заказ|достав|врач", re.IGNORECASE)
+_LAST_Q = re.compile(r"(?:^|(?<=[.!?\n😊🌿🙂👍]))\s*([^.!?\n]*\?)\W*$")
+_NEEDED_Q = re.compile(
+    r"manzil|raqam|lokatsiya|yetkaz|qanday ola|savat|tasdiq|viloyat|tuman|qadoq|hajm|nechta|qaysi (?:mahsulot|biri)|"
+    r"манзил|рақам|локация|етказ|қандай ола|сават|тасдиқ|вилоят|туман|қадоқ|ҳажм|нечта|қайси (?:маҳсулот|бири)|"
+    r"usul|yana nima|to'lov|karta|olib ket|усул|яна нима|тўлов|карта|олиб кет|способ|оплат|"
+    r"адрес|номер|корзин|достав|какой объ|сколько", re.IGNORECASE)
+_PROMISE = re.compile(
+    r"belgilab qo'y|kuryerga (?:shu|ayt|yetkaz|uzat)|kuzatib bor|qilib qo'yamiz|uzatamiz|"
+    r"белгилаб қўй|курь?ерга (?:шу|айт|етказ|узат)|кузатиб бор|қилиб қўямиз|узатамиз", re.IGNORECASE)
+MIN_BODY = 40
+
+
+def is_promise(reply: str | None) -> bool:
+    """AI o'zi bajara olmaydigan va'da (yetkazish vaqti, kuryerga aytish)."""
+    return bool(_PROMISE.search((reply or "").replace("ʻ", "'").replace("’", "'")))
+
+
+def _ends_with_question(text: str | None) -> bool:
+    return bool(_LAST_Q.search((text or "").strip()))
+
+
+def tidy(reply: str, customer_text: str | None, previous: str | None) -> str:
+    """Salomsizga alik, ichki "narxni aniqroq yozamiz" gapi, "agar xohlasangiz ... aytib beramiz" dumi va
+    ketma-ket ikkinchi keraksiz savol olib tashlanadi. Mazmun qisqa qolsa yoki savol buyurtma uchun
+    kerak bo'lsa — tegilmaydi."""
+    if not reply:
+        return reply
+    out = reply
+    if not _ANY_GREETING.search(customer_text or ""):
+        rest = _ALIK.sub("", out, count=1).lstrip()
+        if rest and rest != out:
+            out = rest[0].upper() + rest[1:]
+    rest = _FIX_TALK.sub("", out, count=1).lstrip()
+    if rest and rest != out:
+        out = rest[0].upper() + rest[1:]
+    m = _OFFER_TAIL.search(out)
+    if m and not _NEEDED_OFFER.search(m.group(0)):      # savat/buyurtma taklifi qoladi
+        body = out[:m.start()].rstrip()
+        if len(body) >= MIN_BODY:
+            out = body
+    m = _LAST_Q.search(out.strip())
+    if m and _ends_with_question(previous) and not _NEEDED_Q.search(m.group(1)):
+        body = out.strip()[:m.start()].rstrip()
+        if len(body) >= MIN_BODY:
+            out = body
+    return out

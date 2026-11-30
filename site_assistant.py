@@ -280,6 +280,7 @@ async def ask(bot, tg_user: dict, text: str, lang: str) -> dict:
         reply = ai_tone.greet_back(reply, text)                   # salom berganga salom qaytadi
         midchat = await ai_sales.mid_conversation(user_id, session)
         reply = ai_tone.drop_midchat_greeting(reply, text, midchat)
+        reply = ai_tone.tidy(reply, text, session.get("last_reply"))
         reply = ai_tone.greet_first(reply, lang, midchat is False)
         session["last_reply"] = reply
         await ai_dialog.record(user_id, "site", text, reply)     # bot va guruh ham ko'radi

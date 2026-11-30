@@ -315,6 +315,8 @@ async def main():
     dp.include_router(ig_guard_router)
     from ai_review import router as ai_review_router
     dp.include_router(ai_review_router)
+    from unpaid_cases import router as unpaid_cases_router
+    dp.include_router(unpaid_cases_router)
     from ai_eval import router as ai_eval_router
     dp.include_router(ai_eval_router)
     from ig_milestones import router as ig_milestones_router
@@ -467,6 +469,9 @@ async def main():
     # Avval yuborilib adminlarga yetmagan mijoz rasmlari — bir marta (recover_photos.py).
     from recover_photos import scheduler_loop as recover_photos_loop
     asyncio.create_task(recover_photos_loop(bot))
+    # To'langan, lekin buyurtmasi topilmagan mijozlar — yopilguncha adminlarga eslatma.
+    from unpaid_cases import scheduler_loop as unpaid_cases_loop
+    asyncio.create_task(unpaid_cases_loop(bot))
     from ai_review import scheduler_loop as ai_review_loop
     asyncio.create_task(ai_review_loop(bot))
     # Instagram: har 50 ta AI javobida adminlarga hisobot (izohlar va Direct alohida).

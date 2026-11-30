@@ -264,7 +264,7 @@ class AiRecipeLimitTest(unittest.TestCase):
         self.assertTrue(out.startswith("OK:"), out)
         self.assertIn("Masalliqlar:", out)                  # kutubxonadagi bodom noni
         self.assertIn("Bodom uni", out)
-        self.assertIn("pishirib ko'rganmi", out)             # suhbat davom etadi
+        self.assertNotIn("samimiy bir savol bilan", out)     # majburiy savol yo'q (2026-11-30)
         self.count.assert_awaited_once_with(777, 24)
         self.record.assert_awaited_once_with(777, 12, "Bodom uni 500gr")
 

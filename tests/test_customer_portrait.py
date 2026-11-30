@@ -179,6 +179,11 @@ class PlanChangesTest(unittest.TestCase):
 # ─────────────────── qachon so'rash mumkin (kodda) ──────────────────────────
 
 class AskRulesTest(unittest.TestCase):
+    def setUp(self):
+        p = patch.object(cp, "ASK_ENABLED", True)      # sukut bo'yicha o'chiq (egasi, 2026-11-30)
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_name_first_then_age_each_only_once(self):
         self.assertEqual(cp.pick_question(None), "name")
         self.assertEqual(cp.pick_question({"asked_name_at": NOW}), "age")        # javob bermadi — qayta yo'q
@@ -229,12 +234,11 @@ class NaturalToneTest(unittest.TestCase):
             for phrase in BANNED:
                 self.assertNotIn(phrase, low, where)
 
-    def test_examples_in_the_prompt_are_plain_questions(self):
+    def test_prompt_never_asks_name_or_age(self):
         rules = ai_sales._sales_rules()
-        self.assertIn("Sizga qanday murojaat qilaylik?", rules)
-        self.assertIn("Yoshingizni bilsak, sizga mosrog'ini tavsiya qila olamiz 😊", rules)
-        self.assertIn("Если подскажете ваш возраст, сможем посоветовать то, что подойдёт лучше 😊", rules)
-        self.assertIn("so'zma-so'z takrorlama", rules)
+        self.assertIn("ISM VA YOSHNI SO'RAMA", rules)
+        self.assertNotIn("Yoshingizni bilsak", rules)
+        self.assertNotIn("Sizga qanday murojaat qilaylik?", rules)
         self.assertIn("Kim uchun olyapsiz — o'zingizgami yoki oilagami?", rules)
         self.assertIn("Yoshingizni bilsak", cp.ask_hint("age"))
 
@@ -458,6 +462,9 @@ def _message(user_id=901):
 
 class ConversationTest(unittest.TestCase):
     def setUp(self):
+        p = patch.object(cp, "ASK_ENABLED", True)
+        p.start()
+        self.addCleanup(p.stop)
         ai_sales._sessions.clear()
         self.saved = (ai_sales.PROVIDER, ai_sales._catalog_cache, ai_sales._dynamic_block,
                       ai_memory.build_profile, cp.get, cp.claim_question, cp.save)

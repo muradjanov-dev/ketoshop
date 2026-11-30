@@ -19,22 +19,21 @@ class GratitudeTest(unittest.TestCase):
         for text in ("rahmat, bodom uni bormi?", "eritritol bormi", "ok", "ha"):
             self.assertFalse(gratitude.is_thanks(text), text)
 
-    def test_reply_opens_with_salom_or_alik_and_says_the_mission(self):
-        text = gratitude.reply("uz", "katta rahmat")
-        self.assertTrue(text.startswith("Assalomu alaykum!"))
-        self.assertIn("100% tabiiy", text)
-        self.assertIn("qo'limizdan kel", text)
+    def test_short_warm_reply_and_alik_only_for_a_greeting(self):
+        text = gratitude.reply("uz", "katta rahmat")          # 2026-11-30: salom ham, shior ham yo'q
+        self.assertNotIn("alaykum", text)
+        self.assertLess(len(text), 90)
+        for uz, ru in gratitude.FULL:
+            self.assertNotIn("100%", uz + ru)
         alik = gratitude.reply("uz", "Assalomu alaykum, rahmat")
         self.assertTrue(alik.startswith("Va alaykum assalom!"))
-        self.assertTrue(gratitude.reply("ru", "спасибо").startswith("Здравствуйте!"))
-        self.assertIn("натуральн", gratitude.reply("ru", "спасибо"))
-        self.assertTrue(gratitude.reply("uz_cyr", "раҳмат").startswith("Ассалому алайкум!"))
+        self.assertFalse(gratitude.reply("ru", "спасибо").startswith("Здравствуйте!"))
+        self.assertTrue(gratitude.reply("ru", "Здравствуйте, спасибо").startswith("Здравствуйте!"))
 
     def test_second_thanks_the_same_day_gets_a_short_warm_reply(self):
         first = gratitude.reply("uz", "rahmat", user_id=7)
         second = gratitude.reply("uz", "rahmat", user_id=7)
-        self.assertIn("100% tabiiy", first)
-        self.assertNotIn("100% tabiiy", second)
+        self.assertIn(first, [uz for uz, _ in gratitude.FULL])
         self.assertIn(second, [uz for uz, _ in gratitude.SHORT])
 
     def test_language_follows_the_customer_message(self):

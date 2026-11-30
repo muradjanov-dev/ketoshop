@@ -7,8 +7,8 @@ qo'limizdan kelgancha harakat qilamiz degandek javob ber", "samimiy chiqsin",
 "Assalomu alaykum dan boshla, agar salom berilgan bo'lsa avval alik ol".
 
 Qayerda: AI chatda faqat "rahmat" (avval javobsiz qolardi), 4-5 yulduzli
-sharh izohi va 8-10 balli NPS izohi. Uchta har xil to'liq javob — qolip
-bo'lmasin. Bir kunda ikkinchi "rahmat" ga — qisqa iliq javob, nutq emas.
+sharh izohi va 8-10 balli NPS izohi. 2026-11-30: shiorli uzun matn notabiiy
+chiqdi (egasi rozi) — endi qisqa, salom faqat salomga. Bir kunda ikkinchi "rahmat" ga — qisqa iliq javob, nutq emas.
 """
 import random
 import re
@@ -17,30 +17,9 @@ import time
 from translit import lat_to_cyr
 
 FULL = [
-    ("Iliq so'zlaringiz uchun chin dildan rahmat! 💚\n\n"
-     "Bunday fikrlar bizni va butun jamoamizni ko'proq insonlarga sog'lom va 100% tabiiy "
-     "mahsulotlar yetkazib berishga ilhomlantiradi. Insonlar sog'lomroq bo'lishi uchun "
-     "qo'limizdan kelgancha harakat qilamiz 🌿",
-     "От всей души спасибо за тёплые слова! 💚\n\n"
-     "Такие отзывы вдохновляют нас и всю нашу команду доставлять ещё большему числу людей "
-     "полезные и на 100% натуральные продукты. Мы делаем всё, что в наших силах, чтобы люди "
-     "становились здоровее 🌿"),
-    ("Samimiy minnatdorchiligingiz uchun katta rahmat! 🤗\n\n"
-     "Siz kabi mijozlarimizning fikri bizga kuch beradi: jamoamiz har kuni ko'proq odamlarga "
-     "sog'lom va 100% tabiiy mahsulotlarni yetkazish uchun ishlaydi. Har bir mijozimiz "
-     "sog'lomroq bo'lishi uchun qo'limizdan kelganini qilamiz 💚",
-     "Огромное спасибо за ваши искренние слова! 🤗\n\n"
-     "Они придают сил всей нашей команде: каждый день мы работаем, чтобы полезные и на 100% "
-     "натуральные продукты доходили до всё большего числа людей. И делаем всё возможное, "
-     "чтобы наши клиенты становились здоровее 💚"),
-    ("Sizga chin dildan rahmat, bu so'zlar biz uchun juda qadrli 💚\n\n"
-     "Aynan shunday fikrlar bizni va jamoamizni yanada ko'proq insonlarga sog'lom, 100% tabiiy "
-     "mahsulotlar yetkazishga undaydi. Insonlarning sog'lig'i yo'lida qo'limizdan kelgancha "
-     "harakat qilaveramiz. Sog'lig'ingiz mustahkam bo'lsin! 🌿",
-     "Сердечно благодарим вас, такие слова для нас очень ценны 💚\n\n"
-     "Именно они вдохновляют нас и нашу команду доставлять ещё больше полезных и на 100% "
-     "натуральных продуктов. Мы и дальше будем делать всё, что в наших силах, ради здоровья "
-     "людей. Крепкого вам здоровья! 🌿"),
+    ("Arzimaydi, xursand bo'ldik 💚 Sog' bo'ling!", "Не за что, нам очень приятно 💚 Будьте здоровы!"),
+    ("Sizga katta rahmat, kuningiz xayrli o'tsin 🌿", "Вам большое спасибо, хорошего дня 🌿"),
+    ("Sizga ham rahmat! Yordam berganimizdan xursandmiz 😊", "И вам спасибо! Рады, что смогли помочь 😊"),
 ]
 SHORT = [
     ("Sizga ham katta rahmat! 😊 Sog'lig'ingiz mustahkam bo'lsin 💚",
@@ -95,11 +74,11 @@ def _say(pair: tuple[str, str], lang: str) -> str:
 
 
 def greeting(customer_text: str | None, lang: str) -> str:
-    """'Assalomu alaykum!' — mijoz salom bergan bo'lsa, avval alik: 'Va alaykum assalom!'."""
+    """Mijoz salom bergan bo'lsa — alik; bermagan bo'lsa — hech narsa."""
     greeted = bool(_GREETING.match(customer_text or ""))
-    if lang == "ru":
-        return "Здравствуйте!"
-    return _say(("Va alaykum assalom!" if greeted else "Assalomu alaykum!", ""), lang)
+    if not greeted:
+        return ""                     # salom bermaganga salom ham, alik ham yo'q (egasi, 2026-11-30)
+    return "Здравствуйте!" if lang == "ru" else _say(("Va alaykum assalom!", ""), lang)
 
 
 def reply(lang: str, customer_text: str | None = None, user_id: int | None = None) -> str:
@@ -110,4 +89,4 @@ def reply(lang: str, customer_text: str | None = None, user_id: int | None = Non
         return _say(random.choice(SHORT), lang)
     if user_id is not None:
         _last_full[user_id] = now
-    return f"{greeting(customer_text, lang)} {_say(random.choice(FULL), lang)}"
+    return f"{greeting(customer_text, lang)} {_say(random.choice(FULL), lang)}".strip()
