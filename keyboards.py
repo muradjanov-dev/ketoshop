@@ -183,6 +183,8 @@ def main_menu_keyboard(lang: str, is_admin: bool = False) -> InlineKeyboardMarku
         [InlineKeyboardButton(text=get_text("btn_help", lang), callback_data="help")],
     ]
     if is_admin:
+        # Admins only: one voice message → a manual order (voice_order.py).
+        buttons.append([InlineKeyboardButton(text=get_text("btn_voice_order", lang), callback_data="voice_order:start")])
         # Single unified panel — replaces the old separate Seller / Admin entries
         buttons.append([InlineKeyboardButton(text=get_text("btn_admin", lang), callback_data="admin_panel")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
