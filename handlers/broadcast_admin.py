@@ -703,13 +703,17 @@ async def kanal_status(message: Message):
         for h in history
     ) or "—"
 
+    import channel_questions
+    today = channel_posts._now_tk().date()
+    savol = next((d for d in sorted(channel_questions.QUESTIONS) if d >= today and d != last), None)
     await message.answer(
         f"📣 <b>Kanal postlari</b>\n\n"
         f"Holat: {holat}\n"
         f"Vaqt: har kuni <b>{channel_posts.SEND_HOUR:02d}:"
         f"{channel_posts.SEND_MINUTE:02d}</b> (Toshkent)\n"
         f"Oxirgi chiqqan kun: {last_str}\n\n"
-        f"Navbatdagi: <b>{title}</b>\n"
+        + (f"🗣 {savol.strftime('%d.%m')} da kechki savol chiqadi, maslahatlar 11.12 dan davom etadi\n" if savol else "")
+        + f"Navbatdagi: <b>{title}</b>\n"
         f"📅 {pos + 1}-kun / {len(_cpc.ORDER)} · {week}-hafta «{theme}» "
         f"({day_in_week}-kuni)\n"
         f"🔄 Aylanma: {state['cycle'] + 1}-doira\n\n"

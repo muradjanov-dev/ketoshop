@@ -132,6 +132,9 @@ async def add_line(method):
         return method
     text = getattr(method, field)
     if is_channel(method.chat_id):
+        import channel_questions
+        if channel_questions.is_question(text):         # a question of its own — nothing to add
+            return method
         new = with_line(vary_shop_link(text), channel_line(), limit)
     elif _pending.get() is not None and method.chat_id == _pending.get():
         _pending.set(None)
