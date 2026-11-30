@@ -21,7 +21,7 @@ Kun ichida birinchi kelgan yuboradi: 07:30 o'yin seriyasi eslatmasi → 08:00 ma
 10:00 tavsiya → 12:00 aksiya → 13:00 kun mahsuloti → 18:00 qiziqish →
 20:00 Keto savol.
 
-Darvozadan o'tmaydi (hisobga ham kirmaydi): buyurtma va to'lov xabarlari, odam
+Darvozadan o'tmaydi (hisobga ham kirmaydi): tirik o'yin seriyasi eslatmasi (egasi, 2026-11-30), buyurtma va to'lov xabarlari, odam
 o'zi so'ragani («Kelganda xabar bering», AI suhbat), yangi a'zoning birinchi
 kungi tanishuvi (til, video, 100 Keto, YANGI5), admin qo'lda yuborgan xabar.
 """

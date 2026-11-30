@@ -5359,13 +5359,25 @@ async def note_user_push(user_id: int, kind: str) -> None:
             user_id, kind)
 
 
+async def log_user_push(user_id: int, kind: str) -> None:
+    """A message outside the cap: kept for the reports (kinds), but count stays as it was — so it neither
+    uses up the person's day nor blocks the next scheduled message."""
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """INSERT INTO user_push_day (user_id, day, count, kinds)
+               VALUES ($1, (NOW() AT TIME ZONE 'Asia/Tashkent')::date, 0, ARRAY[$2::text])
+               ON CONFLICT (user_id, day) DO UPDATE SET kinds = user_push_day.kinds || $2::text""",
+            user_id, kind)
+
+
 async def user_push_stats(days: int = 7) -> dict:
     """Oxirgi `days` kunda rejali xabarlar: jami, o'rtacha (xabar olganlarga) va turlari."""
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """SELECT COALESCE(SUM(count), 0) AS total, COUNT(*) AS user_days,
                       COUNT(DISTINCT user_id) AS users
-               FROM user_push_day WHERE day > (NOW() AT TIME ZONE 'Asia/Tashkent')::date - $1::int""", days)
+               FROM user_push_day WHERE count > 0
+                 AND day > (NOW() AT TIME ZONE 'Asia/Tashkent')::date - $1::int""", days)
         kinds = await conn.fetch(
             """SELECT k AS kind, COUNT(*) AS n FROM user_push_day, unnest(kinds) AS k
                WHERE day > (NOW() AT TIME ZONE 'Asia/Tashkent')::date - $1::int GROUP BY k ORDER BY n DESC""", days)

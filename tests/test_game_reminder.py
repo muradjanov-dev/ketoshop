@@ -117,7 +117,7 @@ class RoundTest(unittest.TestCase):
     def test_cap_staff_and_counting(self):
         import push_cap
         players = [(1, {"clue_last": "2026-11-17", "streak": 3}),            # sent
-                   (2, {"clue_last": "2026-11-17", "streak": 8}),            # capped
+                   (2, {"map_done": 1, "map_day": "2026-11-17"}),            # no streak: capped
                    (3, {"clue_last": "2026-11-18", "streak": 8}),            # already played
                    (425609051, {"clue_last": "2026-11-17", "streak": 8}),    # the shop's own account
                    (5, {"story_done": 2, "story_day": "2026-11-17", "remind_ignored": 1})]   # sent
@@ -129,11 +129,12 @@ class RoundTest(unittest.TestCase):
              patch.object(gr, "SEND_DELAY", 0), \
              patch.object(gr, "_keto_on", AsyncMock(return_value=True)), \
              patch.object(gr, "_update_state", update), \
-             patch.object(push_cap, "claim", AsyncMock(side_effect=lambda uid, kind: uid != 2)) as claim, \
+             patch.object(push_cap, "claim", AsyncMock(side_effect=lambda uid, kind: uid != 2)) as claim,              patch.object(database, "log_user_push", AsyncMock()) as logged, \
              patch.object(database, "get_user_languages", AsyncMock(return_value={1: "ru"})):
             stats = run(gr.send_round(bot, D))
         self.assertEqual((stats["due"], stats["sent"], stats["capped"], stats["streaks"]), (3, 2, 1, 1))
-        self.assertEqual({c.args[1] for c in claim.await_args_list}, {"oyin"})
+        self.assertEqual([c.args for c in claim.await_args_list], [(2, "oyin"), (5, "oyin")])   # a streak isn't capped
+        self.assertEqual([c.args for c in logged.await_args_list], [(1, "oyin")])
         sent = {c.args[0]: c.args[1] for c in bot.send_message.await_args_list}
         self.assertIn("Ваша серия", sent[1])
         self.assertIn("3-bob", sent[5])

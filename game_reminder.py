@@ -13,8 +13,9 @@ site's daily games (games.py) that today's step is waiting:
 Why the morning: the daily cap (push_cap.py — 2 a day for active buyers, 1
 for everybody else, first come first served) is usually spent by noon, so an
 evening "don't lose your streak" would hardly ever pass. 07:30 runs before
-the 07:45 feedback ask and the 08:00 tip, and still counts against the cap —
-the owner's limit stays whole.
+the 07:45 feedback ask and the 08:00 tip. A living streak's reminder is outside
+the push cap (owner, 2026-11-30: none had gone out since the 24.11 limits); a
+story or map reminder still counts against it.
 
 Kept humane: a 🔕 «Eslatmasin» button under every reminder (🔔 brings it back),
 and after 3 reminders in a row with no game played the reminders stop until
@@ -231,13 +232,21 @@ async def send_round(bot: Bot, day: date) -> dict:
     keto_on = await _keto_on()
     stats = {"players": len(players), "due": len(plans), "sent": 0, "capped": 0, "failed": 0, "streaks": 0}
     for uid, st, plan in plans:
-        if not await push_cap.claim(uid, KIND):
+        # Tirik seriya chegaradan tashqarida (egasi, 2026-11-30): 24.11 dagi chegaradan keyin bitta ham
+        # ketmagan edi. Hikoya va xarita eslatmasi — avvalgidek chegara ichida.
+        free = bool(plan.get("streak"))
+        if not free and not await push_cap.claim(uid, KIND):
             stats["capped"] += 1
             continue
         lang = langs.get(uid, "uz")
         if await _send(bot, uid, message_text(plan, lang, keto_on), keyboard(plan, lang)):
             stats["sent"] += 1
-            stats["streaks"] += bool(plan.get("streak"))
+            stats["streaks"] += free
+            if free:
+                try:
+                    await database.log_user_push(uid, KIND)
+                except Exception:
+                    logger.exception("game reminder: push not logged for %s", uid)
             try:
                 await _update_state(uid, remind_ignored=int(st.get("remind_ignored") or 0) + 1,
                                     remind_last=day.isoformat())
@@ -375,7 +384,7 @@ async def cmd_admin(message: Message):
         f"🔥 <b>O'yin seriyasi eslatmasi</b>: {'yoqilgan ✅' if on else 'o‘chiq ⏸'}\n\n"
         f"Har kuni {SEND_AT[0]:02d}:{SEND_AT[1]:02d} da saytdagi kunlik o'yinlarni o'ynayotganlarga: "
         "seriyasi bor bo'lsa — bugungi jumboq, hikoyaning yangi bobi, xaritaning yangi bekati. "
-        "Kuniga xabar chegarasiga kiradi. Odam o'zi 🔕 bosib o'chira oladi; 3 marta ketma-ket "
+        "Seriyasi tirik odamga xabar chegarasidan tashqari, kuniga 1 marta; qolganlari chegara ichida. Odam o'zi 🔕 bosib o'chira oladi; 3 marta ketma-ket "
         "o'ynamasa, eslatma to'xtaydi.\n"
         f"Bugungi ro'yxatda: {due} kishi\n{seen}\n"
         "<code>/oyin_eslatma test</code> — namuna · <code>/oyin_eslatma off</code> — o'chirish",
