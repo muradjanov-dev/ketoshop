@@ -279,6 +279,9 @@ async def main():
     # 🔥 Steviya/Eritritol aksiyasi — hammaga xabar, admin tugmasi bilan (aksiya_xabar.py).
     import aksiya_xabar
     dp.include_router(aksiya_xabar.router)
+    # 🎤 Qo'lda buyurtma ovoz bilan (voice_order.py) — admin routeridan oldin.
+    import voice_order
+    dp.include_router(voice_order.router)
     dp.include_router(channel_comments.router)
     # 📦 Oylik savat — obuna konstruktori; hozircha faqat adminlar (oylik_savat.py).
     import oylik_savat
