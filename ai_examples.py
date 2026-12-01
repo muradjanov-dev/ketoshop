@@ -175,7 +175,7 @@ async def add(question: str, answer: str, admin_id: int, bad: str | None = None)
         row = await conn.fetchval(
             """INSERT INTO ai_examples (lang, question, answer, bad_answer, status, by_admin)
                VALUES ($1, $2, $3, $4, 'on', $5) RETURNING id""",
-            "ru" if lang == "ru" else "uz", question, mask(answer) if len(answer) < 20 else answer,
+            "ru" if lang == "ru" else "uz", question, mask(answer),
             mask(bad) if bad else None, admin_id)
     _cache["at"] = float("-inf")
     return int(row)
