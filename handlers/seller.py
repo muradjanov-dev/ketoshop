@@ -1696,6 +1696,7 @@ async def handle_order_action(callback: CallbackQuery, bot: Bot):
 
     status_map = {
         "confirm": "confirmed",
+        "ready": "ready",
         "ship": "shipped",
         "cancel": "cancelled",
         "delivered": "delivered",
@@ -1720,6 +1721,7 @@ async def handle_order_action(callback: CallbackQuery, bot: Bot):
         # accept the panel's "Yo'lda"/"Yetkazildi" buttons.
         expected_from = {
             "confirmed": ["pending"],
+            "ready":     ["confirmed", "preparing"],
             "shipped":   ["confirmed", "preparing", "ready"],
             "delivered": ["shipped", "ready"],
         }.get(new_status)
@@ -1746,6 +1748,7 @@ async def handle_order_action(callback: CallbackQuery, bot: Bot):
         buyer_lang = await get_user_language(order["user_id"])
         buyer_key = {
             "confirmed": "buyer_order_confirmed",
+            "ready": "buyer_order_ready",
             "shipped": "buyer_order_shipped",
             "cancelled": "buyer_order_cancelled",
             "delivered": "buyer_order_delivered",
@@ -1763,8 +1766,13 @@ async def handle_order_action(callback: CallbackQuery, bot: Bot):
                 when, timeline = _build_buyer_status_block(order, new_status, buyer_lang)
                 if order.get("delivery_method") == "pickup" and new_status == "delivered":
                     buyer_key = "buyer_pickup_collected"
-                buyer_text = get_text(buyer_key, buyer_lang,
-                                      order_id=order_id, when=when, timeline=timeline)
+                if order.get("delivery_method") == "pickup" and new_status == "ready":
+                    buyer_text = get_text("buyer_pickup_ready", buyer_lang, order_id=order_id,
+                                          address=html.escape(order.get("address") or ""),
+                                          map_url=html.escape(order.get("pickup_map_url") or ""))
+                else:
+                    buyer_text = get_text(buyer_key, buyer_lang,
+                                          order_id=order_id, when=when, timeline=timeline)
                 # On delivery, close with one idea for what to make from what
                 # just arrived — same block the courier board appends, see
                 # product_ideas.order_idea_block.
@@ -1837,6 +1845,7 @@ async def handle_order_action(callback: CallbackQuery, bot: Bot):
 
     msg_key = {
         "confirm": "order_accepted",
+        "ready": "order_marked_ready",
         "ship": "order_marked_shipped",
         "cancel": "order_rejected",
         "delivered": "order_marked_delivered",
