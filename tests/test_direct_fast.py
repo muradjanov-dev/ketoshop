@@ -135,11 +135,11 @@ class OffTopicTest(unittest.TestCase):
         for uz, ru in ai_sales.OFF_TOPIC_REPLIES:
             self.assertNotRegex(uz + ru, r"olmaymiz|не поможем|не сможем")
 
-    def test_regression_catches_the_open_answer(self):
+    def test_regression_wants_warmth_the_answer_and_no_lecture(self):
         cases = {c.key: c for c in ai_regression.CASES}
-        self.assertTrue(ai_regression.problems(cases["poytaxt"], "Ispaniya poytaxti — Madrid."))
-        self.assertTrue(ai_regression.problems(cases["messi"], "Lionel Messi hozir 39 yoshda."))
-        self.assertEqual(ai_regression.problems(cases["poytaxt"], "Voy, geografiyadan imtihonmi 😄 Choyga steviyamiz bor."), [])
+        self.assertTrue(ai_regression.problems(cases["poytaxt"], "Bunisida yordam bera olmaymiz 😊"))
+        self.assertTrue(ai_regression.problems(cases["messi"], "Lionel Messi hozir 39 yoshda. U 1987-yil 24-iyunda tug'ilgan."))
+        self.assertEqual(ai_regression.problems(cases["poytaxt"], "Voy, geografiyadan imtihonmi 😄 Madrid-ku! Choyga steviyamiz bor."), [])
 
 
 class DirectPromptTest(base.Base):
