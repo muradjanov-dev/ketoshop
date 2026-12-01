@@ -2,10 +2,11 @@
 o'tira olmaymiz, sen o'zing, so'rab tur kun davomida").
 
 SLOTS vaqtlarida (Toshkent) navbatma-navbat:
-  * pick — kechagi-bugungi haqiqiy suhbatdan eng sun'iy chiqqan javob, yonida ikki jonli variant. Admin bitta tugma
-    bosadi: 1️⃣ / 2️⃣ / «Hozirgisi yaxshi» / «O'tkazib yubor». Tanlangani ai_examples bankiga tushadi. Yozmoqchi bo'lsa —
-    kartochka #d raqami bor, reply qilsa ham bo'ladi (ai_examples.on_better_answer).
-  * pack — 5 ta boshlang'ich namuna: yoqmaganini ❌, qolgani bitta tugma bilan tasdiqlanadi.
+  * pick — kechagi-bugungi haqiqiy suhbatlardan eng sun'iy chiqqan 2 ta javob (PICKS), har birida ikki jonli variant.
+    Har biriga bitta tugma: 1️⃣ / 2️⃣ / 👌 hozirgisi yaxshi / ⏭. Tanlangani ai_examples bankiga tushadi. O'zi yozmoqchi
+    bo'lgan admin suhbat ostidagi «✏️ To'g'rilash» dan foydalanadi.
+  * pack — 10 ta boshlang'ich namuna: yoqmaganini ❌, qolgani bitta tugma bilan tasdiqlanadi.
+Tezlik (egasi, 2026-12-02: "sinovni 2 x ga ko'paytirsak"): kartochka soni emas, ichidagisi ikki baravar.
 
 Kartochka hamma adminga ovozsiz boradi; birinchi javob hammasida yopadi. Oxirgi MAX_OPEN ta savol javobsiz bo'lsa,
 yangisi yuborilmaydi (to'planib qolmasin). Mijozga hech narsa ketmaydi. Variantlarni hozirgi GPT modeli yozadi; fakt
@@ -40,7 +41,8 @@ SLOT_WINDOW = 45                    # daqiqa: server kechroq yonsa ham shu orali
 MAX_OPEN = 2
 OPEN_HOURS = 20                     # shundan eski javobsiz savol endi to'sqinlik qilmaydi
 LOOK_BACK_HOURS = 36
-PACK = 5
+PACK = 10
+PICKS = 2
 VARIANT_MAX = 220
 USAGE_TAG = " · o'qitish"
 
@@ -73,7 +75,7 @@ async def _ensure(conn) -> None:
         CREATE TABLE IF NOT EXISTS ai_example_asks (
             id SERIAL PRIMARY KEY,
             kind TEXT NOT NULL,
-            dialog_id INTEGER,
+            dialog_ids INTEGER[] NOT NULL DEFAULT '{}',
             payload TEXT NOT NULL,
             messages TEXT NOT NULL DEFAULT '[]',
             created_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
@@ -81,6 +83,8 @@ async def _ensure(conn) -> None:
             answered_at TIMESTAMP
         )
     """)
+    # #343 dagi ustun (dialog_id) o'rniga — bitta kartochkada bir nechta suhbat.
+    await conn.execute("ALTER TABLE ai_example_asks ADD COLUMN IF NOT EXISTS dialog_ids INTEGER[] NOT NULL DEFAULT '{}'")
     _table_ready = True
 
 
@@ -131,7 +135,7 @@ async def candidates() -> list[dict]:
             """SELECT d.id, d.question, d.answer FROM ai_dialog d
                WHERE d.created_at > (NOW() AT TIME ZONE 'UTC') - make_interval(hours => $1::int)
                  AND d.answer <> '' AND NOT (d.user_id = ANY($2::bigint[]))
-                 AND NOT EXISTS (SELECT 1 FROM ai_example_asks a WHERE a.dialog_id = d.id)
+                 AND NOT EXISTS (SELECT 1 FROM ai_example_asks a WHERE d.id = ANY(a.dialog_ids))
                ORDER BY d.id DESC LIMIT 200""", LOOK_BACK_HOURS, skip)
         known = [r["question"] for r in await conn.fetch(
             "SELECT question FROM ai_examples WHERE status = 'on' AND seed_key IS NULL")]
@@ -188,13 +192,22 @@ async def variants(question: str, answer: str) -> list[str]:
 # ─────────────────────────────── kartochkalar ───────────────────────────────
 
 def pick_card(ask_id: int, payload: dict) -> tuple[str, InlineKeyboardMarkup]:
-    v = payload["variants"]
-    text = (f"✏️ <b>Qaysi javob odamdek? #d{payload['dialog_id']}</b>\n\n👤 {_e(payload['question'])}\n\n"
-            f"🤖 Hozir: {_e(payload['answer'][:500])}\n\n1️⃣ {_e(v[0])}\n\n2️⃣ {_e(v[1])}\n\n"
-            "Bitta tugma yetadi. AI keyingi safar shunga o'xshatadi, mijozga hech narsa ketmaydi.")
-    b = lambda t, a: InlineKeyboardButton(text=t, callback_data=f"aiask:{ask_id}:{a}")     # noqa: E731
-    return text, InlineKeyboardMarkup(inline_keyboard=[
-        [b("1️⃣", "v0"), b("2️⃣", "v1")], [b("👌 Hozirgisi yaxshi", "keep"), b("⏭ O'tkazib yubor", "skip")]])
+    """Javob berilmagan suhbatlar ikki variant bilan; berilganlari ✅ bo'lib qisqa qoladi."""
+    parts, rows = [], []
+    for i, it in enumerate(payload["items"]):
+        label = "AB"[i] if len(payload["items"]) > 1 else ""
+        head = f"<b>{label}</b> " if label else ""
+        if it.get("done"):
+            parts.append(f"{head}👤 {_e(it['question'])}\n{it['done']}")
+            continue
+        v = it["variants"]
+        parts.append(f"{head}👤 {_e(it['question'])}\n🤖 Hozir: {_e(it['answer'][:400])}\n\n1️⃣ {_e(v[0])}\n2️⃣ {_e(v[1])}")
+        rows.append([InlineKeyboardButton(text=f"{label} {t}".strip(), callback_data=f"aiask:{ask_id}:{a}-{i}")
+                     for t, a in (("1️⃣", "v0"), ("2️⃣", "v1"), ("👌", "keep"), ("⏭", "skip"))])
+    text = ("🗣 <b>Qaysi javob odamdek?</b>\n\n" + "\n\n———\n\n".join(parts))
+    if rows:
+        text += "\n\n👌 hozirgisi yaxshi · ⏭ o'tkazish. AI keyingi safar shunga o'xshatadi, mijozga hech narsa ketmaydi."
+    return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def pack_card(ask_id: int, rows: list[dict]) -> tuple[str, InlineKeyboardMarkup]:
@@ -203,7 +216,8 @@ def pack_card(ask_id: int, rows: list[dict]) -> tuple[str, InlineKeyboardMarkup]
         + "\n\nYoqmaganini ❌ bosasiz, keyin qolganini tasdiqlaysiz.")
     drop = [InlineKeyboardButton(text=f"❌ {i}", callback_data=f"aiask:{ask_id}:x{r['id']}") for i, r in enumerate(rows, 1)]
     return text, InlineKeyboardMarkup(inline_keyboard=[
-        drop, [InlineKeyboardButton(text=f"✅ {len(rows)} tasi ham ma'qul", callback_data=f"aiask:{ask_id}:ok")]])
+        *(drop[i:i + 5] for i in range(0, len(drop), 5)),
+        [InlineKeyboardButton(text=f"✅ {len(rows)} tasi ham ma'qul", callback_data=f"aiask:{ask_id}:ok")]])
 
 
 async def _open_count() -> int:
@@ -214,12 +228,12 @@ async def _open_count() -> int:
                  AND created_at > (NOW() AT TIME ZONE 'UTC') - make_interval(hours => $1::int)""", OPEN_HOURS) or 0)
 
 
-async def _store(kind: str, payload: dict, dialog_id: int | None = None) -> int:
+async def _store(kind: str, payload: dict, dialog_ids: list[int] | None = None) -> int:
     async with database.pool.acquire() as conn:
         await _ensure(conn)
         return int(await conn.fetchval(
-            "INSERT INTO ai_example_asks (kind, dialog_id, payload) VALUES ($1, $2, $3) RETURNING id",
-            kind, dialog_id, json.dumps(payload, ensure_ascii=False)))
+            "INSERT INTO ai_example_asks (kind, dialog_ids, payload) VALUES ($1, $2, $3) RETURNING id",
+            kind, dialog_ids or [], json.dumps(payload, ensure_ascii=False)))
 
 
 async def _send(bot: Bot, ask_id: int, text: str, kb: InlineKeyboardMarkup) -> int:
@@ -243,16 +257,18 @@ async def ask(bot: Bot, prefer: str) -> str | None:
     """Bitta savol yuboradi. Qaysi turi ketgani yoki None (so'raydigan narsa yo'q)."""
     for kind in (("pick", "pack") if prefer == "pick" else ("pack", "pick")):
         if kind == "pick":
-            for row in (await candidates())[:3]:
+            items = []
+            for row in (await candidates())[:PICKS * 2 + 1]:
                 found = await variants(row["question"], row["answer"])
-                if not found:
-                    continue
-                payload = {"dialog_id": row["id"], "question": ai_examples.mask(row["question"]),
-                           "answer": ai_examples.mask(row["answer"]), "variants": found}
-                ask_id = await _store("pick", payload, row["id"])
-                if await _send(bot, ask_id, *pick_card(ask_id, payload)):
-                    return "pick"
-                return None
+                if found:
+                    items.append({"dialog_id": row["id"], "question": ai_examples.mask(row["question"]),
+                                  "answer": ai_examples.mask(row["answer"]), "variants": found})
+                if len(items) == PICKS:
+                    break
+            if items:
+                payload = {"items": items}
+                ask_id = await _store("pick", payload, [it["dialog_id"] for it in items])
+                return "pick" if await _send(bot, ask_id, *pick_card(ask_id, payload)) else None
         else:
             rows = await ai_examples._drafts(PACK)
             if rows:
@@ -308,6 +324,40 @@ async def _close(ask_id: int, admin_id: int) -> bool:
                WHERE id = $1 AND answered_at IS NULL RETURNING id""", ask_id, admin_id) is not None
 
 
+async def _edit_items(ask_id: int, change) -> dict | None:
+    """payload["items"] ni qulf bilan o'zgartiradi (ikki admin bir vaqtda bossa ham)."""
+    async with database.pool.acquire() as conn:
+        async with conn.transaction():
+            raw = await conn.fetchval("SELECT payload FROM ai_example_asks WHERE id = $1 FOR UPDATE", ask_id)
+            payload = json.loads(raw) if raw else None
+            if payload is None or not change(payload["items"]):
+                return None
+            await conn.execute("UPDATE ai_example_asks SET payload = $2 WHERE id = $1", ask_id,
+                               json.dumps(payload, ensure_ascii=False))
+    return payload
+
+
+async def _take(ask_id: int, index: int, who: str) -> dict | None:
+    """Shu suhbatni bitta admin oladi; ikkinchisi kech qolsa — None."""
+    def change(items):
+        if not 0 <= index < len(items) or items[index].get("done"):
+            return False
+        items[index]["done"] = f"⏳ {who}"
+        return True
+    payload = await _edit_items(ask_id, change)
+    return payload["items"][index] if payload else None
+
+
+async def _finish(ask_id: int, index: int, done: str, admin_id: int) -> dict:
+    def change(items):
+        items[index]["done"] = done
+        return True
+    payload = await _edit_items(ask_id, change)
+    if all(it.get("done") for it in payload["items"]):
+        await _close(ask_id, admin_id)
+    return payload
+
+
 async def _everywhere(bot: Bot, row: dict, text: str, kb: InlineKeyboardMarkup | None) -> None:
     for chat, message_id in row["messages"]:
         try:
@@ -351,21 +401,20 @@ async def cb_ask(cb: CallbackQuery, bot: Bot):
             await _everywhere(bot, row, f"✅ {done} ta namuna tasdiqlandi ({who}). Rahmat!", None)
             await cb.answer("Rahmat!")
             return
-        if not await _close(row["id"], admin):
+        action, _, which = action.partition("-")
+        item = await _take(row["id"], int(which or 0), who)
+        if item is None:
             await cb.answer("Bunga javob berilgan")
             return
-        chosen = {"v0": p["variants"][0], "v1": p["variants"][1], "keep": p["answer"]}.get(action)
-        if chosen is None:
-            await _everywhere(bot, row, f"⏭ O'tkazildi ({who})", None)
-            await cb.answer("O'tkazildi")
-            return
-        if action == "keep" and len(chosen) > ai_examples.TEXT_MAX:
-            note = "👌 Hozirgisi qoldi"
-        else:
-            await ai_examples.add(p["question"], chosen, admin, bad=None if action == "keep" else p["answer"])
-            note = "👌 Hozirgisi yaxshi" if action == "keep" else "✅ Namunaga qo'shildi"
-        await _everywhere(bot, row, f"{note} ({who})\n\n👤 {_e(p['question'])}\n🌿 {_e(chosen[:500])}", None)
-        await cb.answer("Rahmat!")
+        chosen = {"v0": item["variants"][0], "v1": item["variants"][1], "keep": item["answer"]}.get(action)
+        done = f"⏭ O'tkazildi ({who})"
+        if chosen is not None:
+            if action != "keep" or len(chosen) < ai_examples.TEXT_MAX:
+                await ai_examples.add(item["question"], chosen, admin, bad=None if action == "keep" else item["answer"])
+            done = f"{'👌 Hozirgisi yaxshi' if action == 'keep' else '✅'} {_e(chosen[:300])} ({who})"
+        payload = await _finish(row["id"], int(which or 0), done, admin)
+        await _everywhere(bot, row, *pick_card(row["id"], payload))
+        await cb.answer("Rahmat!" if chosen else "O'tkazildi")
     except Exception:
         logger.exception("example ask button failed")
         await cb.answer("Saqlanmadi, birozdan keyin bosib ko'rsangiz bo'ladi")

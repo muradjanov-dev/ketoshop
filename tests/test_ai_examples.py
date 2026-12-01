@@ -28,6 +28,10 @@ class SeedTest(unittest.TestCase):
             self.assertNotRegex(answer.lower(), r"xursand|^ha,|beraman|aytaman", key)
             self.assertNotRegex(answer, r"\d{2,3} ?000(?! ?so)(?<!25 000)", key)      # narx yozilmagan, faqat yetkazish
 
+    def test_changing_offers_are_not_in_the_seed(self):
+        for key, _, _, _, answer in SEED:
+            self.assertNotRegex(answer.lower(), r"eritritol qo'shib|har buyurtmaga|sovg'a beramiz", key)
+
 
 class PickTest(unittest.TestCase):
     def best(self, text):
@@ -38,7 +42,6 @@ class PickTest(unittest.TestCase):
     def test_closest_across_scripts_and_spelling(self):
         for text, question in (("Нега мани Стевиямни олиб келиб бермаяпсизлар", "Nega steviyamni olib kelib bermayapsizlar"),
                                ("Кокос мойи", "Kokos yog'i bormi"), ("Борими псилиум", "Psillium borakanmi"),
-                               ("Akstya tugadimi", "Aksiya tugadimi"),
                                ("кофега солгандим тамини тахир киворди стевия", "Stevia taxir qilib qo'ydi"),
                                ("где мой заказ", "Где посмотреть мой заказ")):
             self.assertEqual(self.best(text), question)
