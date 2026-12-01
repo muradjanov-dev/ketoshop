@@ -75,8 +75,10 @@ class CollectTest(unittest.TestCase):
     def test_dashboard_has_the_section_on_top(self):
         html = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webapp",
                                  "admin.html"), encoding="utf-8").read()
-        self.assertLess(html.index('id="kpiGrid"'), html.index('id="demandCard"'))
-        self.assertLess(html.index('id="demandCard"'), html.index('id="dailyChart"'))
+        # 2026-12-01: folded sections — sales first, then customers (Talab is the first of those)
+        self.assertLess(html.index('id="kpiGrid"'), html.index('id="dailyChart"'))
+        self.assertLess(html.index('id="dailyChart"'), html.index('id="demandCard"'))
+        self.assertLess(html.index('id="demandCard"'), html.index('id="faStripKpis"'))
         self.assertIn("loadDemand(q);", html)
 
 

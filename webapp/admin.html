@@ -240,6 +240,77 @@
   .kpi-card .lab{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px}
   .kpi-card .val{font-size:22px;font-weight:800;color:var(--ink)}
   .kpi-card .sub{font-size:11.5px;color:var(--ink-2);margin-top:4px}
+  /* dashboard, 2026-12-01 (owner: "hech birini yo'qotmasdan ixchamroq va
+     sodda"): 4 numbers → what needs attention → the money as a sum → every
+     other section folded, with its result in its own header */
+  .ds-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .ds-top .period-switch,.ds-top .mo-bar{margin:0}
+  .ds-top .mo-bar{margin-left:auto}
+  .ds-dates{position:relative}
+  .ds-dates>summary{list-style:none;cursor:pointer}
+  .ds-dates>summary::-webkit-details-marker{display:none}
+  .ds-dates-in{position:absolute;z-index:20;top:calc(100% + 6px);left:0;display:flex;align-items:center;gap:6px;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:10px}
+  .ds-dates-in input{width:150px;padding:6px 8px}
+  .ds-hero{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+  .ds-big{font:inherit;color:inherit;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+    padding:14px 16px;cursor:pointer;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
+  .ds-big:hover{border-color:var(--accent)}
+  .ds-big .l{font-size:12.5px;font-weight:700;color:var(--ink-2)}
+  .ds-big .v{font-size:23px;font-weight:800;line-height:1.25;margin:2px 0;overflow-wrap:anywhere}
+  .ds-big .s{font-size:12px;color:var(--ink-3)}
+  .ds-big.neg .v,.ds-row.neg .v{color:var(--red)}
+  .ds-alerts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .ds-alert{border:1px solid transparent;border-radius:999px;padding:6px 13px;font:inherit;font-size:13px;font-weight:700;background:var(--amber-wash);color:var(--amber);cursor:pointer;text-align:left}
+  .ds-alert.bad{background:var(--red-wash);color:var(--red)}
+  .ds-alert.ok{background:var(--green-wash);color:var(--green);cursor:default}
+  .ds-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:6px}
+  .ds-box{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 8px 8px}
+  .ds-box>h3{font-size:14px;margin:0 8px 6px}
+  .ds-row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;font:inherit;color:inherit;text-align:left;background:none;border:0;padding:8px;cursor:pointer}
+  .ds-row+.ds-row{border-top:1px solid var(--line)}
+  .ds-row:hover .l{color:var(--accent)}
+  .ds-row .l{font-size:13.5px;font-weight:600;min-width:0}
+  .ds-row .l small,.ds-row .r small{display:block;font-size:11.5px;font-weight:500;color:var(--ink-3)}
+  .ds-row .r{text-align:right;flex:0 0 auto}
+  .ds-row .v{font-size:14.5px;font-weight:700;white-space:nowrap}
+  .ds-row.sum{background:var(--surface-2)}
+  .ds-row.sum .v{font-size:16px;font-weight:800}
+  .ds-row.in .l{padding-left:14px;color:var(--ink-2);font-weight:500}
+  .ds-big .delta,.ds-row .delta{font-size:11.5px;font-weight:800}
+  .delta.up{color:var(--green)}.delta.down{color:var(--red)}.delta.flat{color:var(--ink-3)}
+  .ds-row .delta span,.ds-big .delta span{font-weight:500;color:var(--ink-3)}
+  .ds-status{margin:8px 8px 4px}
+  .ds-grp{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 8px}
+  .ds-grp h2{font-size:15px;color:var(--ink-2)}
+  .ds-all{border:none;background:none;color:var(--accent);font:inherit;font-size:12.5px;font-weight:700;padding:6px 4px;cursor:pointer}
+  .ds-sec{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:8px}
+  .ds-sec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 16px;min-height:48px;cursor:pointer;border-radius:var(--radius)}
+  .ds-sec>summary::-webkit-details-marker{display:none}
+  .ds-sec>summary::after{content:"▾";color:var(--ink-2);font-size:18px;line-height:1;transition:transform .15s;margin-left:4px}
+  .ds-sec[open]>summary::after{transform:rotate(180deg)}
+  .ds-sec>summary:hover .ds-t{color:var(--accent)}
+  .ds-t{font-size:14px;font-weight:700;flex:0 0 auto}
+  .ds-s{margin-left:auto;font-size:12.5px;color:var(--ink-2);text-align:right;min-width:0}
+  .ds-body{padding:4px 16px 16px;border-top:1px solid var(--line);padding-top:14px}
+  .ds-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .ds-tools .ps-search{flex:1 1 180px;max-width:320px;width:auto}
+  .ds-body .dash-grid>*{min-width:0}
+  @media (max-width:900px){.ds-hero{grid-template-columns:1fr 1fr}.ds-two{grid-template-columns:1fr}}
+  @media (max-width:640px){
+    .ds-top .period-switch{width:100%}
+    .ds-top .period-switch button{flex:1;padding:7px 6px}
+    .ds-top .mo-bar{margin-left:0;flex:1}
+    .ds-top .mo-bar .btn{width:100%}
+    .ds-dates-in{flex-wrap:wrap;width:min(330px,calc(100vw - 40px))}
+    .ds-dates-in input{width:130px}
+    .ds-big{padding:12px}
+    .ds-big .v{font-size:18px}
+    .ds-sec>summary{flex-wrap:wrap;row-gap:2px;position:relative;padding-right:36px}
+    .ds-sec>summary::after{position:absolute;right:14px;top:14px}
+    .ds-s{flex-basis:100%;margin-left:0;text-align:left}
+    .ds-body{padding-left:12px;padding-right:12px}
+  }
   .dash-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-bottom:16px}
   .dash-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px}
   .dash-card h3{font-size:14px;margin-bottom:16px}
@@ -864,24 +935,27 @@ body.kuryer-mode .kb-admin-only{display:none!important}
 
   <!-- ===== DASHBOARD VIEW ===== -->
   <section class="view active" id="view-dashboard">
-    <div class="mo-bar">
-      <button class="btn btn-p" type="button" id="moOpenBtn">📝 Qo'lda buyurtma kiritish</button>
-      <span class="mo-note">Telefon, do'kon yoki tanish orqali kelgan buyurtma — botdagi «📝 Qo'lda buyurtma» bilan bir xil</span>
-    </div>
-    <div class="period-switch" id="dashPeriod" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-      <button data-period="today">Bugun</button>
-      <button data-period="7d">7 kun</button>
-      <button class="active" data-period="30d">30 kun</button>
-      <button data-period="all">Hammasi</button>
-      <div style="display: flex; align-items: center; gap: 6px; margin-left: 10px;">
-        <input type="date" id="dashStartDate" style="border: 1px solid var(--border); border-radius: 4px; padding: 4px; outline: none;">
-        <span style="color: var(--ink-2); font-weight: 500;">—</span>
-        <input type="date" id="dashEndDate" style="border: 1px solid var(--border); border-radius: 4px; padding: 4px; outline: none;">
-        <button id="dashCustomDateBtn" class="btn btn-o btn-sm">Ko'rish</button>
+    <div class="ds-top">
+      <div class="period-switch" id="dashPeriod">
+        <button data-period="today">Bugun</button>
+        <button data-period="7d">7 kun</button>
+        <button class="active" data-period="30d">30 kun</button>
+        <button data-period="all">Hammasi</button>
+      </div>
+      <details class="ds-dates" id="dashDates">
+        <summary class="btn btn-o btn-sm">📆 Sana</summary>
+        <div class="ds-dates-in">
+          <input type="date" id="dashStartDate" aria-label="Boshlanish sanasi"><span>—</span>
+          <input type="date" id="dashEndDate" aria-label="Tugash sanasi">
+          <button id="dashCustomDateBtn" class="btn btn-o btn-sm" type="button">Ko'rish</button>
+        </div>
+      </details>
+      <div class="mo-bar">
+        <button class="btn btn-p btn-sm" type="button" id="moOpenBtn" title="Telefon, do'kon yoki tanish orqali kelgan buyurtma — botdagi «📝 Qo'lda buyurtma» bilan bir xil">📝 Qo'lda buyurtma kiritish</button>
       </div>
     </div>
 
-    <div class="kpi-grid" id="kpiGrid"></div>
+    <div id="kpiGrid"></div>
     <div class="kd-overlay" id="kpiDetail" role="dialog" aria-modal="true">
       <div class="kd-box">
         <div class="kd-head"><h3 id="kpiDetailTitle"></h3>
@@ -890,115 +964,124 @@ body.kuryer-mode .kb-admin-only{display:none!important}
       </div>
     </div>
 
-    <!-- 🧭 Talab (demand.py, egasi 2026-11-26): nimani so'rashdi, qaysi mavzuda, AI takliflari -->
-    <div class="dash-card dm-card" style="margin-bottom:16px" id="demandCard">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <h3 style="margin:0">🧭 Talab — mijozlar nimani so'rayapti <span id="dmSummary" class="b2b-sum"></span></h3>
-        <button class="btn btn-p btn-sm" type="button" id="dmAdviceBtn">🤖 AI takliflari</button>
+    <div class="ds-grp"><h2>🛒 Savdo</h2><button class="ds-all" type="button" id="dsAll">Hammasini ochish</button></div>
+    <details class="ds-sec" data-sec="daily" open>
+      <summary><span class="ds-t">📅 Kunlar bo'yicha buyurtmalar</span><span class="ds-s" id="dailySummary"></span></summary>
+      <div class="ds-body">
+        <div class="fa-days" id="dailyChart"></div>
+        <div class="fa-axis" id="dailyAxis"></div>
       </div>
-      <p class="ps-note">Bot, sayt yordamchisi, guruh, Instagram izohlari, Direct va saytdagi qidiruvlar — yuqoridagi davr bo'yicha.
-        «So'radi» — xabarda shu mahsulot nomi uchragan; «odam» — necha xil mijoz.</p>
-      <div id="dmAdvice" class="dm-advice" hidden></div>
-      <div class="dm-chips" id="dmChannels"></div>
-      <div class="dash-grid" style="margin-top:12px">
-        <div>
-          <h4 class="dm-h">📦 Ko'p so'ralgan mahsulotlar</h4>
-          <div style="overflow-x:auto"><table class="data-table dm-table" id="dmProducts"></table></div>
-        </div>
-        <div>
-          <h4 class="dm-h">💬 Savol mavzulari</h4>
-          <div class="hbar-list" id="dmTopics"></div>
-          <h4 class="dm-h" style="margin-top:16px">🔎 Saytda qidirib topilmagan</h4>
-          <div id="dmUnmet" class="dm-unmet"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="dash-card" style="margin-bottom:16px">
-      <h3>📅 Kunlar bo'yicha buyurtmalar <span id="dailySummary" class="b2b-sum"></span></h3>
-      <div class="fa-days" id="dailyChart"></div>
-      <div class="fa-axis" id="dailyAxis"></div>
-    </div>
-
-    <div class="dash-card" style="margin-bottom:16px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <h3 style="margin:0">📦 Mahsulot savdosi <span id="psSummary" class="b2b-sum"></span></h3>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    </details>
+    <details class="ds-sec" data-sec="ps">
+      <summary><span class="ds-t">📦 Mahsulot savdosi</span><span class="ds-s" id="psSummary"></span></summary>
+      <div class="ds-body">
+        <div class="ds-tools">
           <input type="search" id="psSearch" class="ps-search" placeholder="Mahsulotni qidirish…">
           <a class="btn btn-o btn-sm" id="psExcel" href="/admin/api/product-sales.xlsx" download>⬇️ Excel</a>
         </div>
+        <p class="ps-note">Tanlangan davrdagi bekor qilinmagan buyurtmalar — «Buyurtma qiymati» bilan bir xil.
+          Sovg'a va aksiya bonuslari sotuvga kirmaydi, alohida ko'rsatiladi. «Necha kunga yetadi» — hozirgi qoldiq shu davrdagi sotuv tezligida.
+          Ustun nomini bosib saralang.</p>
+        <div style="overflow-x:auto;margin-top:12px"><table class="data-table ps-table" id="psTable"></table></div>
+        <div id="psMore"></div>
       </div>
-      <p class="ps-note">Tanlangan davrdagi bekor qilinmagan buyurtmalar — «Buyurtma qiymati» bilan bir xil.
-        Sovg'a va aksiya bonuslari sotuvga kirmaydi, alohida ko'rsatiladi. «Necha kunga yetadi» — hozirgi qoldiq shu davrdagi sotuv tezligida.
-        Ustun nomini bosib saralang.</p>
-      <div style="overflow-x:auto;margin-top:12px"><table class="data-table ps-table" id="psTable"></table></div>
-      <div id="psMore"></div>
-    </div>
-
-    <div class="dash-card" style="margin-bottom:16px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <h3 style="margin:0">📈 Faollik: bot va sayt</h3>
-        <button class="btn btn-o btn-sm" type="button" id="faStripBtn">Batafsil →</button>
+    </details>
+    <details class="ds-sec" data-sec="top">
+      <summary><span class="ds-t">🏆 Eng ko'p sotilgan va ABC tahlili</span><span class="ds-s" id="topSummary"></span></summary>
+      <div class="ds-body">
+        <div class="dash-grid" style="margin-bottom:0">
+          <div>
+            <h4 class="dm-h">Eng ko'p sotilgan mahsulotlar</h4>
+            <div class="hbar-list" id="topProductsChart"></div>
+          </div>
+          <div>
+            <h4 class="dm-h">ABC tahlili (sotuvlar bo'yicha)</h4>
+            <table class="data-table" style="font-size:13.5px;min-width:0">
+              <thead><tr><th style="text-align:left">Mahsulot</th><th style="text-align:center">Toifa</th><th style="text-align:right">Ulush</th></tr></thead>
+              <tbody id="abcTbody"></tbody>
+            </table>
+            <div id="abcMore"></div>
+          </div>
+        </div>
       </div>
-      <div class="kpi-grid" id="faStripKpis" style="margin:12px 0 0"></div>
-    </div>
-
-    <div class="dash-card" style="margin-bottom:16px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <h3 style="margin:0">📣 Reklama — bugun (Meta + bot)</h3>
-        <button class="btn btn-o btn-sm" type="button" id="adStripBtn">Batafsil →</button>
-      </div>
-      <div class="kpi-grid" id="adStripKpis" style="margin:12px 0 0"></div>
-      <div class="hint" id="adStripNote" style="margin-top:8px"></div>
-    </div>
-
-    <div class="dash-card" style="margin-bottom:16px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <h3 style="margin:0">💬 Izoh va baholar</h3>
-        <button class="btn btn-o btn-sm" type="button" id="izStripBtn">Hammasi →</button>
-      </div>
-      <div class="kpi-grid" id="izStripKpis" style="margin:12px 0 10px"></div>
-      <div class="iz-feed" id="izStripFeed"></div>
-    </div>
-
-    <div class="dash-grid">
-      <div class="dash-card">
-        <h3>📈 Oylik yetkazilgan tushum (so'nggi 6 oy)</h3>
+    </details>
+    <details class="ds-sec" data-sec="trend">
+      <summary><span class="ds-t">📈 Oylik yetkazilgan tushum (so'nggi 6 oy)</span><span class="ds-s" id="trendSummary"></span></summary>
+      <div class="ds-body">
         <div class="trend-wrap" id="trendChart"></div>
       </div>
-      <div class="dash-card">
-        <h3>📊 Buyurtmalar holati</h3>
-        <div class="hbar-list" id="statusChart"></div>
-      </div>
-    </div>
-
-    <div class="dash-grid">
-      <div class="dash-card">
-        <h3>🏆 Eng ko'p sotilgan mahsulotlar</h3>
-        <div class="hbar-list" id="topProductsChart" style="margin-top:15px;"></div>
-      </div>
-      <div class="dash-card">
-        <h3>📊 ABC Tahlili (Sotuvlar bo'yicha)</h3>
-        <table class="data-table" style="margin-top:15px; font-size:13.5px">
-          <thead><tr><th style="text-align:left">Mahsulot</th><th style="text-align:center">Toifa</th><th style="text-align:right">Ulish</th></tr></thead>
-          <tbody id="abcTbody"></tbody>
-        </table>
-        <div id="abcMore"></div>
-      </div>
-      <div class="dash-card" style="grid-column:1/-1">
-        <h3>🗺 Viloyatlar kesimi — kim ko'p buyurtma qilyapti va nima olyapti</h3>
+    </details>
+    <details class="ds-sec" data-sec="regions">
+      <summary><span class="ds-t">🗺 Viloyatlar kesimi</span><span class="ds-s" id="regSummary"></span></summary>
+      <div class="ds-body">
+        <p class="ps-note" style="margin:0 0 10px">Kim ko'p buyurtma qilyapti va nima olyapti. Qatorni bosing.</p>
         <div class="reg-list" id="regionList"></div>
       </div>
-      <div class="dash-card">
-        <h3>🎁 Keto dasturi</h3>
+    </details>
+    <details class="ds-sec" data-sec="b2b">
+      <summary><span class="ds-t">🏢 B2B savdolar</span><span class="ds-s" id="b2bSummary"></span></summary>
+      <div class="ds-body">
+        <div id="b2bSales" style="overflow-x:auto"></div>
+      </div>
+    </details>
+
+    <div class="ds-grp"><h2>👥 Mijozlar</h2></div>
+    <!-- 🧭 Talab (demand.py, egasi 2026-11-26): nimani so'rashdi, qaysi mavzuda, AI takliflari -->
+    <details class="ds-sec" data-sec="demand">
+      <summary><span class="ds-t">🧭 Talab — nimani so'rashyapti</span><span class="ds-s" id="dmSummary"></span></summary>
+      <div class="ds-body">
+        <div class="dm-card" id="demandCard">
+          <div class="ds-tools"><button class="btn btn-p btn-sm" type="button" id="dmAdviceBtn">🤖 AI takliflari</button></div>
+          <p class="ps-note">Bot, sayt yordamchisi, guruh, Instagram izohlari, Direct va saytdagi qidiruvlar — yuqoridagi davr bo'yicha.
+            «So'radi» — xabarda shu mahsulot nomi uchragan; «odam» — necha xil mijoz.</p>
+          <div id="dmAdvice" class="dm-advice" hidden></div>
+          <div class="dm-chips" id="dmChannels"></div>
+          <div class="dash-grid" style="margin:12px 0 0">
+            <div>
+              <h4 class="dm-h">📦 Ko'p so'ralgan mahsulotlar</h4>
+              <div style="overflow-x:auto"><table class="data-table dm-table" id="dmProducts"></table></div>
+            </div>
+            <div>
+              <h4 class="dm-h">💬 Savol mavzulari</h4>
+              <div class="hbar-list" id="dmTopics"></div>
+              <h4 class="dm-h" style="margin-top:16px">🔎 Saytda qidirib topilmagan</h4>
+              <div id="dmUnmet" class="dm-unmet"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+    <details class="ds-sec" data-sec="fa">
+      <summary><span class="ds-t">📈 Faollik: bot va sayt</span><span class="ds-s" id="faSummary"></span></summary>
+      <div class="ds-body">
+        <div class="kpi-grid" id="faStripKpis" style="margin:0 0 10px"></div>
+        <button class="btn btn-o btn-sm" type="button" id="faStripBtn">Batafsil →</button>
+      </div>
+    </details>
+    <details class="ds-sec" data-sec="iz">
+      <summary><span class="ds-t">💬 Izoh va baholar</span><span class="ds-s" id="izSummary"></span></summary>
+      <div class="ds-body">
+        <div class="kpi-grid" id="izStripKpis" style="margin:0 0 10px"></div>
+        <div class="iz-feed" id="izStripFeed"></div>
+        <button class="btn btn-o btn-sm" type="button" id="izStripBtn" style="margin-top:10px">Hammasi →</button>
+      </div>
+    </details>
+    <details class="ds-sec" data-sec="keto">
+      <summary><span class="ds-t">🎁 Keto dasturi</span><span class="ds-s" id="ketoSummary"></span></summary>
+      <div class="ds-body">
         <div class="kpi-grid" id="ketoStatsGrid" style="margin-bottom:0"></div>
       </div>
-    </div>
+    </details>
 
-    <div class="dash-card" style="margin-top:16px">
-      <h3>🏢 B2B savdolar <span id="b2bSummary" class="b2b-sum"></span></h3>
-      <div id="b2bSales" style="overflow-x:auto"></div>
-    </div>
+    <div class="ds-grp"><h2>📣 Marketing</h2></div>
+    <details class="ds-sec" data-sec="ads">
+      <summary><span class="ds-t">📣 Reklama — bugun (Meta + bot)</span><span class="ds-s" id="adSummary"></span></summary>
+      <div class="ds-body">
+        <div class="kpi-grid" id="adStripKpis" style="margin:0"></div>
+        <div class="hint" id="adStripNote" style="margin:8px 0 10px"></div>
+        <button class="btn btn-o btn-sm" type="button" id="adStripBtn">Batafsil →</button>
+      </div>
+    </details>
   </section>
 
   <!-- ===== ORDER COST REVIEW VIEW ===== -->
@@ -2451,7 +2534,7 @@ async function loadDemand(q){
   const adv=$('#dmAdvice'); adv.hidden=true; adv.innerHTML='';
   let d; try{d=await api('/admin/api/demand?'+q);}catch(e){$('#dmSummary').textContent='— yuklab bo\'lmadi';return;}
   const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  $('#dmSummary').textContent=`· ${d.messages} xabar · ${d.people} kishi · ${d.period_label||''}`;
+  $('#dmSummary').textContent=`${d.messages} xabar · ${d.people} kishi · ${d.period_label||''}`;
   $('#dmChannels').innerHTML=(d.channels||[]).map(c=>`<span class="dm-chip">${e(c.title)} <b>${c.n}</b></span>`).join('')||'<span class="hint">Bu davrda xabar yo\'q</span>';
   const rows=(d.products||[]);
   $('#dmProducts').innerHTML=rows.length?`<thead><tr><th style="text-align:left">Mahsulot</th><th>So'radi / odam</th><th>Saytda ochildi / savatga</th><th>Sotildi</th><th>Qoldiq</th></tr></thead><tbody>`+
@@ -2499,7 +2582,7 @@ function renderB2bSales(list){
   LIST_RENDER.b2b=()=>renderB2bSales(list);
   const box=$('#b2bSales'), sum=$('#b2bSummary');
   if(!list||!list.length){
-    sum.textContent='';
+    sum.textContent="bu davrda yo'q";
     box.innerHTML='<div class="empty" style="padding:24px">Bu davrda B2B savdo yo\'q</div>';
     return;
   }
@@ -2555,20 +2638,13 @@ document.addEventListener('click',e=>{
   if(LIST_RENDER[k])LIST_RENDER[k]();
 });
 
-function renderDashKpiCard(lab,val,sub,delta=''){
-  return `<div class="kpi-card"><div class="lab">${esc(lab)}</div><div class="val tnum">${esc(val)}</div>${delta}<div class="sub">${esc(sub)}</div></div>`;
-}
-
 /* KPI tafsiloti (kpi_detail.py, egasi 2026-11-26: "har bir tugmani ... bosilganda ichki
-   detallarini ko'ra olaylik, qayerga va qayerdan"). renderKpis tartibi bilan bir xil. */
-const KPI_KEYS=['booked_value','orders_sold','delivered_revenue','b2b_revenue','product_cost','expenses',
-  'keto_discount','gross_profit','profit','missing_cost','aov','users_new','orders_total'];
-function markKpiCards(){
-  document.querySelectorAll('#kpiGrid .kpi-card').forEach((c,i)=>{
-    if(!KPI_KEYS[i])return;
-    c.dataset.kpi=KPI_KEYS[i]; c.classList.add('kpi-click'); c.setAttribute('role','button'); c.tabIndex=0;
-    if(!c.querySelector('.kpi-more'))c.insertAdjacentHTML('beforeend','<div class="kpi-more">Batafsil →</div>');
-  });
+   detallarini ko'ra olaylik, qayerga va qayerdan"). Har bir raqam — data-kpi li tugma. */
+function dsBig(kpi,lab,val,sub,delta='',neg=false){
+  return `<button type="button" class="ds-big${neg?' neg':''}" data-kpi="${kpi}"><div class="l">${esc(lab)}</div><div class="v tnum">${esc(val)}</div>${delta}<div class="s">${esc(sub)}</div></button>`;
+}
+function dsRow(kpi,lab,val,sub='',delta='',cls=''){
+  return `<button type="button" class="ds-row ${cls}" data-kpi="${kpi}"><span class="l">${esc(lab)}${sub?`<small>${esc(sub)}</small>`:''}</span><span class="r"><span class="v tnum">${esc(val)}</span>${delta}</span></button>`;
 }
 async function openKpiDetail(kpi){
   const box=$('#kpiDetail'), body=$('#kpiDetailBody');
@@ -2583,14 +2659,12 @@ async function openKpiDetail(kpi){
   body.innerHTML=(sum?`<div class="kd-sums">${sum}</div>`:'')+(d.note?`<p class="kd-note">${esc(d.note)}</p>`:'')+groups;
 }
 document.addEventListener('click',ev=>{
-  const card=ev.target.closest&&ev.target.closest('#kpiGrid .kpi-card[data-kpi]');
+  const card=ev.target.closest&&ev.target.closest('#kpiGrid [data-kpi]');
   if(card){openKpiDetail(card.dataset.kpi);return;}
   if(ev.target.id==='kpiDetail'||(ev.target.closest&&ev.target.closest('#kpiDetailClose')))$('#kpiDetail').classList.remove('show');
 });
 document.addEventListener('keydown',ev=>{
   if(ev.key==='Escape')$('#kpiDetail')?.classList.remove('show');
-  const card=ev.target.closest&&ev.target.closest('#kpiGrid .kpi-card[data-kpi]');
-  if(card&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();openKpiDetail(card.dataset.kpi);}
 });
 
 /* ▲ 12% against the window just before. `bad` flips the colours for a
@@ -2614,49 +2688,95 @@ function pctTail(p){return (p===null||p===undefined)?'':' · '+String(p).replace
 
 function renderKpis(st,pv){
   const P=k=>pv?pv[k]:null;
-  const cards=[
-    renderDashKpiCard('Buyurtma qiymati', fmt(st.booked_value),
-      `${st.orders_sold} ta bekor qilinmagan buyurtma · yaratilgan davr bo'yicha`,
-      kpiDelta(st.booked_value,P('booked_value'))),
-    renderDashKpiCard('Buyurtmalar soni', st.orders_sold+' ta',
-      'Bekor qilinmaganlari · yaratilgan davr bo\'yicha',
-      kpiDelta(st.orders_sold,P('orders_sold'),{money:false})),
-    renderDashKpiCard('Yetkazilgan tushum', fmt(st.delivered_revenue),
-      `${st.orders_delivered} ta buyurtma · yetkazilgan sana bo'yicha`,
-      kpiDelta(st.delivered_revenue,P('delivered_revenue'))),
-    renderDashKpiCard('B2B yetkazilgan tushum', fmt(st.b2b_revenue),
-      st.b2b_orders+" ta buyurtma · yetkazilgan sana bo'yicha · jami yetkazilgan tushum ichida"),
-    renderDashKpiCard('Yetkazilgan mahsulot tannarxi', fmt(st.product_cost), 'Yetkazilgan sana bo\'yicha'),
-    renderDashKpiCard('Davr xarajatlari', fmt(st.expenses), 'Tanlangan davrda yozilgan xarajatlar',
-      kpiDelta(st.expenses,P('expenses'),{bad:true})),
+  const miss=st.missing_cost_products||[], gross=st.gross_profit ?? (st.delivered_revenue - st.product_cost);
+  const hero=[
+    dsBig('booked_value','🛒 Buyurtma qiymati',fmt(st.booked_value),
+      `${st.orders_sold} ta bekor qilinmagan buyurtma`,kpiDelta(st.booked_value,P('booked_value'))),
+    dsBig('delivered_revenue','💰 Yetkazilgan tushum',fmt(st.delivered_revenue),
+      `${st.orders_delivered} ta buyurtma yetkazildi`,kpiDelta(st.delivered_revenue,P('delivered_revenue'))),
+    dsBig('profit','📈 Sof foyda',fmt(st.profit),
+      (st.net_margin_pct==null?'Hamma xarajat ayrilgan':`Tushumning ${String(st.net_margin_pct).replace('.',',')}% i · hamma xarajat ayrilgan`),
+      kpiDelta(st.profit,P('profit')),st.profit<0),
+    dsBig('users_new','👤 Yangi mijozlar',st.users_new+' ta','Jami ro\'yxatdan o\'tganlar: '+st.users_total,
+      kpiDelta(st.users_new,P('users_new'),{money:false})),
+  ].join('');
+  // Pul hisobi ustun bo'lib: tushum − tannarx = yalpi marja − xarajat = sof foyda.
+  const money=[
+    dsRow('delivered_revenue','Yetkazilgan tushum',fmt(st.delivered_revenue),'Yetkazilgan sana bo\'yicha'),
+    dsRow('b2b_revenue','shundan B2B',fmt(st.b2b_revenue),st.b2b_orders+' ta buyurtma · jami yetkazilgan tushum ichida','','in'),
     // Keto chegirmasi tushumdan allaqachon ayrilgan, shuning uchun Chiqimlarga
     // kirmaydi — bo'lmasa bir xil pul ikki marta ayrilgan bo'lardi.
-    renderDashKpiCard('Keto chegirmasi', fmt(st.keto_discount || 0), 'Tushumdan ayrilgan'),
+    dsRow('keto_discount','Keto chegirmasi',fmt(st.keto_discount||0),'Tushumdan ayrilgan, qayta ayrilmaydi','','in'),
+    dsRow('product_cost','− Mahsulot tannarxi',fmt(st.product_cost),'Yetkazilgan mahsulotlar'),
     // Marja (2026-10-01): so'mda va yetkazilgan tushumga nisbatan foizda.
-    renderDashKpiCard('Yalpi marja', fmt(st.gross_profit ?? (st.delivered_revenue - st.product_cost)) + pctTail(st.gross_margin_pct),
-      'Yetkazilgan tushum − mahsulot tannarxi · xarajatlar hali ayrilmagan',
-      kpiDelta(st.gross_profit,P('gross_profit'))),
-    renderDashKpiCard('Sof foyda', fmt(st.profit) + pctTail(st.net_margin_pct),
-      'Yetkazilgan tushum − tannarx − davr xarajatlari · xarajatlar ayrilgan',
-      kpiDelta(st.profit,P('profit'))),
-    renderDashKpiCard('Tannarxi topilmagan mahsulotlar',
-      `${(st.missing_cost_products||[]).length} ta`,
-      (st.missing_cost_products||[]).slice(0,3).join(', ')
-        + ((st.missing_cost_products||[]).length>3?' …':'')
-        || 'Muammo yo\'q'),
-    renderDashKpiCard('O\'rtacha buyurtma qiymati', fmt(st.aov), 'Bekor qilinmagan buyurtmalar bo\'yicha',
-      kpiDelta(st.aov,P('aov'))),
-    renderDashKpiCard('Yangi mijozlar',st.users_new+' ta','Jami ro\'yxatdan o\'tganlar: '+st.users_total,
-      kpiDelta(st.users_new,P('users_new'),{money:false})),
-    renderDashKpiCard('Jami Buyurtmalar',st.orders_total+' ta','Yangi: '+st.orders_pending+' / Tasdiqlangan: '+st.orders_confirmed),
+    dsRow('gross_profit','= Yalpi marja',fmt(gross)+pctTail(st.gross_margin_pct),'Xarajatlar hali ayrilmagan',
+      kpiDelta(st.gross_profit,P('gross_profit')),'sum'+(gross<0?' neg':'')),
+    dsRow('expenses','− Davr xarajatlari',fmt(st.expenses),'Tanlangan davrda yozilgan',kpiDelta(st.expenses,P('expenses'),{bad:true})),
+    dsRow('profit','= Sof foyda',fmt(st.profit)+pctTail(st.net_margin_pct),'Hamma xarajat ayrilgan','','sum'+(st.profit<0?' neg':'')),
   ].join('');
-  $('#kpiGrid').innerHTML=cards;
-  markKpiCards();
+  const orders=[
+    dsRow('orders_sold','Buyurtmalar soni',st.orders_sold+' ta','Bekor qilinmaganlari · yaratilgan davr bo\'yicha',
+      kpiDelta(st.orders_sold,P('orders_sold'),{money:false})),
+    dsRow('aov','O\'rtacha buyurtma qiymati',fmt(st.aov),'Bekor qilinmagan buyurtmalar bo\'yicha',kpiDelta(st.aov,P('aov'))),
+    dsRow('orders_total','Jami buyurtmalar',st.orders_total+' ta','Yangi: '+st.orders_pending+' / Tasdiqlangan: '+st.orders_confirmed),
+    dsRow('missing_cost','Tannarxi topilmagan mahsulotlar',miss.length+' ta',miss.slice(0,3).join(', ')+(miss.length>3?' …':'')||'Muammo yo\'q'),
+  ].join('');
+  $('#kpiGrid').innerHTML=`<div class="ds-hero">${hero}</div><div class="ds-alerts" id="dsAlerts"></div>
+    <div class="ds-two"><section class="ds-box"><h3>💵 Pul hisobi</h3>${money}</section>
+    <section class="ds-box"><h3>🛒 Buyurtmalar</h3>${orders}<div class="ds-status hbar-list" id="statusChart"></div></section></div>`;
+  DS.st=st;renderDsAlerts();
 }
+
+/* «E'tibor bering»: dashboardning o'zida bor raqamlardan, har biri bosilganda
+   o'z joyini ochadi. Hech narsa bo'lmasa — bitta yashil yozuv. */
+const DS={st:null,low:null};
+function renderDsAlerts(){
+  const box=$('#dsAlerts');if(!box||!DS.st)return;
+  const out=[], add=(cls,act,text)=>out.push(`<button type="button" class="ds-alert ${cls}" data-alert="${act}">${esc(text)}</button>`);
+  const goods=PS.rows.filter(r=>r.kind==='product'&&r.stock!==null&&r.stock!==undefined);
+  const gone=goods.filter(r=>+r.stock<=0).length;
+  const soon=goods.filter(r=>+r.stock>0&&r.days_left!==null&&r.days_left!==undefined&&r.days_left<7).length;
+  if(DS.st.profit<0)add('bad','profit','📉 Sof foyda manfiy');
+  if(DS.st.orders_pending)add('','courier',`⏳ ${DS.st.orders_pending} ta buyurtma tasdiqlanmagan`);
+  if(gone)add('bad','ps',`📦 Sotilganlardan ${gone} tasi tugagan`);
+  if(soon)add('','ps',`📦 ${soon} tasi 7 kundan kamga yetadi`);
+  if((DS.st.missing_cost_products||[]).length)add('','missing_cost',`⚠️ ${DS.st.missing_cost_products.length} ta mahsulot tannarxi yo'q — foyda yuqori ko'rinadi`);
+  if(DS.low)add('bad','iz',`😞 7 kunda ${DS.low} ta past baho`);
+  box.innerHTML=out.join('')||'<span class="ds-alert ok">✅ Shoshilinch narsa yo\'q</span>';
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('.ds-alert[data-alert]');if(!b)return;
+  const a=b.dataset.alert;
+  if(a==='profit'||a==='missing_cost')return openKpiDetail(a);
+  if(a==='courier')return switchView('courier');
+  if(a==='ps'){PS.sort='days_left';PS.dir=1;PS.q='';$('#psSearch').value='';renderProductSales();}
+  const sec=document.querySelector(`.ds-sec[data-sec="${a}"]`);
+  if(sec){sec.open=true;sec.scrollIntoView({behavior:'smooth',block:'start'});}
+});
+
+/* Ochiq bo'limlar shu brauzerda eslab qolinadi. */
+const DS_KEY='ketoshop_admin_dash_open';
+function dsSections(){return $$('.ds-sec');}
+function dsAllLabel(){const b=$('#dsAll');if(b)b.textContent=dsSections().every(s=>s.open)?'Hammasini yopish':'Hammasini ochish';}
+(function(){
+  let saved=null;try{saved=JSON.parse(localStorage.getItem(DS_KEY));}catch(e){}
+  dsSections().forEach(s=>{
+    if(Array.isArray(saved))s.open=saved.includes(s.dataset.sec);
+    s.addEventListener('toggle',()=>{
+      try{localStorage.setItem(DS_KEY,JSON.stringify(dsSections().filter(x=>x.open).map(x=>x.dataset.sec)));}catch(e){}
+      dsAllLabel();
+    });
+  });
+  $('#dsAll').addEventListener('click',()=>{const open=!dsSections().every(s=>s.open);dsSections().forEach(s=>{s.open=open;});dsAllLabel();});
+  dsAllLabel();
+})();
+function dsSum(id,text){const el=$('#'+id);if(el)el.textContent=text||'';}
 
 function renderTrend(monthly){
   const rows=[...monthly].reverse();
   const max=Math.max(1,...rows.map(r=>r.revenue));
+  const cur=rows.find(r=>r.is_current)||rows[rows.length-1];
+  dsSum('trendSummary',cur?`${MONTH_UZ[cur.month]} (joriy): ${fmt(cur.delivered_revenue)} · ${cur.delivered_orders} ta`:'');
   $('#trendChart').innerHTML=rows.map(r=>{
     const h=Math.max(3,Math.round(r.revenue/max*100));
     const lab=MONTH_UZ[r.month]+(r.is_current?' (joriy)':'');
@@ -2686,6 +2806,7 @@ function renderStatusChart(s){
 }
 
 function renderTopProducts(list){
+  dsSum('topSummary',list&&list.length?`1-o'rin: ${list[0].name} — ${fmt(list[0].revenue)}`:'');
   if(!list||!list.length){$('#topProductsChart').innerHTML='<div class="empty" style="padding:20px">Bu davrda sotuv yo\'q</div>';return;}
   const max=Math.max(1,...list.map(p=>p.revenue));
   $('#topProductsChart').innerHTML=list.map(p=>{
@@ -2753,6 +2874,7 @@ async function loadProductSales(q){
 
 function renderProductSales(){
   const t=PS.totals;
+  renderDsAlerts();
   $('#psSummary').textContent=t?`${t.products} ta mahsulot · ${fmt(t.revenue)} · foyda ${fmt(t.profit)}${t.margin_pct!==null?' ('+String(t.margin_pct).replace('.',',')+'%)':''}`:'';
   const q=PS.q.trim().toLowerCase();
   let rows=PS.rows.filter(r=>!q||String(r.name).toLowerCase().includes(q));
@@ -2804,6 +2926,8 @@ $('#psTable').addEventListener('click',e=>{
 $('#psSearch').addEventListener('input',e=>{PS.q=e.target.value;renderProductSales();});
 
 function renderKetoStats(k){
+  if(!k)return;
+  dsSum('ketoSummary',`${k.users_with_keto} ta Keto egasi · ${k.total_awarded.toLocaleString('ru-RU')} berilgan`);
   const cards=[
     {lab:'Keto egalari', val:k.users_with_keto},
     {lab:'Jami berilgan', val:k.total_awarded.toLocaleString('ru-RU')+' 🎁'},
@@ -2829,6 +2953,7 @@ $('#dashCustomDateBtn').addEventListener('click', () => {
     return;
   }
   $$('#dashPeriod button[data-period]').forEach(b=>b.classList.remove('active'));
+  $('#dashDates').open=false;
   loadDashboard();
 });
 
@@ -3453,8 +3578,6 @@ function renderAbcAnalysis(list){
   }).join('');
 }
 
-function renderKetoStats(k){}
-
 /* ===== Keto-as-discount at checkout ===== */
 let KETO={redemption_enabled:false,balances:[]};
 async function loadKeto(){KETO=await api('/admin/api/keto/status');renderKeto();}
@@ -3548,9 +3671,10 @@ async function loadAdStrip(){
   const box=$('#adStripKpis');
   try{
     const d=await api('/admin/api/ads/campaigns?period=today');
-    if(!d.enabled){box.innerHTML='<p class="hint">Meta tokeni o\'rnatilmagan — botda <code>/reklama_token</code>.</p>';return;}
-    if(d.error){box.innerHTML='<p class="hint">⚠️ '+esc(d.error)+'</p>';return;}
+    if(!d.enabled){dsSum('adSummary','token o\'rnatilmagan');box.innerHTML='<p class="hint">Meta tokeni o\'rnatilmagan — botda <code>/reklama_token</code>.</p>';return;}
+    if(d.error){dsSum('adSummary','⚠️ xato');box.innerHTML='<p class="hint">⚠️ '+esc(d.error)+'</p>';return;}
     const t=d.totals||{};
+    dsSum('adSummary',`sarf ${adsUsd(t.spend)} · ${adsInt(t.bot)} START · ${adsInt(t.app)} do'konga`);
     box.innerHTML=[
       ['Sarf (bugun)',adsUsd(t.spend)],
       ['Bosishlar',adsInt(t.clicks)],
@@ -4284,6 +4408,7 @@ async function loadFaStrip(){
     FA_ACT=a;
     const days=a.days||[],last=days[days.length-1]||{},sm=s.summary||{};
     const ex=(s.screens||[]).slice().sort((x,y)=>y.exits-x.exits)[0];
+    dsSum('faSummary',`bugun ${faN(last.active_users)} odam faol · saytda ${faN(sm.users)}`);
     $('#faStripKpis').innerHTML=[
       ['Bugun faol odam (bot + sayt)',faN(last.active_users)],
       ['7 kunda faol',faN(((a.totals||{})['7d']||{}).active_users)],
@@ -4376,6 +4501,8 @@ async function loadIzohStrip(){
     const week=all.filter(x=>(x.created_at||'')>=weekAgo);
     const P=all.filter(x=>x.type==='product'),S=all.filter(x=>x.type==='site');
     const fmtA=v=>v?(Math.round(v*10)/10).toLocaleString('ru-RU'):'—';
+    DS.low=week.filter(x=>x.level==='low').length;renderDsAlerts();
+    dsSum('izSummary',`mahsulot ${fmtA(izAvg(P,'score'))} ★ · sayt ${fmtA(izAvg(S,'score'))} ★ · 7 kunda ${week.length} ta yangi`);
     $('#izStripKpis').innerHTML=[
       ["Mahsulotlar o'rtacha bahosi",`${fmtA(izAvg(P,'score'))} ★ · ${P.length} sharh`],
       ['Sayt bahosi',`${fmtA(izAvg(S,'score'))} ★ · ${S.length}`],
@@ -4946,6 +5073,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModals();});
    product names, which is why this is a list and not a bar chart. */
 function renderRegions(list){
   LIST_RENDER.reg=()=>renderRegions(list);
+  dsSum('regSummary',list&&list.length?`${list.length} ta viloyat · 1-o'rin: ${list[0].name_uz} — ${list[0].orders} ta`:'');
   const box=$('#regionList');
   if(!box)return;
   if(!list||!list.length){
