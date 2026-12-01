@@ -1820,9 +1820,14 @@ class AiOffTopicTest(unittest.TestCase):
     def test_rules_keep_the_bot_and_the_group_on_topic(self):
         rules = ai_sales._sales_rules()
         self.assertIn("MAVZU CHEGARASI", rules)
-        self.assertIn("MAZMUNAN JAVOB BERMA", rules)
+        # 2026-12-02, egasi: ajablanib, "javobni ham aytaver", keyin mahsulotga — bot va guruhda bir xil qoida.
+        import off_topic
+        for text in (rules, ai_sales._group_rules()):
+            self.assertIn(off_topic.RULE, text)
+            self.assertNotIn("MAZMUNAN JAVOB BERMA", text)
+            self.assertNotIn("yordam bera olmaymiz 😊", text)
         self.assertIn("raqamimizni BERMA", rules)
-        self.assertIn("MAVZUDAN TASHQARI", ai_sales._group_rules())
+        self.assertIn("SKIP", ai_sales._group_rules())
 
     def test_bot_site_and_group_share_the_politeness_habits(self):
         # Egasi, 2026-11-22: "ai chat botimizni 20% ga odobliroq qil".

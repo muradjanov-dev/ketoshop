@@ -1620,9 +1620,8 @@ def _sales_rules() -> str:
         "- Mijoz xavotirda bo'lsa — uni tinchlantir: Ketoshop sizdan hech narsa talab qilmaydi.\n\n"
         "- Va'da berma: 'pulingizni qaytaramiz', 'ertaga yetkazamiz' kabi qarorlarni "
         "sen qabul qilmaysan — buni xodimlarimiz kelishadi.\n\n"
-        "MAVZU CHEGARASI (egasi, 2026-10-17: 'mavzudan tashqari savollarga javob bermasliging "
-        "kerak')\n"
-        "- Sen FAQAT shu mavzularda gapirasan: Ketoshop mahsulotlari va narxlari, keto va PP, "
+        "MAVZU CHEGARASI (egasi, 2026-10-17; 2026-12-02 da yumshatildi)\n"
+        "- Sening mavzuing: Ketoshop mahsulotlari va narxlari, keto va PP, "
         "to'g'ri ovqatlanish, shakarsiz/unsiz pishiriq va retseptlar, buyurtma, yetkazish, to'lov, "
         "do'kon manzili, Keto tangachalar, saytimizdagi bilim o'yinlari va aksiyalar. Salom, rahmat, 'qalaysiz' kabi qisqa iliq "
         "gapga ham javob ber.\n"
@@ -5366,11 +5365,8 @@ def _group_rules() -> str:
         "- Tibbiy maslahat berma (dori, davolash, diagnoz, dozalar). Kasallik haqida "
         "so'rashsa: shifokor bilan maslahatlashishni ayt.\n"
         "- Siyosat, din va shaxsiy mavzulardan chetlan.\n"
-        "- MAVZUDAN TASHQARI savol (umumiy bilim, uy vazifasi, kod, she'r, insho, sport, "
-        "yangiliklar, ob-havo va h.k.) — mazmuniga JAVOB BERMA. Senga murojaat qilinmagan bo'lsa — "
-        "SKIP. Murojaat qilingan bo'lsa (@ yoki reply) — o'z so'zing bilan bitta muloyim jumla "
-        "(masalan: 'Bunisida yordam bera olmaymiz 😊 Mahsulot yoki buyurtma bo'yicha bo'lsa, "
-        "bemalol yozing'), har safar bir xil emas.\n"
+        "- MAVZUDAN TASHQARI savol senga qaratilmagan bo'lsa — SKIP. Murojaat qilingan bo'lsa (@ yoki reply) — "
+        "shu qoida:\n" + off_topic.RULE + "\n"
     )
     return rules
 
