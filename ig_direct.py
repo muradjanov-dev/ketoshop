@@ -17,6 +17,9 @@ QANDAY ISHLAYDI
     yuborishdan oldin «new» → «sending» atomik egallanadi.
   * Bir nechta tez xabar — bitta javob: eng yangisi QUIET soniyadan eski
     bo'lguncha kutiladi (eng ko'pi MAX_WAIT), keyin hammasiga bitta javob.
+  * Davom etayotgan suhbat (biz yozganimizga ACTIVE bo'lmagan) — tez aylanma
+    (fast_loop, 2026-12-01): har FAST_EVERY soniyada, FAST_QUIET kutib, umumiy
+    Instagram navbatisiz (ig_guard fast). Xodim yozayotgan suhbatga aralashmaydi.
 
 JAVOB
   * GPT (comment_ai bilan bir kalit va model): oxirgi ~10 xabar, katalog,
@@ -58,6 +61,7 @@ from aiogram.types import Message
 
 import comment_ai
 import database
+import off_topic
 import meta_comments as mc
 from config import ADMIN_IDS, SUPPORT_PHONES
 
@@ -72,6 +76,14 @@ MAX_WAIT = timedelta(minutes=3)               # tinmay yozayotgan odamga ham shu
 AI_GIVEUP = timedelta(minutes=10)             # AI shuncha javob bermasa — ushlab turuvchi javob
 STALE_CLAIM = timedelta(minutes=10)           # «sending» qolib ketgan (qayta ishga tushish)
 PER_HOUR = max(1, int(os.getenv("IG_DIRECT_PER_HOUR", "10")))
+# Davom etayotgan suhbat (egasi, 2026-12-01: "keyingi yozishlarida darhol javob yozgin, sovub qolishlari kerak
+# emas"): biz javob berganimizdan keyin ACTIVE davomida alohida tez aylanma — FAST_EVERY da tekshiruv, FAST_QUIET.
+ACTIVE = timedelta(minutes=30)
+FAST_EVERY = max(5, int(os.getenv("IG_DIRECT_FAST_SECONDS", "10")))
+FAST_QUIET = timedelta(seconds=5)
+FAST_MAX_WAIT = timedelta(seconds=30)
+FAST_PER_HOUR = 25
+FAST_LEFT_OVER = timedelta(minutes=2)         # tez aylanma ulgurmasa — oddiy tekshiruv oladi
 PER_TICK = 6                                  # bir tekshiruvda ko'pi bilan shuncha suhbatga javob
 # Instagram cheklamasin: xabarlar orasida odamdek tanaffus (soniya), tezlik
 # chegarasi kelsa — 2, 4, 8 … 32 daqiqa kutish (_set_backoff).
@@ -407,10 +419,10 @@ async def fetch_conversations(session, ident: dict, now: datetime | None = None)
     return out
 
 
-async def send_text(session, ident: dict, recipient_id: str, text: str) -> dict:
+async def send_text(session, ident: dict, recipient_id: str, text: str, fast: bool = False) -> dict:
     return await mc._graph(session, "POST", f"{mc.PAGE_ID}/messages", ident["page_token"],
                            body={"recipient": {"id": recipient_id}, "messaging_type": "RESPONSE",
-                                 "message": {"text": text}})
+                                 "message": {"text": text}}, **({"fast": True} if fast else {}))
 
 
 RATE_CODES = {1, 2, 4, 17, 32, 341, 368, 613}
@@ -793,6 +805,7 @@ def rules() -> str:
     return (DM_RULES.replace("{shop}", SHOP_LINK).replace("{bot}", BOT_LINK)
             .replace("{channel_link}", CHANNEL_LINK).replace("{channel}", CHANNEL)
             .replace("{address}", SHOP_ADDRESS_URL).replace("{phone}", phone)
+            + "\n\n" + off_topic.RULE
             + "\n\nSAMIMIYLIK (egasi, 2026-11-27: \"zo'r deb ikki marotaba ... boshlapsan bu notabiiy, "
               "bir xillikdan qoch\"): javobni 'Zo'r', 'Ajoyib', 'Juda yaxshi' kabi maqtov so'zi bilan "
               "boshlama va oldingi xabarimizdagi kirish so'zini takrorlama. Mijozning gapiga to'g'ridan-to'g'ri, "
@@ -926,7 +939,8 @@ async def _compose(conv: dict, pending: list[dict], *, first_contact: bool, cata
     import ai_examples                 # tasdiqlangan o'xshash javoblar (egasi, 2026-12-01)
     samples = await ai_examples.block("\n".join(str(m.get("text") or "") for m in pending[-2:]))
     user = (user_prompt(conv, pending, first_contact) + ("\n\n" + folder if folder else "")
-            + ("\n\n" + samples if samples else ""))
+            + ("\n\n" + samples if samples else "")
+            + ("\n\n" + off_topic.hint(pending[-1].get("text")) if off_topic.is_clear(pending[-1].get("text")) else ""))
     data = await ask_ai(instructions, user)
     if data is None:
         oldest = min((m["created_at"] for m in pending if m["created_at"]), default=now)
@@ -945,7 +959,7 @@ async def _compose(conv: dict, pending: list[dict], *, first_contact: bool, cata
     previous = next((m["text"] for m in reversed(conv["messages"]) if m["ours"] and m.get("text")), None)
     if reply:
         import ai_tone
-        reply = ai_tone.vary(reply, previous)
+        reply = ai_tone.tidy(ai_tone.vary(reply, previous), joined, previous)   # "agar xohlasangiz ... yozib beramiz" dumi
         greet = person_folder.needs_greeting(hours) if folder else first_contact
         reply = ai_tone.drop_midchat_greeting(reply, joined, not greet)
         reply = ai_tone.greet_first(reply, lang, greet)
@@ -1022,11 +1036,18 @@ def split_turns(conv: dict) -> tuple[list[dict], list[dict]]:
             [m for m in msgs[last + 1:] if not m["ours"]])
 
 
-def batch_ready(pending: list[dict], now: datetime) -> bool:
+def batch_ready(pending: list[dict], now: datetime, fast: bool = False) -> bool:
     times = [m["created_at"] for m in pending if m["created_at"]]
     if not times:
         return True
-    return now - max(times) >= QUIET or now - min(times) >= MAX_WAIT
+    quiet, longest = (FAST_QUIET, FAST_MAX_WAIT) if fast else (QUIET, MAX_WAIT)
+    return now - max(times) >= quiet or now - min(times) >= longest
+
+
+def is_active(conv: dict, now: datetime) -> bool:
+    """Suhbat davom etyapti: oxirgi ACTIVE ichida bizdan javob ketgan."""
+    ours = [m["created_at"] for m in conv["messages"] if m["ours"] and m["created_at"]]
+    return bool(ours) and now - max(ours) <= ACTIVE
 
 
 def in_window(trailing: list[dict], now: datetime) -> bool:
@@ -1034,7 +1055,22 @@ def in_window(trailing: list[dict], now: datetime) -> bool:
     return not times or now - max(times) < SAFE_WINDOW
 
 
-async def handle_conversation(bot: Bot | None, session, ident: dict, conv: dict, now: datetime) -> str:
+async def last_is_ai(conv: dict) -> bool:
+    """Oxirgi javobimizni AI yozgan. Xodim o'zi yozishayotgan bo'lsa — tez javob aralashmaydi (avvalgi tartib)."""
+    ours = [m for m in conv["messages"] if m["ours"]]
+    if not ours:
+        return False
+    async with database.pool.acquire() as conn:
+        await _ensure(conn)
+        text = await conn.fetchval(
+            """SELECT reply_text FROM ig_dm_messages WHERE conversation_id = $1 AND status IN ('replied', 'held')
+               AND reply_text IS NOT NULL ORDER BY replied_at DESC NULLS LAST LIMIT 1""", conv["conversation_id"])
+    last = " ".join((ours[-1].get("text") or "").split())
+    return bool(last) and last in " ".join((text or "").split())
+
+
+async def handle_conversation(bot: Bot | None, session, ident: dict, conv: dict, now: datetime,
+                              fast: bool = False) -> str:
     """Bitta suhbat: saqlash, holatlarni tuzatish va kerak bo'lsa javob.
     Natija: 'none' | 'wait' | 'throttled' | 'retry' | 'replied' | 'held' |
     'spam' | 'closed' | 'expired' | 'unavailable' | 'busy'."""
@@ -1064,14 +1100,15 @@ async def handle_conversation(bot: Bot | None, session, ident: dict, conv: dict,
         if done:
             await notify_admins(bot, card_text(conv, pending, "expired"))
         return "expired"
-    if not batch_ready(pending, now):
+    if not batch_ready(pending, now, fast):
         return "wait"
-    if await replies_since(cid, now - timedelta(hours=1)) >= PER_HOUR:
+    per_hour = FAST_PER_HOUR if is_active(conv, now) else PER_HOUR
+    if await replies_since(cid, now - timedelta(hours=1)) >= per_hour:
         noted = _throttle_noted.get(cid)
         if not noted or now - noted > timedelta(hours=1):
             _throttle_noted[cid] = now
             await notify_admins(bot, card_text(conv, pending, "throttled",
-                                               note=f"Bir soatda {PER_HOUR} ta javob — keyingisi keyinroq"))
+                                               note=f"Bir soatda {per_hour} ta javob — keyingisi keyinroq"))
         return "throttled"
     first_contact = not any(m["ours"] for m in conv["messages"]) and not await had_reply(cid)
     catalog_ok = not await catalog_recent(cid, now - CATALOG_EVERY)
@@ -1090,8 +1127,10 @@ async def handle_conversation(bot: Bot | None, session, ident: dict, conv: dict,
         if sent:
             await _pause()
         try:
-            await send_text(session, ident, recipient, part)
+            await (send_text(session, ident, recipient, part, fast=True) if fast
+                   else send_text(session, ident, recipient, part))
             sent.append(part)
+            _wake_fast(_utcnow())
         except mc.GraphError as e:
             kind = classify(e)
             if sent:
@@ -1236,6 +1275,13 @@ async def tick(bot: Bot | None, now: datetime | None = None) -> dict:
                 answered = 0
                 # Oynasi birinchi yopiladigan suhbat birinchi.
                 for conv in sorted(convs, key=_pending_age):
+                    if is_active(conv, now) and await last_is_ai(conv):
+                        _wake_fast(now)
+                        _, trailing = split_turns(conv)
+                        times = [m["created_at"] for m in trailing if m["created_at"]]
+                        if times and now - min(times) < FAST_LEFT_OVER:
+                            stats["fast"] += 1            # tez aylanmaning ishi
+                            continue
                     if answered >= PER_TICK:
                         stats["later"] += 1
                         continue
@@ -1258,6 +1304,69 @@ async def tick(bot: Bot | None, now: datetime | None = None) -> dict:
                 logger.warning("ig direct: state not saved", exc_info=True)
             logger.warning("ig direct: %s (%s)", e, kind)
     return dict(stats)
+
+
+# ───────────────────── davom etayotgan suhbatlar: tez aylanma ─────────────────
+_fast = {"until": None}
+_fast_lock = asyncio.Lock()
+
+
+def _wake_fast(now: datetime) -> None:
+    _fast["until"] = max(_fast["until"] or now, now + ACTIVE)
+
+
+async def fast_tick(bot: Bot | None, now: datetime | None = None) -> dict:
+    """Faqat davom etayotgan suhbatlar (bizdan ACTIVE ichida javob ketgan). Suhbat xabarlarini egallash atomik
+    (mark «sending»), shuning uchun oddiy tekshiruv bilan bir xabarga ikki javob ketmaydi."""
+    stats: Counter = Counter()
+    if _fast_lock.locked():
+        return {"busy": 1}
+    async with _fast_lock:
+        now = now or _utcnow()
+        if not _fast["until"] or now > _fast["until"]:
+            return {"idle": 1}
+        if _backoff["until"] and now < _backoff["until"]:
+            return {"backoff": 1}
+        if not (await get_state()).get("enabled", True):
+            return {"off": 1}
+        import ig_guard
+        if not await ig_guard.writable(fast=True):
+            return {"guard": 1}
+        await mc.load_token()
+        if not mc.token():
+            return {"no_token": 1}
+        try:
+            async with aiohttp.ClientSession() as session:
+                ident = await mc.identity(session)
+                if not ident.get("ig_id"):
+                    return {"no_ig": 1}
+                data = await mc._graph(session, "GET", f"{mc.PAGE_ID}/conversations", ident["page_token"],
+                                       {"platform": "instagram", "fields": CONV_FIELDS, "limit": CONV_PAGE})
+                for raw in data.get("data") or []:
+                    conv = parse_conversation(raw, ident)
+                    if (not conv or not is_active(conv, now) or not split_turns(conv)[1]
+                            or not await last_is_ai(conv)):
+                        continue
+                    stats[await handle_conversation(bot, session, ident, conv, _utcnow(), fast=True)] += 1
+        except mc.GraphError as e:
+            if classify(e) == "rate" and not mc.guarded(e):
+                _set_backoff(now)
+            _note_error(str(e))
+            stats["error"] += 1
+            logger.warning("ig direct fast: %s", e)
+    return dict(stats)
+
+
+async def fast_loop(bot: Bot) -> None:
+    await asyncio.sleep(60)
+    while True:
+        try:
+            stats = await fast_tick(bot)
+            if any(k in stats for k in ("replied", "held", "error")):
+                logger.info("ig direct fast: %s", stats)
+        except Exception:
+            logger.exception("ig direct fast tick failed")
+        await asyncio.sleep(FAST_EVERY)
 
 
 def kick() -> None:

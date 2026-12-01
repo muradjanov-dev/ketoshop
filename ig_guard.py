@@ -35,6 +35,11 @@ PAUSE_HOURS = 48
 MIN_GAP, MAX_GAP = 55.0, 90.0        # ikki yozish orasida, soniya
 HOURLY = 40
 DAILY = 400
+# Egasi, 2026-12-01: Direct'da boshlangan suhbatda "keyingi yozishlarida darhol javob yozgin, sovub qolishlari
+# kerak emas". Bu mijoz o'zi yozib turgan suhbat (spam emas): qisqa oraliq, navbatdan tashqari. Pauza, tun va
+# kunlik chegara o'zgarmaydi; soatlik chegarasi alohida — izohlar navbati Direct'ni to'smasin.
+FAST_GAP = (3.0, 7.0)
+FAST_HOURLY = 60
 HOURS = (9, 22)                      # Toshkent
 SETTING = "ig_pause_until"
 WARNING_CODES = {4, 17, 32, 368, 613}
@@ -42,6 +47,7 @@ WARNING_WORDS = ("suspicious", "unusual", "checkpoint", "action blocked", "tempo
                  "rate limit", "too many", "restricted", "limit how often", "try again later")
 
 _lock = asyncio.Lock()
+_fast_lock = asyncio.Lock()
 _sent: deque[float] = deque()
 _last = {"at": 0.0}
 _paused = {"until": None, "loaded": False}
@@ -126,7 +132,7 @@ def _trim(now: float) -> None:
         _sent.popleft()
 
 
-async def writable() -> bool:
+async def writable(fast: bool = False) -> bool:
     """Hozir yozish mumkinmi (pauza yo'q, kunduzi, soatlik/kunlik chegara to'lmagan) — navbatni
     behuda AI bilan qayta ishlamaslik uchun oldindan tekshiruv."""
     if await paused_until():
@@ -135,27 +141,48 @@ async def writable() -> bool:
         return False
     now = time.time()
     _trim(now)
-    return sum(1 for t in _sent if now - t < 3600) < HOURLY and len(_sent) < DAILY
+    return sum(1 for t in _sent if now - t < 3600) < (FAST_HOURLY if fast else HOURLY) and len(_sent) < DAILY
 
 
-async def before_write() -> None:
-    """POST oldidan: pauza, tun, chegaralar — Blocked; aks holda navbat kutadi."""
+def _check_caps(hourly: int) -> None:
+    now = time.time()
+    _trim(now)
+    if sum(1 for t in _sent if now - t < 3600) >= hourly:
+        raise Blocked(f"soatiga {hourly} ta chegarasi")
+    if len(_sent) >= DAILY:
+        raise Blocked(f"kuniga {DAILY} ta chegarasi")
+
+
+def _record() -> None:
+    _last["at"] = time.time()
+    _sent.append(_last["at"])
+
+
+async def before_write(fast: bool = False) -> None:
+    """POST oldidan: pauza, tun, chegaralar — Blocked; aks holda navbat kutadi. fast — davom etayotgan Direct
+    suhbati: umumiy navbatni kutmaydi, faqat FAST_GAP."""
     if await paused_until():
         raise Blocked("Instagram pauzada (xavfsizlik)")
     if not HOURS[0] <= _now_tk().hour < HOURS[1]:
         raise Blocked("tunda Instagram'ga yozilmaydi")
+    if fast:
+        async with _fast_lock:
+            _check_caps(FAST_HOURLY)
+            wait = _last["at"] + random.uniform(*FAST_GAP) - time.time()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            _record()
+        return
     async with _lock:
-        now = time.time()
-        _trim(now)
-        if sum(1 for t in _sent if now - t < 3600) >= HOURLY:
-            raise Blocked(f"soatiga {HOURLY} ta chegarasi")
-        if len(_sent) >= DAILY:
-            raise Blocked(f"kuniga {DAILY} ta chegarasi")
-        wait = _last["at"] + random.uniform(MIN_GAP, MAX_GAP) - now
-        if wait > 0:
+        _check_caps(HOURLY)
+        # Kutayotganda tez javob ketgan bo'lsa, oraliq o'shandan qayta sanaladi.
+        while (wait := _last["at"] + random.uniform(MIN_GAP, MAX_GAP) - time.time()) > 0:
+            seen = _last["at"]
             await asyncio.sleep(wait)
-        _last["at"] = time.time()
-        _sent.append(_last["at"])
+            if _last["at"] == seen:
+                break
+        _check_caps(HOURLY)
+        _record()
 
 
 def status_line() -> str:

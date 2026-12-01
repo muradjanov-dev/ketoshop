@@ -492,6 +492,8 @@ async def main():
     # (24 soat ichida); izohlar tokeni bo'lmasa jim. /ig_direct off — to'xtatish.
     from ig_direct import loop as ig_direct_loop
     asyncio.create_task(ig_direct_loop(bot))
+    from ig_direct import fast_loop as ig_direct_fast_loop      # davom etayotgan suhbatlarga darhol javob
+    asyncio.create_task(ig_direct_fast_loop(bot))
     # 🔁 AI ishlamay qolgan paytdagi javobsiz bot/guruh savollariga — AI qaytgach
     # kechikkan javob (08–23, missed_replies.py).
     from missed_replies import loop as missed_replies_loop
