@@ -119,13 +119,15 @@ class FakeGraph:
 
     def __init__(self, convs=None, perms=d.DM_PERMISSIONS):
         self.calls, self.convs, self.perms = [], list(convs or []), perms
+        self.fast: list[bool] = []
         self.send_errors: list[Exception] = []
         self.read_error: Exception | None = None
         self.pages: list[dict] | None = None
 
-    async def __call__(self, session, method, path, token, params=None, body=None):
+    async def __call__(self, session, method, path, token, params=None, body=None, fast=False):
         self.calls.append((method, path, dict(params or {}), body))
         if method == "POST":
+            self.fast.append(fast)
             if self.send_errors:
                 raise self.send_errors.pop(0)
             return {"recipient_id": body["recipient"]["id"], "message_id": f"sent{len(self.calls)}"}

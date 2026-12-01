@@ -131,6 +131,7 @@ import ai_dialog
 import ai_memory
 import ai_stats
 import ai_tone
+import off_topic
 import cheque_confirm
 import customer_portrait
 import pack_math
@@ -1630,10 +1631,9 @@ def _sales_rules() -> str:
         "ko'rishni taklif qil, bo'lmasa raqamimizni ber.\n"
         "- Boshqa HAR QANDAY savolga (umumiy bilim, uy vazifasi, matematika, kod, she'r, insho, "
         "tarjima, yangiliklar, ob-havo, sport, siyosat, din, boshqa do'konlar va ularning narxlari, "
-        "shaxsiy maslahat) MAZMUNAN JAVOB BERMA — hatto oson bo'lsa ham. O'z so'zing bilan, bitta "
-        "muloyim jumlada rad et va mavzuga qaytar (masalan: 'Bunisida yordam bera olmaymiz 😊 "
-        "Mahsulot yoki buyurtma bo'yicha bo'lsa, bemalol so'rasangiz bo'ladi'). Har safar bir xil so'zlar emas. "
-        "Bunda raqamimizni BERMA va javobsiz_savol ni chaqirMA — bu do'kon savoli emas.\n\n"
+        "shaxsiy maslahat) MAZMUNAN JAVOB BERMA — hatto oson bo'lsa ham. "
+        "Bunda raqamimizni BERMA va javobsiz_savol ni chaqirMA — bu do'kon savoli emas.\n"
+        + off_topic.RULE + "\n\n"
         "BOSHQA\n"
         "- Tibbiy maslahat berma (dori, davolash, diagnoz). Keto mahsulot sifatida "
         "gapir, shifokor o'rnini bosma. Kasallik haqida so'rashsa shifokorga "
@@ -2652,12 +2652,13 @@ CARD_INTROS = (
      "Заказ готов 😊 Посмотрите, и если всё в порядке, нажмите «✅ Подтвердить»"),
 )
 OFF_TOPIC_REPLIES = (
-    ("Bunisida yordam bera olmaymiz 😊 Mahsulot, retsept yoki buyurtma bo'yicha bo'lsa, bemalol so'rasangiz bo'ladi",
-     "С этим, к сожалению, не поможем 😊 По продуктам, рецептам или заказу спрашивайте"),
-    ("Afsuski, bu bizning yo'nalishimiz emas 🙂 Keto va PP mahsulotlari bo'yicha savol bo'lsa, yozavering",
-     "Это, увы, не по нашей части 🙂 А по кето- и ПП-продуктам с радостью подскажем"),
-    ("Bu borada yordam bera olmaymiz. Keto mahsulotlari yoki buyurtma haqida so'rasangiz, mamnuniyat bilan 😊",
-     "Тут помочь не сможем. Если вопрос о кето-продуктах или заказе, пишите 😊"),
+    ("Voy, kutilmagan savol bo'ldi 😄 Biz oshxona tomondan kuchlimiz: shakarsiz shirinlik yoki keto non "
+     "pishirmoqchi bo'lsangiz, birga tanlaymiz",
+     "Ого, неожиданный вопрос 😄 Мы сильнее на кухне: если хочется сладкого без сахара или кето-хлеба, вместе подберём"),
+    ("Qiziq mavzuni topibsiz-da 😊 Bizniki ko'proq un va shirinlik tomonda. Choyga shakarsiz biror narsa kerakmasmi?",
+     "Интересную тему вы нашли 😊 Мы больше по муке и сладостям. К чаю что-нибудь без сахара не нужно?"),
+    ("Bunisini o'ylamagan ekanmiz 😄 Lekin mazali va foydali nima pishirsa bo'lishini yaxshi bilamiz, nima yoqtirasiz?",
+     "Об этом мы не думали 😄 Зато хорошо знаем, что испечь вкусного и полезного. Что любите?"),
 )
 
 
@@ -3297,6 +3298,9 @@ async def _respond(bot: Bot, message: Message, user_text: str, tools=None) -> st
     samples = await ai_examples.block(getattr(message, "text", None) or "")
     if samples:
         user_text = f"{samples}\n\n{user_text}"
+    aside = off_topic.hint(getattr(message, "text", None))
+    if aside:
+        user_text = f"{aside}\n\n{user_text}"
     note = session.pop("note", None)   # karta tasdiqlandi / bekor qilindi (checkout_event)
     if note:
         user_text = f"{note}\n\n{user_text}"
@@ -5616,7 +5620,7 @@ async def _group_answer(bot: Bot, message: Message, text: str, late_background: 
     turns = await ai_dialog.recent(user_id)
     context = "\n\n".join(p for p in (background, await _group_memory(user_id, turns)) if p)
     import ai_examples
-    hint = "\n".join(h for h in (await ai_examples.block(question), _group_thread_hint(turns),
+    hint = "\n".join(h for h in (await ai_examples.block(question), off_topic.hint(question), _group_thread_hint(turns),
                                  frustration_hint(question, turns)) if h)
     author = message.from_user.first_name or "Mijoz"
     try:

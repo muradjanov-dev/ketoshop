@@ -168,7 +168,7 @@ class GraphError(Exception):
 
 
 async def _graph(session: aiohttp.ClientSession, method: str, path: str, access_token: str,
-                 params: dict | None = None, body: dict | None = None) -> dict:
+                 params: dict | None = None, body: dict | None = None, fast: bool = False) -> dict:
     query = dict(params or {})
     query["access_token"] = access_token
     write = method.upper() != "GET"
@@ -176,7 +176,7 @@ async def _graph(session: aiohttp.ClientSession, method: str, path: str, access_
         # Hamma avtomatik yozish shu darvozadan: pauza, tun, odamdek tezlik (ig_guard.py).
         import ig_guard
         try:
-            await ig_guard.before_write()
+            await (ig_guard.before_write(fast=True) if fast else ig_guard.before_write())
         except ig_guard.Blocked as e:
             raise GraphError(4, f"ig_guard: {e}")
     async with session.request(method, GRAPH + path, params=query, json=body,
