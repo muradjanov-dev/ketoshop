@@ -66,6 +66,7 @@ class TickTest(unittest.TestCase):
         extended = dict(row, ends_at=datetime.utcnow() + timedelta(days=30), ended_notified_at=None)
         states = iter([row, extended, extended, extended])
         with patch.object(g, "_now_tk", lambda: now), \
+             patch.object(g, "paused", lambda: False), \
              patch.object(g, "_state", AsyncMock(side_effect=lambda force=False: next(states))), \
              patch.object(g, "gift_product", AsyncMock(return_value=prod)), \
              patch.object(g, "book_delivered_gifts", AsyncMock(return_value=(0, 0.0))), \

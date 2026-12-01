@@ -10,7 +10,7 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
-from config import ADMIN_IDS, OPERATOR_IDS, PERMANENT_ADMIN_IDS
+from config import ADMIN_IDS, OPERATOR_IDS, PERMANENT_ADMIN_IDS, STAFF_SECTIONS
 from database import (
     get_user_language, get_admin_stats, get_monthly_breakdown, get_month_stats, get_top_products, get_top_viewed_products,
     get_daily_active_users, get_top_actions, get_top_active_users,
@@ -595,7 +595,14 @@ async def _render_admin_list(viewer_id: int | None = None) -> tuple[str, InlineK
     permanent = [p for p in profiles if p["granted_at"] is None]
     granted = [p for p in profiles if p["granted_at"] is not None]
     # 📞 Call Centre operatorlari (2026-11-22) — admin emas, alohida bo'lim.
-    operators = await get_admin_profiles(list(OPERATOR_IDS))
+    # 👥 Cheklangan xodimlar (roles.py) — har kimning rollari bilan.
+    import database
+    import roles
+    by_role = {u: set(roles.sections_of(u)) for u in [*STAFF_SECTIONS, *OPERATOR_IDS]}
+    for u in await database.get_courier_ids():          # /addcourier bilan qo'shilganlar ham
+        if u not in ADMIN_IDS:
+            by_role.setdefault(u, set()).add("courier")
+    operators = await get_admin_profiles(list(by_role))
 
     async def _block(number: int, profile: dict) -> list[str]:
         name = profile.get("full_name") or "botga hali kirmagan"
@@ -617,7 +624,7 @@ async def _render_admin_list(viewer_id: int | None = None) -> tuple[str, InlineK
         return out
 
     lines = [f"👥 <b>Adminlar</b> — jami {len(profiles)} ta"
-             + (f" · 📞 operatorlar: {len(operators)} ta" if operators else ""), ""]
+             + (f" · 👥 rolli xodimlar: {len(operators)} ta" if operators else ""), ""]
     if permanent:
         lines.append("🔒 <b>Doimiy</b> (kod/env orqali — botdan o'chirib bo'lmaydi):")
         for i, profile in enumerate(permanent, 1):
@@ -630,9 +637,11 @@ async def _render_admin_list(viewer_id: int | None = None) -> tuple[str, InlineK
         lines.append("")
 
     if operators:
-        lines.append("📞 <b>Call Centre operatorlari</b> (faqat CRM ko'radi):")
+        lines.append("👥 <b>Rolli xodimlar</b> (faqat o'z bo'limlarini ko'radi):")
         for i, profile in enumerate(operators, 1):
-            lines += await _block(i, profile)
+            block = await _block(i, profile)
+            block.insert(1, f"   🎭 {roles.title(by_role[profile['user_id']])}")
+            lines += [x for x in block if "hali javob bermagan" not in x]
         lines.append("")
 
     unreachable = [p for p in profiles + operators if not p.get("full_name")]
@@ -653,8 +662,8 @@ async def _render_admin_list(viewer_id: int | None = None) -> tuple[str, InlineK
         if profile["user_id"] == viewer_id or profile["user_id"] in PERMANENT_ADMIN_IDS:
             continue
         label = profile.get("full_name") or profile.get("username") or str(profile["user_id"])
-        icon = "📞" if profile["user_id"] in OPERATOR_IDS else "👑"
-        rows.append([InlineKeyboardButton(text=f"⚙️ {icon} {label[:28]} — huquq",
+        icon = roles.icons(by_role.get(profile["user_id"], ())) or "👑"
+        rows.append([InlineKeyboardButton(text=f"⚙️ {icon} {label[:28]} — rollari",
                                           callback_data=f"admin:role:{profile['user_id']}")])
     rows.append([InlineKeyboardButton(text="🔙 Orqaga", callback_data="admin_menu:users")])
     return "\n".join(lines).strip(), InlineKeyboardMarkup(inline_keyboard=rows)
@@ -689,9 +698,9 @@ async def admin_remove_confirm(callback: CallbackQuery):
         [InlineKeyboardButton(text="✅ Ha, olib tashlash", callback_data=f"admin:rm_admin_yes:{target}")],
         [InlineKeyboardButton(text="❌ Bekor qilish", callback_data=f"admin:role:{target}")],
     ])
-    what = ("U Call Centre CRM ni boshqa ocha olmaydi (yozuvlari va KPI tarixi saqlanadi)."
-            if target in OPERATOR_IDS else
-            "U admin panelni, buyurtma va mijoz xabarlarini, hisobotlarni boshqa ko'rmaydi.")
+    what = ("U admin panelni, buyurtma va mijoz xabarlarini, hisobotlarni boshqa ko'rmaydi."
+            if target in ADMIN_IDS else
+            "Unga berilgan bo'limlar yopiladi (yozuvlari va KPI tarixi saqlanadi).")
     await _support_show(
         callback,
         f"🗑 <b>{html.escape(name)}</b> (<code>{target}</code>) dan barcha huquqlar olinsinmi?\n\n"
@@ -715,7 +724,7 @@ async def admin_remove_do(callback: CallbackQuery, bot: Bot):
         await callback.answer("Bu doimiy admin (kod/server sozlamasida) — botdan olib tashlab bo'lmaydi.",
                               show_alert=True)
         return
-    was_operator = target in OPERATOR_IDS
+    was_staff = target not in ADMIN_IDS
     # Shared lists + "/" menu (bloggers keep theirs) — call_centre_bot.py.
     import call_centre_bot
     if not await call_centre_bot.revoke_staff(bot, target):
@@ -726,7 +735,7 @@ async def admin_remove_do(callback: CallbackQuery, bot: Bot):
 
     log = logging.getLogger(__name__)
     log.info("Staff %s removed by %s", target, callback.from_user.id)
-    role_word = "operatorlikdan" if was_operator else "adminlikdan"
+    role_word = "xodimlikdan" if was_staff else "adminlikdan"
     await callback.answer(f"✅ {name} {role_word} olib tashlandi")
     text, keyboard = await _render_admin_list(callback.from_user.id)
     await _support_show(callback, text, keyboard)
@@ -752,27 +761,100 @@ async def admin_remove_do(callback: CallbackQuery, bot: Bot):
 # operatori) va istalgan bot orqali qo'shilgan xodimning huquqi keyin
 # o'zgartiriladi. Doimiy (kod/env) adminlar va o'zingiz — o'zgarmaydi.
 
-_ROLE_TEXT = {
-    "admin": "👑 <b>To'liq admin</b> — admin panel, buyurtmalar, mijoz xabarlari, "
-             "hisobotlar va Call Centre (hamma operatorlar, baholash).",
-    "operator": "📞 <b>Call Centre operatori</b> — faqat Call Centre CRM: o'z qo'ng'iroqlari, "
-                "qayta aloqalar, kunlik hisobot, KPI va daromadi. Admin panel, "
-                "buyurtma kartochkalari va hisobotlar unga bormaydi.",
-}
+# 2026-12-01: rollar ko'paydi va bir odamga bir nechtasi beriladi (roles.py).
+# Belgilash: admin:rmask:<id>:<bitlar>, saqlash: admin:rsave:<id>:<bitlar>.
+
+_FULL_ADMIN = ("👑 <b>To'liq admin</b> — hamma bo'limlar, hamma xabar va hisobotlar, adminlar va rollar.")
 
 
-def _role_buttons(target: int, current: str | None, prefix: str) -> list[list[InlineKeyboardButton]]:
-    rows = []
-    for role, label in (("admin", "👑 To'liq admin"), ("operator", "📞 Call Centre operatori")):
-        mark = "✅ " if role == current else ""
-        rows.append([InlineKeyboardButton(text=f"{mark}{label}",
-                                          callback_data=f"{prefix}:{target}:{role}")])
-    return rows
+async def _current_sections(target: int) -> set:
+    import database
+    import roles
+    sections = set(roles.sections_of(target))
+    if target not in ADMIN_IDS and target in await database.get_courier_ids():
+        sections.add("courier")
+    return sections
+
+
+def _role_screen(name: str, target: int, current: str, mask: int, saved: int, full: bool) -> tuple[str, InlineKeyboardMarkup]:
+    import roles
+    lines = [f"🎭 <b>{html.escape(name)}</b> (<code>{target}</code>) — rollar", "",
+             "Hozir: " + (current or "huquqi yo'q"), "",
+             "Kerakli rollarni belgilang (bir nechtasi ham bo'ladi), keyin «💾 Saqlash»:", ""]
+    lines += [f"{s['icon']} <b>{s['name']}</b> — {s['about']}" for s in roles.SECTIONS.values()]
+    lines += ["", _FULL_ADMIN]
+    chosen = roles.from_mask(mask)
+    buttons = [InlineKeyboardButton(text=f"{'✅' if k in chosen else '▫️'} {s['icon']} {s['name']}",
+                                    callback_data=f"admin:rmask:{target}:{mask ^ roles.to_mask({k})}")
+               for k, s in roles.SECTIONS.items()]
+    rows = [[b] for b in buttons]
+    if mask and (mask != saved or full):
+        rows.append([InlineKeyboardButton(text="💾 Saqlash", callback_data=f"admin:rsave:{target}:{mask}")])
+    if not full:
+        rows.append([InlineKeyboardButton(text="👑 To'liq admin qilish", callback_data=f"admin:setrole:{target}:admin")])
+    if full or saved:
+        rows.append([InlineKeyboardButton(text="🗑 Barcha huquqlarni olib tashlash",
+                                          callback_data=f"admin:rm_admin:{target}")])
+    rows.append([InlineKeyboardButton(text="🔙 Orqaga", callback_data="admin:admins")])
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _role_view(target: int, mask: int | None = None) -> tuple[str, InlineKeyboardMarkup]:
+    import roles
+    full = target in ADMIN_IDS
+    sections = await _current_sections(target)
+    saved = roles.to_mask(sections)
+    return _role_screen(await _admin_name(target), target, "👑 <b>To'liq admin</b>" if full else roles.title(sections),
+                        saved if mask is None else mask, saved, full)
+
+
+def _mask_args(callback: CallbackQuery) -> tuple[int, int] | None:
+    import roles
+    try:
+        _, _, target, mask = callback.data.split(":")
+        target, mask = int(target), int(mask)
+    except ValueError:
+        return None
+    return (target, mask) if 0 <= mask < 1 << len(roles.KEYS) else None
+
+
+@router.callback_query(F.data.startswith("admin:rmask:"))
+async def admin_role_toggle(callback: CallbackQuery):
+    args = _mask_args(callback)
+    if not is_admin(callback.from_user.id) or not args:
+        await callback.answer()
+        return
+    text, keyboard = await _role_view(*args)
+    await _support_show(callback, text, keyboard)
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("admin:rsave:"))
+async def admin_role_save(callback: CallbackQuery, bot: Bot):
+    import roles
+    args = _mask_args(callback)
+    if not is_admin(callback.from_user.id) or not args or not args[1]:
+        await callback.answer()
+        return
+    target, mask = args
+    if target == callback.from_user.id or target in PERMANENT_ADMIN_IDS:
+        await callback.answer("Bu huquqni botdan o'zgartirib bo'lmaydi.", show_alert=True)
+        return
+    sections = roles.from_mask(mask)
+    if target not in ADMIN_IDS and sections == roles.sections_of(target):
+        await callback.answer("Rollar allaqachon shunday.")
+        return
+    await _grant_role(callback, bot, target, "operator" if sections == {"callcentre"} else "staff", sections)
+    await callback.answer("✅ Rollar saqlandi")
+    text, keyboard = await _render_admin_list(callback.from_user.id)
+    await _support_show(callback, text, keyboard)
 
 
 def _current_role(target: int) -> str | None:
     if target in ADMIN_IDS:
         return "admin"
+    if STAFF_SECTIONS.get(target, frozenset()) - {"callcentre"}:
+        return "staff"
     if target in OPERATOR_IDS:
         return "operator"
     return None
@@ -788,27 +870,23 @@ async def admin_role_screen(callback: CallbackQuery, state: FSMContext):
     if target == callback.from_user.id or target in PERMANENT_ADMIN_IDS:
         await callback.answer("Bu huquqni botdan o'zgartirib bo'lmaydi.", show_alert=True)
         return
-    current = _current_role(target)
-    name = await _admin_name(target)
-    lines = [f"⚙️ <b>{html.escape(name)}</b> (<code>{target}</code>) — huquqlar", ""]
-    lines.append("Hozir: " + (_ROLE_TEXT[current] if current else "huquqi yo'q"))
-    lines += ["", "Yangi rolni tanlang:"]
-    rows = _role_buttons(target, current, "admin:setrole")
-    if current:
-        rows.append([InlineKeyboardButton(text="🗑 Barcha huquqlarni olib tashlash",
-                                          callback_data=f"admin:rm_admin:{target}")])
-    rows.append([InlineKeyboardButton(text="🔙 Orqaga", callback_data="admin:admins")])
-    await _support_show(callback, "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
+    text, keyboard = await _role_view(target)
+    await _support_show(callback, text, keyboard)
     await callback.answer()
 
 
-async def _grant_role(callback: CallbackQuery, bot: Bot, target: int, role: str) -> None:
+async def _grant_role(callback: CallbackQuery, bot: Bot, target: int, role: str, sections=frozenset()) -> None:
     import call_centre_bot
+    import roles
     before = _current_role(target)
-    await call_centre_bot.apply_role(bot, target, role, callback.from_user.id)
+    if role == "staff":
+        await call_centre_bot.apply_role(bot, target, role, callback.from_user.id, sections)
+    else:
+        await call_centre_bot.apply_role(bot, target, role, callback.from_user.id)
     name = await _admin_name(target)
     by = await _admin_name(callback.from_user.id)
-    role_name = "to'liq admin" if role == "admin" else "Call Centre operatori"
+    role_name = ("to'liq admin" if role == "admin" else
+                 roles.title(sections) if role == "staff" else "Call Centre operatori")
     verb = "qo'shdi" if before is None else "huquqini o'zgartirdi"
     note = (f"{html.escape(by)} <b>{html.escape(name)}</b> (<code>{target}</code>) ni "
             f"<b>{role_name}</b> sifatida {verb}." if before is None else
@@ -1011,18 +1089,10 @@ async def admin_add_admin_process(message: Message, state: FSMContext, bot: Bot)
         )
         return
 
-    # Rol tanlash (2026-11-22): to'liq admin yoki Call Centre operatori.
+    # Rollarni belgilash (2026-12-01) — yoki to'liq admin.
     await state.clear()
-    name = await _admin_name(new_admin_id)
-    current = _current_role(new_admin_id)
-    lines = [f"➕ <b>{html.escape(name)}</b> (<code>{new_admin_id}</code>)", ""]
-    if current == "operator":
-        lines += ["Hozir u Call Centre operatori. Rolni o'zgartirish mumkin:", ""]
-    lines += ["Qaysi rolda qo'shamiz?", "", _ROLE_TEXT["admin"], "", _ROLE_TEXT["operator"]]
-    rows = _role_buttons(new_admin_id, current, "admin:addrole")
-    rows.append([InlineKeyboardButton(text="❌ Bekor qilish", callback_data="admin_menu:users")])
-    await message.answer("\n".join(lines), parse_mode="HTML",
-                         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    text, keyboard = await _role_view(new_admin_id)
+    await message.answer(text, parse_mode="HTML", reply_markup=keyboard)
 
 
 @router.callback_query(F.data.startswith("admin:addrole:"))
@@ -1169,7 +1239,12 @@ async def render_orders_list(callback: CallbackQuery, status_filter: str, page: 
             text=f"#{o['id']} — {status_text} — {total_str} so'm",
             callback_data=f"seller_order:{o['id']}{ret}",
         )
-        action_btn = None
+        action_btn = ready_btn = None
+        if o["status"] in ("confirmed", "preparing"):
+            ready_btn = InlineKeyboardButton(
+                text=get_text("btn_mark_ready", lang),
+                callback_data=f"order_act:ready:{o['id']}{ret}",
+            )
         if o["status"] == "pending":
             action_btn = InlineKeyboardButton(
                 text=get_text("btn_accept_order", lang),
@@ -1187,7 +1262,7 @@ async def render_orders_list(callback: CallbackQuery, status_filter: str, page: 
             )
         if action_btn:
             buttons.append([title_btn])
-            buttons.append([action_btn])
+            buttons.append([ready_btn, action_btn] if ready_btn else [action_btn])
         else:
             buttons.append([title_btn])
 

@@ -21,7 +21,8 @@ from aiogram.types import (BotCommandScopeChat, InlineKeyboardButton, InlineKeyb
 import call_centre
 import call_centre_content
 import database
-from config import ADMIN_IDS, OPERATOR_IDS, WEBAPP_URL
+import roles
+from config import ADMIN_IDS, OPERATOR_IDS, STAFF_SECTIONS, WEBAPP_URL
 
 logger = logging.getLogger(__name__)
 router = Router(name="call_centre")
@@ -82,6 +83,8 @@ async def _set_commands(bot: Bot, user_id: int, role: str | None) -> None:
             await bot.set_my_commands(BUYER_COMMANDS + ADMIN_COMMANDS, scope=scope)
         elif role == "operator":
             await bot.set_my_commands(BUYER_COMMANDS + [OPERATOR_COMMAND], scope=scope)
+        elif role == "staff":
+            await bot.set_my_commands(BUYER_COMMANDS + roles.commands_for(roles.sections_of(user_id)), scope=scope)
         elif user_id in await database.get_blogger_user_ids():
             await bot.set_my_commands(BUYER_COMMANDS + [BLOGGER_COMMAND], scope=scope)
         else:
@@ -90,23 +93,40 @@ async def _set_commands(bot: Bot, user_id: int, role: str | None) -> None:
         logger.warning("Could not set commands for %s (%s)", user_id, role, exc_info=True)
 
 
-def _sync_lists(user_id: int, role: str | None) -> None:
+def _sync_lists(user_id: int, role: str | None, sections=frozenset()) -> None:
     """Bitta umumiy ro'yxatlar — hamma modul shu zahoti yangisini ko'radi."""
-    while user_id in ADMIN_IDS and role != "admin":
+    operator = role == "operator" or (role == "staff" and "callcentre" in sections)
+    while list.__contains__(ADMIN_IDS, user_id) and role != "admin":
         ADMIN_IDS.remove(user_id)
-    while user_id in OPERATOR_IDS and role != "operator":
+    while user_id in OPERATOR_IDS and not operator:
         OPERATOR_IDS.remove(user_id)
-    if role == "admin" and user_id not in ADMIN_IDS:
+    if role == "admin" and not list.__contains__(ADMIN_IDS, user_id):
         ADMIN_IDS.append(user_id)
-    if role == "operator" and user_id not in OPERATOR_IDS:
+    if operator and user_id not in OPERATOR_IDS:
         OPERATOR_IDS.append(user_id)
+    STAFF_SECTIONS.pop(user_id, None)
+    if role == "operator":
+        STAFF_SECTIONS[user_id] = frozenset({"callcentre"})
+    elif role == "staff":
+        STAFF_SECTIONS[user_id] = frozenset(sections)
 
 
-async def apply_role(bot: Bot, user_id: int, role: str, by: int) -> None:
+async def apply_role(bot: Bot, user_id: int, role: str, by: int | None, sections=frozenset()) -> None:
     """Qo'shish yoki huquqni almashtirish. Doimiy (kod/env) adminlarga
-    chaqirilmaydi — tekshiruv chaqiruvchida (handlers/admin.py)."""
-    await database.add_admin_db(user_id, by, role)
-    _sync_lists(user_id, role)
+    chaqirilmaydi — tekshiruv chaqiruvchida (handlers/admin.py). role='staff'
+    — cheklangan xodim, `sections` — rollari (roles.SECTIONS)."""
+    if role == "staff":
+        sections = frozenset(sections)
+        if not sections or not sections <= set(roles.SECTIONS):
+            raise ValueError("unknown roles")
+        await database.add_admin_db(user_id, by, role, roles.join(sections))
+        if "courier" not in sections:          # /addcourier bilan qo'shilgan bo'lsa ham
+            await database.remove_courier_db(user_id)
+    else:
+        await database.add_admin_db(user_id, by, role)
+    _sync_lists(user_id, role, sections)
+    if role != "admin":
+        await roles.drop_state(user_id)
     await _set_commands(bot, user_id, role)
     logger.info("Staff %s set to %s by %s", user_id, role, by)
     try:
@@ -116,6 +136,9 @@ async def apply_role(bot: Bot, user_id: int, role: str, by: int) -> None:
                     "KPI va daromadingiz bir joyda. Kichik maqsadlarga yetganingizda "
                     "salyut bor 🎆\n\nIstalgan payt /callcentre buyrug'i bilan oching.")
             await bot.send_message(user_id, text, parse_mode="HTML", reply_markup=open_keyboard())
+        elif role == "staff":
+            await bot.send_message(user_id, roles.welcome_text(sections), parse_mode="HTML",
+                                   reply_markup=InlineKeyboardMarkup(inline_keyboard=roles.main_menu_rows(sections)))
         else:
             from locales import get_text
             lang = await database.get_user_language(user_id)
@@ -126,9 +149,13 @@ async def apply_role(bot: Bot, user_id: int, role: str, by: int) -> None:
 
 async def revoke_staff(bot: Bot, user_id: int) -> bool:
     """Bot orqali berilgan huquqni olib tashlash. False — doimiy admin."""
-    if not await database.remove_admin_db(user_id):
+    courier = user_id in await database.get_courier_ids()
+    if not await database.remove_admin_db(user_id) and not courier:
         return False
+    if courier:
+        await database.remove_courier_db(user_id)
     _sync_lists(user_id, None)
+    await roles.drop_state(user_id)
     await _set_commands(bot, user_id, None)
     return True
 

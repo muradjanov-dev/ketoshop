@@ -49,7 +49,13 @@ CAMPAIGN_KEY = "eritritol_100gr_2026_09"
 # qilingan buyurtmaga" — the threshold is gone, every order gets the gift.
 # (Was 111 000 from launch until then.) Kept as a knob: >0 brings the
 # "yana X so'm qo'shsangiz" hint back automatically.
-MIN_ORDER = 0                # so'm, goods subtotal
+# Owner, 2026-12-01: "100gr eritritol bonusni o'chirib tur 3 kunga, keyin har
+# 200.000 va undan yuqori buyurtmalar uchun joriy qilamiz, hamma buyurtmalar
+# uchun emas" — off until RESUME_AT, then one pack per order from 200 000. Comes
+# back without any message to buyers; the admins get one note. Ends 30.12 as before.
+MIN_ORDER = 200_000          # so'm, goods subtotal
+RESUME_AT = datetime(2026, 12, 4, 4, 0)     # UTC — 04.12 09:00 Tashkent
+RESUME_KEY = "gift-resume-200k-2026-12-04"
 DURATION_DAYS = 30           # counted from the announcement
 ANNOUNCE_HOUR = 9            # 09:00 Tashkent
 ANNOUNCE_WINDOW_HOURS = 3    # 09:00-11:59; a deploy at 14:00 waits for tomorrow 09:00
@@ -103,9 +109,17 @@ def _active_row(row: dict | None) -> bool:
     # nobody gets a gift they were never told about, and a night-time deploy
     # doesn't quietly start the 30 days early.
     ends = row.get("ends_at")
-    if row.get("announced_at") is None or ends is None:
+    if row.get("announced_at") is None or ends is None or paused():
         return False
-    return datetime.utcnow() < ends
+    return _utcnow() < ends
+
+
+def _utcnow() -> datetime:
+    return datetime.utcnow()
+
+
+def paused() -> bool:
+    return _utcnow() < RESUME_AT
 
 
 async def is_active() -> bool:
@@ -240,6 +254,10 @@ _CARD = {
     "uz": "🎁 Botdan bergan <b>har bir buyurtmangizga</b> <b>{name}</b> sovg'a!",
     "ru": "🎁 <b>К каждому заказу</b> в боте — <b>{name}</b> в подарок!",
 }
+_CARD_MIN = {
+    "uz": "🎁 Botdan <b>{min} so'm va undan yuqori</b> buyurtmangizga <b>{name}</b> sovg'a!",
+    "ru": "🎁 К заказу в боте <b>от {min} сум</b> — <b>{name}</b> в подарок!",
+}
 
 
 async def card_line(lang: str) -> str:
@@ -254,13 +272,15 @@ async def card_line(lang: str) -> str:
     from locales import localize_product_text
     name = localize_product_text(prod["name"], prod.get("name_ru"),
                                  "uz" if lang == "uz_cyr" else lang)
+    if MIN_ORDER > 0:
+        return _loc(_CARD_MIN, lang, name=name, min=fmt_sum(MIN_ORDER))
     return _loc(_CARD, lang, name=name)
 
 
 async def ai_line() -> str:
     """AI (bot, sayt, Instagram) uchun aksiya qatori yoki '' — card_line bilan bir shart:
     aksiya ishlayapti va sovg'a omborda bor. gift_lines qoidasi: botdan yoki saytdan
-    berilgan HAR BIR buyurtmaga bitta paket, summadan qat'i nazar."""
+    berilgan, mahsulotlari MIN_ORDER va undan yuqori har bir buyurtmaga bitta paket."""
     if not await is_active():
         return ""
     prod = await gift_product()
@@ -268,8 +288,14 @@ async def ai_line() -> str:
         return ""
     row = await _state()
     until = ((row["ends_at"] + TZ_OFFSET).strftime("%d.%m") if row and row.get("ends_at") else "")
-    return (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan HAR BIR buyurtmaga {prod['name']} "
-            f"bepul qo'shiladi — summadan qat'i nazar"
+    if MIN_ORDER > 0:
+        head = (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan, mahsulotlari (yetkazishsiz, chegirmadan keyin) "
+                f"{fmt_sum(MIN_ORDER)} so'm va undan yuqori buyurtmaga {prod['name']} bepul qo'shiladi. "
+                f"{fmt_sum(MIN_ORDER)} so'mdan kam buyurtmaga sovg'a YO'Q")
+    else:
+        head = (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan HAR BIR buyurtmaga {prod['name']} "
+                f"bepul qo'shiladi — summadan qat'i nazar")
+    return (head
             + (f", {until} gacha" if until else "")
             + ". Bitta buyurtmaga bitta sovg'a; ikki alohida buyurtma — ikki sovg'a. Sovg'a savat va "
               "buyurtma kartasida o'zi chiqadi, mijoz hech narsa qilmaydi. Admin qo'lda kiritgan "
@@ -881,6 +907,15 @@ async def _tick(bot: Bot) -> None:
                 f"📦 Ombordagi qoldiq: {fmt_sum(float(prod.get('quantity') or 0))} — "
                 "har buyurtmaga ketadi, zaxirani kuzatib boring."))
 
+    # 1e. Back on after the December pause, from MIN_ORDER — the admins only.
+    if _active_row(row) and await database.claim_release_notes(RESUME_KEY):
+        prod = await gift_product(force=True)
+        await _notify_admins(bot, (
+            "🎁 <b>Eritritol bonusi qayta yoqildi</b>\n"
+            f"Endi faqat {fmt_sum(MIN_ORDER)} so'm va undan yuqori buyurtmalarga, bittadan.\n"
+            f"📦 Ombordagi qoldiq: {fmt_sum(float((prod or {}).get('quantity') or 0))}\n"
+            "Mijozlarga xabar yuborilmadi."))
+
     # 2. Book every delivered gift into Chiqimlar.
     try:
         await book_delivered_gifts()
@@ -888,7 +923,7 @@ async def _tick(bot: Bot) -> None:
         logger.exception("Gift expense booking failed")
 
     # 3. Campaign over → one wrap-up for the admins.
-    if not _active_row(row) and row.get("ends_at") and row.get("ended_notified_at") is None:
+    if row.get("ends_at") and _utcnow() >= row["ends_at"] and row.get("ended_notified_at") is None:
         await book_delivered_gifts()
         stats = await database.get_gift_campaign_stats(CAMPAIGN_KEY)
         await database.mark_gift_ended_notified(CAMPAIGN_KEY)
@@ -912,7 +947,8 @@ async def stats_text() -> str:
     prod = await gift_product(force=True)
     if row.get("ends_at"):
         until = (row["ends_at"] + TZ_OFFSET).strftime("%d.%m.%Y %H:%M")
-        status = "🟢 faol" if _active_row(row) else "🔴 tugagan"
+        status = ("🟢 faol" if _active_row(row) else
+                  f"⏸ to'xtatilgan, {(RESUME_AT + TZ_OFFSET):%d.%m %H:%M} da qayta yonadi" if paused() else "🔴 tugagan")
         window = f"{status}, {until} gacha"
     else:
         window = f"⏳ hali boshlanmagan — {ANNOUNCE_HOUR:02d}:00 dagi e'lon bilan boshlanadi"

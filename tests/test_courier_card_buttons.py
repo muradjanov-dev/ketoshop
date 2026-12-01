@@ -34,7 +34,7 @@ class KeyboardTest(unittest.TestCase):
     def test_watcher_card_gets_it_admin_keeps_seller_buttons(self):
         with patch.object(order_admin_feed, "ADMIN_IDS", [1]):
             watcher = order_admin_feed._markup(ORDER, "uz", 3, None)
-            self.assertEqual(watcher.inline_keyboard[0][0].callback_data, "cwq:ship:7")
+            self.assertEqual([b.callback_data for b in watcher.inline_keyboard[0]], ["cwq:ready:7", "cwq:ship:7"])
             admin = order_admin_feed._markup(ORDER, "uz", 1, None)
             self.assertFalse(any(b.callback_data and b.callback_data.startswith("cwq:")
                                  for row in admin.inline_keyboard for b in row))
