@@ -2056,7 +2056,7 @@ TEXTS = {
         "ru": "👑 <b>Панель управления</b>\n\n"
               "Товары, заказы и настройки — в одном месте.",
     },
-    "btn_voice_order": {"uz": "🎤 Ovozli buyurtma", "ru": "🎤 Голосовой заказ"},
+    "btn_voice_order": {"uz": "🎤 Ovozli buyurtma / xarajat", "ru": "🎤 Голосовой заказ / расход"},
     "btn_admin": {"uz": "👑 Boshqaruv paneli", "ru": "👑 Панель управления"},
     "btn_admin_stats": {"uz": "📊 Statistika", "ru": "📊 Статистика"},
     "btn_admin_users": {"uz": "👥 Foydalanuvchilar", "ru": "👥 Пользователи"},

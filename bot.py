@@ -338,6 +338,8 @@ async def main():
     dp.include_router(voice_order.router)
     import voice_log
     dp.include_router(voice_log.router)
+    import voice_expense
+    dp.include_router(voice_expense.router)
     # 🔐 /malumotlarim — mijoz o'zi haqida saqlanganini ko'radi va o'chiradi.
     dp.include_router(customer_portrait_router)
     dp.include_router(onboarding_video_router)
