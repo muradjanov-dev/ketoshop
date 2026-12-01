@@ -2,6 +2,7 @@
 Bot configuration settings
 """
 import os
+from contextvars import ContextVar
 
 # Bot token from @BotFather
 BOT_TOKEN = os.getenv("BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
@@ -25,7 +26,18 @@ if not DATABASE_URL:
 # Admin user IDs (Telegram user IDs who can manage the bot)
 _HARDCODED_ADMINS = {917456291, 1035429145}
 _env_admins = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip()}
-ADMIN_IDS = list(_HARDCODED_ADMINS | _env_admins)
+
+# Rollar (roles.py): shu bitta harakat uchun ruxsat berilgan xodim. Hech qachon
+# ro'yxatning o'ziga qo'shilmaydi — `for a in ADMIN_IDS` (xabarlar) uni ko'rmaydi.
+STAFF_GRANT: ContextVar[int | None] = ContextVar("staff_grant", default=None)
+
+
+class AdminIds(list):
+    def __contains__(self, user_id) -> bool:
+        return list.__contains__(self, user_id) or (user_id is not None and user_id == STAFF_GRANT.get())
+
+
+ADMIN_IDS = AdminIds(_HARDCODED_ADMINS | _env_admins)
 # Kod/env adminlari — botdan rolini o'zgartirib ham, olib tashlab ham bo'lmaydi.
 PERMANENT_ADMIN_IDS = frozenset(_HARDCODED_ADMINS | _env_admins)
 
@@ -33,6 +45,8 @@ PERMANENT_ADMIN_IDS = frozenset(_HARDCODED_ADMINS | _env_admins)
 # ko'radi, admin emas. Bazadagi admins.role='operator' qatorlaridan startda
 # to'ldiriladi (bot.py) va ADMIN_IDS kabi joyida o'zgartiriladi.
 OPERATOR_IDS: list[int] = []
+# Cheklangan xodimlar: {user_id: rollari} — roles.py (egasi, 2026-12-01).
+STAFF_SECTIONS: dict[int, frozenset] = {}
 
 # Buyurtma kuzatuvchilari (owner, 2026-11-06): these accounts get only the
 # new-order card and every order status card (order_admin_feed.recipients,

@@ -195,6 +195,9 @@ async def init_db():
         # qoladi, shuning uchun hech kimning huquqi o'zgarmaydi.
         await conn.execute(
             "ALTER TABLE admins ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'admin'")
+        # role='staff' uchun rollari, vergul bilan (roles.SECTIONS) — 2026-12-01.
+        await conn.execute(
+            "ALTER TABLE admins ADD COLUMN IF NOT EXISTS sections TEXT NOT NULL DEFAULT ''")
 
         await conn.execute("""
             CREATE TABLE IF NOT EXISTS product_media (
@@ -6738,14 +6741,22 @@ async def get_extra_admin_ids() -> list[int]:
 
 # Rollar: bot orqali beriladigan huquqlar. Operator ADMIN_IDS ga hech qachon
 # tushmaydi — admin panel, buyurtma kartochkalari va hisobotlar unga bormaydi.
-STAFF_ROLES = ("admin", "operator")
+STAFF_ROLES = ("admin", "operator", "staff")
 
 
 async def get_operator_ids() -> list[int]:
     """Call Centre operatorlari (config.OPERATOR_IDS ga startda yuklanadi)."""
     async with pool.acquire() as conn:
-        rows = await conn.fetch("SELECT user_id FROM admins WHERE role = 'operator'")
+        rows = await conn.fetch("SELECT user_id FROM admins WHERE role = 'operator' "
+                                "OR (role = 'staff' AND 'callcentre' = ANY(string_to_array(sections, ',')))")
         return [r["user_id"] for r in rows]
+
+
+async def get_staff_rows() -> list[dict]:
+    """Cheklangan xodimlar (roles.load)."""
+    async with pool.acquire() as conn:
+        rows = await conn.fetch("SELECT user_id, role, sections FROM admins WHERE role IN ('operator', 'staff')")
+        return [dict(r) for r in rows]
 
 
 async def get_staff_role(user_id: int) -> str | None:
@@ -6753,15 +6764,15 @@ async def get_staff_role(user_id: int) -> str | None:
         return await conn.fetchval("SELECT role FROM admins WHERE user_id = $1", user_id)
 
 
-async def add_admin_db(user_id: int, added_by: int, role: str = "admin") -> None:
+async def add_admin_db(user_id: int, added_by: int, role: str = "admin", sections: str = "") -> None:
     """Qo'shadi yoki rolini almashtiradi (huquqni o'zgartirish ham shu)."""
     if role not in STAFF_ROLES:
         raise ValueError(f"unknown role {role!r}")
     async with pool.acquire() as conn:
         await conn.execute(
-            """INSERT INTO admins (user_id, added_by, role) VALUES ($1, $2, $3)
-               ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role""",
-            user_id, added_by, role
+            """INSERT INTO admins (user_id, added_by, role, sections) VALUES ($1, $2, $3, $4)
+               ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role, sections = EXCLUDED.sections""",
+            user_id, added_by, role, sections if role == "staff" else ""
         )
 
 
@@ -6811,7 +6822,8 @@ async def get_admin_profiles(admin_ids: list[int]) -> list[dict]:
 
 async def get_courier_ids() -> list[int]:
     async with pool.acquire() as conn:
-        rows = await conn.fetch("SELECT user_id FROM couriers")
+        rows = await conn.fetch("SELECT user_id FROM couriers UNION SELECT user_id FROM admins "
+                                "WHERE role = 'staff' AND 'courier' = ANY(string_to_array(sections, ','))")
         return [r["user_id"] for r in rows]
 
 

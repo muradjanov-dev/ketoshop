@@ -10,6 +10,7 @@ from aiogram.types import (
 from locales import get_text, get_category_name, get_unit_name, get_month_name, CATEGORIES, UNITS
 from config import WEBAPP_URL, SUPPORT_USERNAME
 import promotions
+import roles
 
 
 # ===== The "/" menu (owner request 2026-09-01: "tayyor shortcutlar") =====
@@ -183,7 +184,11 @@ def main_menu_keyboard(lang: str, is_admin: bool = False) -> InlineKeyboardMarku
         # main menu shows a single full-width Help entry here.
         [InlineKeyboardButton(text=get_text("btn_help", lang), callback_data="help")],
     ]
-    if is_admin:
+    # Cheklangan xodim (roles.py): faqat o'z rollarining tugmalari.
+    staff = roles.current.get()
+    if staff:
+        buttons += roles.main_menu_rows(staff)
+    elif is_admin:
         # Admins only: one voice message → a manual order (voice_order.py).
         buttons.append([InlineKeyboardButton(text=get_text("btn_voice_order", lang), callback_data="voice_order:start")])
         # Single unified panel — replaces the old separate Seller / Admin entries
@@ -716,10 +721,10 @@ def admin_panel_keyboard(lang: str) -> InlineKeyboardMarkup:
                                           url=f"{WEBAPP_URL}/admin")])
     rows.append([InlineKeyboardButton(text=get_text("btn_back_to_menu", lang),
                                       callback_data="main_menu")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return roles.trim(InlineKeyboardMarkup(inline_keyboard=rows))
 
 def admin_stats_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
+    return roles.trim(InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=get_text("btn_admin_website", lang), url=f"{WEBAPP_URL}/admin")],
         # Meta kampaniyalari + botning o'z START hisobi (meta_ads / ad_campaigns).
         # Not «(bugun)»: Meta's day runs 13:00–13:00 Tashkent; the report says which.
@@ -738,14 +743,14 @@ def admin_stats_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
             InlineKeyboardButton(text=get_text("btn_admin_list_quote", lang), callback_data="admin:list_quote")
         ],
         [InlineKeyboardButton(text="🔙 Orqaga", callback_data="admin_panel")],
-    ])
+    ]))
 
 def admin_ads_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
     """Every ad and tracked-link command as a button (owner, 2026-11-08:
     "/reklama bunday yozishni bilmaydiganlar uchun admin panelda tushunarli
     qilib tugmalar ham qo'sh"). Handlers: meta_ads (ads:*), shop_links
     (shoplnk:*), ad_sources (adsrc:*), admin_ads_menu (adm_ads:*)."""
-    return InlineKeyboardMarkup(inline_keyboard=[
+    return roles.trim(InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📊 Bugun", callback_data="ads:today"),
          InlineKeyboardButton(text="📊 Kecha", callback_data="ads:yesterday"),
          InlineKeyboardButton(text="📊 7 kun", callback_data="ads:last_7d")],
@@ -758,7 +763,7 @@ def admin_ads_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="💬 Instagram/Facebook izohlari", callback_data="mcs:show")],
         [InlineKeyboardButton(text="🔑 Meta tokeni", callback_data="adm_ads:token")],
         [InlineKeyboardButton(text="🔙 Orqaga", callback_data="admin_panel")],
-    ])
+    ]))
 
 
 def admin_products_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
@@ -786,9 +791,11 @@ def admin_products_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton(text=get_text("btn_admin_website_products", lang),
                                           url=f"{WEBAPP_URL}/admin")])
     rows.append([InlineKeyboardButton(text="🔙 Orqaga", callback_data="admin_panel")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return roles.trim(InlineKeyboardMarkup(inline_keyboard=rows))
 
 def admin_users_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
+    if roles.current.get():
+        return roles.trim(_admin_users_rows(lang))
     kb = _admin_users_rows(lang)
     # 📞 Call Centre CRM (call_centre.py) — Telegram WebApp, faqat WEBAPP_URL bilan.
     if WEBAPP_URL:
@@ -816,7 +823,7 @@ def _admin_users_rows(lang: str) -> InlineKeyboardMarkup:
     ])
 
 def admin_marketing_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
+    return roles.trim(InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text=get_text("btn_admin_bulk_discount", lang), callback_data="admin:bulk_discount"),
             InlineKeyboardButton(text=get_text("btn_admin_keto", lang), callback_data="admin:keto")
@@ -831,7 +838,7 @@ def admin_marketing_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
         # How-to-order videos for new and existing buyers (onboarding_video.py).
         [InlineKeyboardButton(text="🎬 Video qo'llanma", callback_data="admin:video")],
         [InlineKeyboardButton(text="🔙 Orqaga", callback_data="admin_panel")],
-    ])
+    ]))
 
 
 

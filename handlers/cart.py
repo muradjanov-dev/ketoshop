@@ -2893,7 +2893,10 @@ async def _notify_sellers(bot: Bot, order_id: int, items: list, data: dict, lang
             # Bot blocked / chat never started → expected. Anything else worth seeing.
             logger.warning("New-order notification to admin %s failed: %s", admin_id, exc)
 
-    watchers = [w for w in ORDER_WATCHER_IDS if w not in ADMIN_IDS]
-    await asyncio.gather(*(_push_one(aid) for aid in ADMIN_IDS),
+    import roles
+    managers = [u for u in roles.staff_with("orders")]          # «Buyurtmalar» roli — tugmalari bilan
+    watchers = [w for w in dict.fromkeys([*ORDER_WATCHER_IDS, *roles.staff_with("courier")])
+                if w not in ADMIN_IDS and w not in managers]
+    await asyncio.gather(*(_push_one(aid) for aid in [*ADMIN_IDS, *managers]),
                          *(_push_one(w, buttons=False) for w in watchers),
                          return_exceptions=True)
