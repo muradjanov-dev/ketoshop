@@ -21,9 +21,13 @@ class ComplaintTest(unittest.TestCase):
     def test_recognised_in_every_script(self):
         for text in ("Отган сафар жавдар уни заказ киганимда,кемаган эди, об кеб берамиз диб хеч ким об кемади",
                      "Булар тогри лекин ичида жавдар уни кемаган", "buyurtmam hali kelmadi",
-                     "Заказ не пришел, верните деньги", "bodom uni buzilgan ekan"):
+                     "Заказ не пришел, верните деньги", "bodom uni buzilgan ekan",
+                     "Нега мани Стевиямни олиб келиб бермаяпсизлар.", "Qachon dastavka keladi. Telefon qilmadzlaku",
+                     "Pulini to'ladim lekin zakaz yo'q", "Буюртмамни етказмаяпсизлар", "zakazim haliyam kelmayapti"):
             self.assertTrue(complaints.is_complaint(text), text)
-        for text in ("bodom uni bormi", "rahmat, yetib keldi", "Сколько стоит стевия"):
+        for text in ("bodom uni bormi", "rahmat, yetib keldi", "Qachon keladi", "Telefon qilsam bo'ladimi",
+                     "Buyurtma berdim, to'lovni naqd qilaman", "olib kelib bera olasizmi", "pulini to'ladim",
+                     "Сколько стоит стевия"):
             self.assertFalse(complaints.is_complaint(text), text)
 
     def test_card_goes_to_admins_once_with_orders(self):
