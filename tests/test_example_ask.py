@@ -14,9 +14,9 @@ import example_ask as x
 
 LONG = ("Pishiriq uchun eng qulayi alluloza.\n• Alluloza - keksga\n• Eritritol - arzon\nAgar istasangiz, yana aytamiz. " * 3
         + "Qaysi biri?")
+ITEM = {"dialog_id": 9, "question": "Qaysi biri yaxshi", "answer": LONG, "variants": ["Alluloza zo'r", "Alluloza bo'ladi 😊"]}
 PICK = {"id": 3, "kind": "pick", "answered_at": None, "messages": [[1, 10], [2, 20]],
-        "payload": {"dialog_id": 9, "question": "Qaysi biri yaxshi", "answer": LONG,
-                    "variants": ["Alluloza zo'r", "Alluloza bo'ladi 😊"]}}
+        "payload": {"items": [ITEM, dict(ITEM, question="Choyga qaysi")]}}
 
 
 class ChooseTest(unittest.TestCase):
@@ -59,24 +59,28 @@ class TickTest(unittest.TestCase):
 
 
 class ButtonTest(unittest.TestCase):
-    def press(self, action, row=PICK, closed=True, admin=1):
+    def press(self, action, row=PICK, taken=True, admin=1):
         cb = NS(from_user=NS(id=admin, first_name="A"), data=f"aiask:3:{action}", answer=AsyncMock())
         bot = NS(edit_message_text=AsyncMock())
         with patch.object(x, "ADMIN_IDS", [1]), patch.object(x, "_load", AsyncMock(return_value=row)), \
-                patch.object(x, "_close", AsyncMock(return_value=closed)), \
+                patch.object(x, "_take", AsyncMock(return_value=ITEM if taken else None)), \
+                patch.object(x, "_finish", AsyncMock(return_value=PICK["payload"])) as finish, \
+                patch.object(x, "_close", AsyncMock(return_value=True)), \
                 patch.object(ai_examples, "add", AsyncMock(return_value=5)) as add, \
                 patch.object(ai_examples, "approve", AsyncMock(return_value=2)) as approve:
             asyncio.run(x.cb_ask(cb, bot))
+        self.finish = finish
         return add, approve, bot
 
-    def test_one_tap_saves_the_variant_and_closes_every_card(self):
-        add, _, bot = self.press("v0")
+    def test_one_tap_saves_the_variant_and_updates_every_card(self):
+        add, _, bot = self.press("v0-1")
         self.assertEqual(add.await_args.args[:2], ("Qaysi biri yaxshi", "Alluloza zo'r"))
+        self.assertEqual(self.finish.await_args.args[1], 1)
         self.assertEqual(bot.edit_message_text.await_count, 2)
 
     def test_skip_second_admin_and_strangers_save_nothing(self):
-        for kw in ({"action": "skip"}, {"action": "v0", "closed": False}, {"action": "v0", "admin": 9},
-                   {"action": "v0", "row": dict(PICK, answered_at=datetime(2026, 12, 2))}):
+        for kw in ({"action": "skip-0"}, {"action": "v0-0", "taken": False}, {"action": "v0-0", "admin": 9},
+                   {"action": "v0-0", "row": dict(PICK, answered_at=datetime(2026, 12, 2))}):
             add, _, _ = self.press(**kw)
             add.assert_not_awaited()
 
@@ -84,10 +88,20 @@ class ButtonTest(unittest.TestCase):
         _, approve, _ = self.press("ok", row=dict(PICK, kind="pack", payload={"ids": [1, 2]}))
         self.assertEqual(approve.await_args.args[0], [1, 2])
 
-    def test_card_can_also_be_answered_by_reply(self):
+    def test_one_card_holds_two_dialogs(self):
         text, kb = x.pick_card(3, PICK["payload"])
-        self.assertTrue(text.startswith("✏️ ") and ai_examples._TOKEN.search(text.split("\n", 1)[0]))
-        self.assertEqual(sum(len(r) for r in kb.inline_keyboard), 4)
+        self.assertIn("Choyga qaysi", text)
+        self.assertEqual([len(r) for r in kb.inline_keyboard], [4, 4])
+        self.assertLess(len(text), 4096)
+        half = {"items": [dict(ITEM, done="✅ …"), ITEM]}
+        self.assertEqual([b.callback_data for b in x.pick_card(3, half)[1].inline_keyboard[0]],
+                         ["aiask:3:v0-1", "aiask:3:v1-1", "aiask:3:keep-1", "aiask:3:skip-1"])
+
+    def test_pack_of_ten_fits_one_message(self):
+        rows = [{"id": i, "question": "q" * 60, "answer": "a" * 190} for i in range(10)]
+        text, kb = x.pack_card(3, rows)
+        self.assertLess(len(text), 4096)
+        self.assertEqual([len(r) for r in kb.inline_keyboard], [5, 5, 1])
 
 
 if __name__ == "__main__":
