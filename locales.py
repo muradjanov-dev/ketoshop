@@ -1675,6 +1675,8 @@ TEXTS = {
     },
     "btn_accept_order": {"uz": "✅ Qabul qilish", "ru": "✅ Принять"},
     "btn_reject_order": {"uz": "❌ Rad etish", "ru": "❌ Отклонить"},
+    "btn_mark_ready": {"uz": "📦 Tayyor", "ru": "📦 Готов"},
+    "order_marked_ready": {"uz": "📦 Buyurtma tayyor deb belgilandi.", "ru": "📦 Заказ отмечен готовым."},
     "btn_mark_shipped": {"uz": "🚚 Yo'lga chiqdi", "ru": "🚚 Отправить"},
     "btn_mark_delivered": {"uz": "📦 Yetkazildi", "ru": "📦 Доставлен"},
     "order_accepted": {

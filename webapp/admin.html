@@ -540,6 +540,8 @@
   .kb-mini:hover:not(:disabled){background:var(--tone-wash);border-color:var(--tone);color:var(--tone);transform:translateY(-1px)}
   .kb-mini:disabled{opacity:.3;cursor:not-allowed}
   .kb-mini.wide{padding:0 9px;font-size:11px;letter-spacing:.01em}
+  .kb-steps{display:flex;gap:6px;margin-top:8px}
+  .kb-steps .kb-mini{flex:1;min-height:36px;font-size:12px;white-space:nowrap;width:auto}
   .kb-mini.go{background:var(--kb-accent-wash);border-color:transparent;color:var(--kb-accent)}
 
   /* the clone that follows the pointer */
@@ -5450,6 +5452,20 @@ $('#kbNext').addEventListener('click',()=>kbScrollToCol(kbCurrentCol()+1));
    The one thing pulled UP is cash: whether money has to be collected is the
    most consequential fact on a courier's screen, so it is stated outright
    instead of being implied by the absence of a "Karta" chip. */
+/* The card's next steps by name (owner, 2026-12-01: "tayyor, yo'lga chiqdi,
+   yetkazildi tugmalari qo'shish kerak") — same on /kuryer and the admin tab. */
+function kbSteps(c){
+  const pickup=c.delivery_method==='pickup', out=[];
+  const add=(act,label,go)=>out.push(`<button class="kb-mini wide${go?' go':''}" data-act="${act}">${label}</button>`);
+  if(c.status==='confirmed'||c.status==='preparing'){
+    add('ready','📦 Tayyor',pickup);
+    if(!pickup)add('ship','🚚 Yo’lga chiqdi',true);
+  }else if(c.status==='ready'){
+    if(pickup)add('collect','✅ Olib ketildi',true);
+    else{add('ship','🚚 Yo’lga chiqdi',true);add('collect','🏁 Yetkazildi');}
+  }else if(c.status==='shipped')add('collect',pickup?'✅ Olib ketildi':'🏁 Yetkazildi',true);
+  return out.length?`<div class="kb-steps">${out.join('')}</div>`:'';
+}
 function kbCardHtml(c,col,i){
   const [warn,late]=KB_SLA[col.key]||[0,0];
   const m=c.stage_minutes;
@@ -5489,7 +5505,6 @@ function kbCardHtml(c,col,i){
     .filter(Boolean).join('');
 
   const nx=kbNext(c.status), pv=kbPrev(c.status);
-  const goShipped=col.key==='delivery'&&c.status==='ready';
   const done=c.status==='delivered'||c.status==='cancelled';
 
   return `<article class="kb-card" data-id="${c.id}" data-status="${c.status}" style="--i:${i}">
@@ -5509,14 +5524,11 @@ function kbCardHtml(c,col,i){
       <div class="kb-acts">
         ${done&&c.status==='cancelled'?'':
           `<button class="kb-mini" data-act="prev" title="Orqaga: ${pv?esc(KB_LABEL[pv]):''}" ${kbCan(c.status,pv)?'':'disabled'}>◀</button>`}
-        ${goShipped
-          ? (c.delivery_method==='pickup'
-              ? `<button class="kb-mini wide go" data-act="collect" title="Xaridor buyurtmani olib ketdi">✅ Olib ketildi</button>`
-              : `<button class="kb-mini wide go" data-act="ship" title="Kuryer yo’lga chiqdi">🚚 Yo’lda</button>`)
-          : (done?'':`<button class="kb-mini" data-act="next" title="Oldinga: ${nx?esc(KB_LABEL[nx]):''}" ${kbCan(c.status,nx)?'':'disabled'}>▶</button>`)}
+        ${c.status==='pending'?`<button class="kb-mini" data-act="next" title="Oldinga: ${nx?esc(KB_LABEL[nx]):''}" ${kbCan(c.status,nx)?'':'disabled'}>▶</button>`:''}
         <button class="kb-mini" data-act="open" title="Batafsil">⋯</button>
       </div>
     </div>
+    ${kbSteps(c)}
   </article>`;
 }
 
@@ -5695,6 +5707,7 @@ $('#kanban').addEventListener('click',e=>{
   if(!card)return;
   if(btn.dataset.act==='next')kbMove(id,kbNext(card.status));
   else if(btn.dataset.act==='prev')kbMove(id,kbPrev(card.status));
+  else if(btn.dataset.act==='ready')kbMove(id,'ready');
   else if(btn.dataset.act==='ship')kbMove(id,'shipped');
   else if(btn.dataset.act==='collect')kbMove(id,'delivered');
   else if(btn.dataset.act==='open')kbOpenDetail(id);

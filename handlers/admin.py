@@ -1239,7 +1239,12 @@ async def render_orders_list(callback: CallbackQuery, status_filter: str, page: 
             text=f"#{o['id']} — {status_text} — {total_str} so'm",
             callback_data=f"seller_order:{o['id']}{ret}",
         )
-        action_btn = None
+        action_btn = ready_btn = None
+        if o["status"] in ("confirmed", "preparing"):
+            ready_btn = InlineKeyboardButton(
+                text=get_text("btn_mark_ready", lang),
+                callback_data=f"order_act:ready:{o['id']}{ret}",
+            )
         if o["status"] == "pending":
             action_btn = InlineKeyboardButton(
                 text=get_text("btn_accept_order", lang),
@@ -1257,7 +1262,7 @@ async def render_orders_list(callback: CallbackQuery, status_filter: str, page: 
             )
         if action_btn:
             buttons.append([title_btn])
-            buttons.append([action_btn])
+            buttons.append([ready_btn, action_btn] if ready_btn else [action_btn])
         else:
             buttons.append([title_btn])
 

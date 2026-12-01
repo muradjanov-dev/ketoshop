@@ -15,6 +15,9 @@ from config import ADMIN_IDS
 # orders taken before that.
 _WAITING = ("confirmed", "preparing", "ready")
 _CARRYING = ("shipped", "delivering")
+# «📦 Tayyor» shu holatlardan bosiladi (owner, 2026-12-01: "tayyor, yo'lga
+# chiqdi, yetkazildi tugmalari qo'shish kerak").
+_NOT_READY = ("confirmed", "preparing")
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -45,7 +48,10 @@ def card_keyboard(order: dict, username: str | None = None) -> InlineKeyboardMar
         return None
     rows = []
     if status in _WAITING:
-        rows.append([InlineKeyboardButton(text="🚚 Yo'lga chiqdi", callback_data=f"cwq:ship:{oid}")])
+        step = [InlineKeyboardButton(text="🚚 Yo'lga chiqdi", callback_data=f"cwq:ship:{oid}")]
+        if status in _NOT_READY:
+            step.insert(0, InlineKeyboardButton(text="📦 Tayyor", callback_data=f"cwq:ready:{oid}"))
+        rows.append(step)
     elif status in _CARRYING:
         rows.append([InlineKeyboardButton(text="🏁 Yetkazildi", callback_data=f"cwq:done:{oid}")])
         rows.append([InlineKeyboardButton(text="↩️ Yetkazilmadi — qaytarish", callback_data=f"cwq:back:{oid}")])
@@ -62,6 +68,22 @@ def card_keyboard(order: dict, username: str | None = None) -> InlineKeyboardMar
     if links:
         rows.append(links)
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+async def _mark_ready(order: dict, bot: Bot, by) -> bool:
+    """«Tayyor» — guarded, the status card to the admins, «Buyurtmangiz tayyor»
+    to the buyer (not for an order an admin typed in). False: already moved."""
+    oid = order["id"]
+    if not await database.transition_order_status(oid, list(_NOT_READY), "ready"):
+        return False
+    _feed(bot, oid, order["status"], "ready", by)
+    if order.get("user_id") and (order.get("source") or "bot") not in ("manual", "b2b"):
+        import courier_board
+        try:
+            await courier_board._notify_buyer(bot, await database.get_order(oid) or order, "ready")
+        except Exception:
+            logger.info("ready notice for #%s not delivered", oid, exc_info=True)
+    return True
 
 
 async def _rewards(order: dict, bot: Bot) -> None:
@@ -102,7 +124,9 @@ async def cb_card_step(callback: CallbackQuery, bot: Bot):
             await callback.answer("Buyurtma topilmadi.", show_alert=True)
             return
         order = dict(row)
-        if step == "ship":
+        if step == "ready":
+            pass                                   # after the connection is given back
+        elif step == "ship":
             if order["status"] not in _WAITING:
                 await callback.answer("Bu buyurtma allaqachon yo'lda yoki yopilgan.", show_alert=True)
                 return
@@ -131,6 +155,12 @@ async def cb_card_step(callback: CallbackQuery, bot: Bot):
         else:
             await callback.answer()
             return
+    if step == "ready":
+        if not await _mark_ready(order, bot, callback.from_user):
+            await callback.answer("Bu buyurtma allaqachon tayyor yoki yo'lda.", show_alert=True)
+            return
+        await callback.answer("📦 Tayyor")         # the card itself is edited to the new status
+        return
     _feed(bot, order_id, order["status"], new, callback.from_user)
     try:
         await callback.message.edit_reply_markup(reply_markup=None)    # the fresh card brings the next step
@@ -226,7 +256,7 @@ async def courier_callback_handler(callback: CallbackQuery, bot: Bot):
     def build_text(row, total_count, current_idx, title="Yangi buyurtma"):
         return (
             f"📦 <b>{title}</b> ({current_idx + 1}/{total_count})\n\n"
-            f"🛒 <b>Buyurtma #{row['id']}</b>\n"
+            f"🛒 <b>Buyurtma #{row['id']}</b>" + (" · 📦 tayyor" if row["status"] == "ready" else "") + "\n"
             f"👤 Ism: {row['customer_name']}\n"
             f"📞 Telefon: {row['phone']}\n"
             f"📍 Manzil: {row['address']}\n"
@@ -234,12 +264,15 @@ async def courier_callback_handler(callback: CallbackQuery, bot: Bot):
             f"🕒 Vaqt: {row['created_at'].strftime('%d.%m %H:%M')}\n"
         )
         
-    def build_nav_kb(action_type, current_idx, total_count, row_id):
+    def build_nav_kb(action_type, current_idx, total_count, row_id, status=None):
         kb = []
         
         # Action buttons
         if action_type == "new":
-            kb.append([InlineKeyboardButton(text="✅ Olib ketish (Pick up)", callback_data=f"courier:pickup:{row_id}:{current_idx}")])
+            step = [InlineKeyboardButton(text="🚚 Yo'lga chiqdi", callback_data=f"courier:pickup:{row_id}:{current_idx}")]
+            if status in _NOT_READY:
+                step.insert(0, InlineKeyboardButton(text="📦 Tayyor", callback_data=f"courier:ready:{row_id}:{current_idx}"))
+            kb.append(step)
         elif action_type == "my":
             kb.append([
                 InlineKeyboardButton(text="🏁 Yetkazildi", callback_data=f"courier:delivered:{row_id}:{current_idx}"),
@@ -271,7 +304,7 @@ async def courier_callback_handler(callback: CallbackQuery, bot: Bot):
                 i = min(idx, len(orders) - 1) if kind == action_type else 0
                 await callback.message.edit_text(
                     build_text(orders[i], len(orders), i, title[kind]),
-                    reply_markup=build_nav_kb(kind, i, len(orders), orders[i]['id']),
+                    reply_markup=build_nav_kb(kind, i, len(orders), orders[i]['id'], orders[i]['status']),
                     parse_mode="HTML")
                 return
         await callback.message.edit_text(empty_text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -299,7 +332,7 @@ async def courier_callback_handler(callback: CallbackQuery, bot: Bot):
             return
             
         text = build_text(orders[0], len(orders), 0, "Yangi buyurtma" if action_type == "new" else "Mening buyurtmam")
-        kb = build_nav_kb(action_type, 0, len(orders), orders[0]['id'])
+        kb = build_nav_kb(action_type, 0, len(orders), orders[0]['id'], orders[0]['status'])
         
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         await callback.answer()
@@ -319,10 +352,20 @@ async def courier_callback_handler(callback: CallbackQuery, bot: Bot):
             idx = 0
             
         text = build_text(orders[idx], len(orders), idx, "Yangi buyurtma" if action_type == "new" else "Mening buyurtmam")
-        kb = build_nav_kb(action_type, idx, len(orders), orders[idx]['id'])
+        kb = build_nav_kb(action_type, idx, len(orders), orders[idx]['id'], orders[idx]['status'])
         
         await callback.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         await callback.answer()
+        return
+
+    # Actions: ready — the order stays in the list, now marked tayyor
+    if action == "ready":
+        order = await database.get_order(int(parts[2]))
+        if order and order.get("delivery_method") != "pickup" and await _mark_ready(dict(order), bot, callback.from_user):
+            await callback.answer("📦 Tayyor")
+        else:
+            await callback.answer("Bu buyurtma allaqachon tayyor yoki yo'lda.", show_alert=True)
+        await show_list("new", int(parts[3]), "Yangi buyurtmalar qolmadi.")
         return
 
     # Actions: pickup

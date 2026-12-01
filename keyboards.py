@@ -558,11 +558,11 @@ def seller_order_keyboard(lang: str, order_id: int, status: str,
             InlineKeyboardButton(text=get_text("btn_reject_order", lang), callback_data=f"order_act:cancel:{order_id}{ret}"),
         ])
     elif status in ("confirmed", "preparing", "ready"):
-        # preparing/ready are set from the courier board; from the bot they all
-        # take the same next step, so the card keeps its "Yo'lda" button.
-        buttons.append([
-            InlineKeyboardButton(text=get_text("btn_mark_shipped", lang), callback_data=f"order_act:ship:{order_id}{ret}"),
-        ])
+        # «Tayyor» before it goes out (owner, 2026-12-01); a quiet day may skip it.
+        step = [InlineKeyboardButton(text=get_text("btn_mark_shipped", lang), callback_data=f"order_act:ship:{order_id}{ret}")]
+        if status != "ready":
+            step.insert(0, InlineKeyboardButton(text=get_text("btn_mark_ready", lang), callback_data=f"order_act:ready:{order_id}{ret}"))
+        buttons.append(step)
     elif status == "shipped":
         buttons.append([
             InlineKeyboardButton(text=get_text("btn_mark_delivered", lang), callback_data=f"order_act:delivered:{order_id}{ret}"),
