@@ -36,7 +36,7 @@ class KpiDetailTest(unittest.TestCase):
     def test_every_card_is_clickable_in_the_dashboard(self):
         html = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webapp",
                                  "admin.html"), encoding="utf-8").read()
-        self.assertIn("markKpiCards();", html)
+        self.assertIn("closest('#kpiGrid [data-kpi]')", html)
         self.assertIn("/admin/api/kpi-detail?kpi=", html)
         self.assertIn("'expenses'", html)
 
