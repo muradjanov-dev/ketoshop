@@ -311,7 +311,8 @@ def build_card(order: dict, lang: str, *, title: str, by: str,
 def recipients() -> list[int]:
     """Every admin, then the order watchers (config.ORDER_WATCHER_IDS) — each
     once. A watcher gets these cards and the new-order card, nothing else."""
-    return list(dict.fromkeys([*ADMIN_IDS, *ORDER_WATCHER_IDS]))
+    import roles
+    return list(dict.fromkeys([*ADMIN_IDS, *roles.staff_with("orders"), *ORDER_WATCHER_IDS, *roles.staff_with("courier")]))
 
 
 async def _contact(order: dict) -> str:
@@ -338,7 +339,8 @@ async def _buyer_username(order: dict) -> str | None:
 def _markup(order: dict, lang: str, chat_id: int, username: str | None):
     """The card's next-step buttons — admins get the seller's; an order watcher
     (a courier) gets the courier's: 🚚 / 🏁 / ↩️, 🧭 route, 💬 the buyer."""
-    if chat_id not in ADMIN_IDS:
+    import roles
+    if chat_id not in ADMIN_IDS and not roles.has(chat_id, "orders"):
         from handlers.courier import card_keyboard
         return card_keyboard(order, username)
     from keyboards import seller_order_keyboard

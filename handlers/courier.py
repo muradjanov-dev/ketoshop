@@ -185,6 +185,10 @@ async def cmd_rm_courier(message: Message):
         return
         
     courier_id = int(parts[1])
+    import roles
+    if roles.has(courier_id, "courier"):
+        await message.answer("Bu kuryerga rol orqali ruxsat berilgan: Admin panel → Foydalanuvchilar → Adminlar ro'yxatidan oling.")
+        return
     await database.remove_courier_db(courier_id)
     await message.answer(f"❌ Kuryer o'chirildi: {courier_id}")
 

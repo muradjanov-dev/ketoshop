@@ -103,8 +103,16 @@ async def _register_commands(bot: Bot, logger) -> None:
 
     from config import OPERATOR_IDS
     from keyboards import OPERATOR_COMMAND
+    import roles
+    from config import STAFF_SECTIONS
+    for staff_id in list(STAFF_SECTIONS):
+        try:
+            await bot.set_my_commands(BUYER_COMMANDS + roles.commands_for(roles.sections_of(staff_id)),
+                                      scope=BotCommandScopeChat(chat_id=staff_id))
+        except Exception:
+            logger.warning("Could not set staff commands for %s", staff_id, exc_info=True)
     for operator_id in OPERATOR_IDS:
-        if operator_id in ADMIN_IDS:
+        if operator_id in ADMIN_IDS or operator_id in STAFF_SECTIONS:
             continue
         try:
             await bot.set_my_commands(BUYER_COMMANDS + [OPERATOR_COMMAND],
@@ -115,7 +123,7 @@ async def _register_commands(bot: Bot, logger) -> None:
     try:
         from database import get_blogger_user_ids
         for blogger_id in await get_blogger_user_ids():
-            if blogger_id in ADMIN_IDS:
+            if blogger_id in ADMIN_IDS or blogger_id in STAFF_SECTIONS:
                 continue
             try:
                 await bot.set_my_commands(BUYER_COMMANDS + [BLOGGER_COMMAND],
@@ -166,6 +174,9 @@ async def main():
     import call_centre
     await call_centre.ensure_schema()
     await call_centre.load_operators()
+    # 👥 Cheklangan xodimlar va ularning rollari (roles.py).
+    import roles
+    await roles.load()
 
     from config import WEBAPP_URL
     logger.info("WEBAPP_URL = '%s'", WEBAPP_URL)
@@ -205,6 +216,11 @@ async def main():
     # reply buttons are sent in the new alphabet («🏠 Boş menyu»), handlers
     # know the old labels (owner, 2026-11-06). First, so everything after sees it.
     dp.message.outer_middleware(alphabet.IncomingOldLatinMiddleware())
+    # 👥 Rollar: xodimning roliga kirgan bitta harakatni ochadi (roles.py) —
+    # quyidagi hamma `in ADMIN_IDS` tekshiruvlaridan oldin.
+    role_mw = roles.GrantMiddleware()
+    dp.message.outer_middleware(role_mw)
+    dp.callback_query.outer_middleware(role_mw)
 
     # In groups the bot is not a menu: members' commands get no reply and
     # its buttons answer only admins (owner, 2026-10-04) — see group_quiet.py.
@@ -655,6 +671,7 @@ async def main():
     # AI sotuvchi: har kuni 23:58 da adminlarga o'sha kungi token va $ sarfi.
     from ai_sales import usage_report_loop as ai_usage_report_loop
     ai_usage_report_task = asyncio.create_task(ai_usage_report_loop(bot))
+    asyncio.create_task(roles.seed(bot))
     # ⚠️ OpenAI/ElevenLabs qoldig'i kamayganda, oylik budjet 80%/100% bo'lganda — hamma adminlarga (ai_balance.py).
     from ai_balance import loop as ai_balance_loop
     asyncio.create_task(ai_balance_loop(bot))
