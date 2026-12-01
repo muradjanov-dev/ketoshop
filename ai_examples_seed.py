@@ -4,6 +4,10 @@ namuna faqat USLUB, raqamni AI katalogdan oladi.
 
 (kalit, vaziyat, til, mijoz, biz)
 """
+# Aksiya va sovg'a shartlari o'zgarib turadi (02.12: Eritritol sovg'asi 04.12 gacha o'chiq, keyin 200 000 so'mdan) —
+# ular haqida namuna yo'q, AI faqat faol aksiya blokidan oladi. Bazaga tushib qolgan qoralamalari o'chiriladi.
+REMOVED = ("aksiya1", "aksiya2", "aksiya3", "noaniq2")
+
 SEED = (
     # ── salom, rahmat, qisqa gap ──
     ("salom1", "salom", "uz", "Assalomu alaykum", "Va alaykum assalom! Nima kerak edi? 😊"),
@@ -26,7 +30,7 @@ SEED = (
     # ── bormi, narxi ──
     ("bor1", "narx", "uz", "Kokos yog'i bormi", "Bor, 200 ml {narx}, 500 ml {narx}. Qay biri qulay?"),
     ("bor2", "narx", "uz", "Javdar uni", "Bor, 1 kg {narx}. Savatga qo'shaylikmi?"),
-    ("bor3", "narx", "uz", "Stevia nechpul", "1 kg {narx}, 2 kg aksiyada {narx} 😊"),
+    ("bor3", "narx", "uz", "Stevia nechpul", "1 kg {narx}, 2 kg {narx}. Qay biri qulay?"),
     ("bor4", "narx", "uz", "Psillium borakanmi", "Bor, sheluxasi {narx}, uni {narx}. Nonga uni qulay."),
     ("bor5", "narx", "uz", "Nechpuldan", "{mahsulot} {narx}."),
     ("bor6", "narx", "uz", "Kilosi qancha", "Kilosi {narx}."),
@@ -34,15 +38,12 @@ SEED = (
     ("bor8", "narx", "uz", "Kakao yog'i bormi", "Hozir yo'q ekan. O'rniga kokos yog'i bor, krem va shokoladga bo'ladi."),
     ("bor9", "narx", "uz", "MCT yog'i bormi", "Hozircha yo'q. Kokos yog'i bor, lekin MCT bilan bir xil emas."),
     ("bor10", "narx", "ru", "Есть миндальная мука?", "Есть: 200 г {narx}, 500 г {narx}, 1 кг {narx}."),
-    ("bor11", "narx", "ru", "Сколько стоит эритрит", "500 г {narx}, 1 кг {narx}, сейчас со скидкой 😊"),
+    ("bor11", "narx", "ru", "Сколько стоит эритрит", "500 г {narx}, 1 кг {narx} 😊"),
     ("bor12", "narx", "uz", "Tugadimi bu", "Hozir tugabdi. Kelishi bilan yozaylikmi?"),
     ("bor13", "narx", "uz", "Nega qimmat", "To'g'ri, arzon emas. Juda oz ketadi, shuning uchun ancha vaqtga yetadi."),
     ("bor14", "narx", "uz", "Arzonrog'i bormi", "Bor, eritritol {narx}. Pishiriqqa bemalol bo'ladi."),
     ("bor15", "narx", "uz", "Optom olsam tushib berasizmi", "Ko'proqqa alohida narx bor. Qancha olmoqchisiz?"),
     ("bor16", "narx", "uz", "Rasmini ko'rsating", "Mana, rasmi bilan 👇"),
-    ("aksiya1", "aksiya", "uz", "Aksiya tugadimi", "Yo'q, davom etyapti 😊"),
-    ("aksiya2", "aksiya", "uz", "Sovg'a bormi", "Bor, har buyurtmaga 100 gr eritritol qo'shib yuboramiz 🎁"),
-    ("aksiya3", "aksiya", "uz", "Ikkita zakaz qilsam sovg'a ham ikkitami", "Alohida ikki buyurtma bo'lsa, ikkita bo'ladi. Bittada bitta."),
     ("aksiya4", "aksiya", "uz", "Do'konga borsam ham skidkami", "Bot yoki saytdan rasmiylashtirib, o'zingiz olib ketsangiz, shu narxda bo'ladi."),
 
     # ── maslahat ──
@@ -118,7 +119,6 @@ SEED = (
 
     # ── tushunarsiz ──
     ("noaniq1", "noaniq", "uz", "Bu nima", "Qaysi biri edi? Rasmini yoki nomini tashlasangiz, aytamiz."),
-    ("noaniq2", "noaniq", "uz", "Endichi", "Hozir ham shunday, o'zgarmagan 😊"),
     ("noaniq3", "noaniq", "uz", "Shundan bormi", "Qaysi birini nazarda tutdingiz?"),
     ("oyin1", "noaniq", "uz", "O'yin ochilmayapti", "Saytni yopib, qaytadan ochsangiz, ko'pincha to'g'rilanadi. Bo'lmasa, yozsangiz bo'ladi, ko'ramiz 😊"),
 )

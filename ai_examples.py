@@ -4,7 +4,7 @@ o'qitish mumkin?" → jonli so'zlashuv, namunalar banki va «✏️ To'g'rilash�
 Har mijoz xabariga eng o'xshash TOP ta TASDIQLANGAN namuna AI'ga ko'rsatiladi (bot, sayt, guruh, Instagram izoh va
 Direct). Namuna faqat USLUB: narx va faktni AI katalogdan oladi, {narx} qolib ketsa — kod gapni olib tashlaydi.
 
-Holatlar: draft (qoralama, AI ko'rmaydi) → on → off. Boshlang'ich 101 ta — qoralama; admin /namunalar da tasdiqlaydi.
+Holatlar: draft (qoralama, AI ko'rmaydi) → on → off. Boshlang'ich 97 ta — qoralama; admin /namunalar da tasdiqlaydi.
 Suhbatlar mavzusidagi «✏️ To'g'rilash»: bot shaxsiy chatga oxirgi savol-javobni yuboradi, admin yaxshirog'ini reply
 qilib yozadi — darhol bankka (on). Telefon, @username va havoladagi shaxsiy ma'lumot saqlashdan oldin yashiriladi.
 
@@ -61,10 +61,11 @@ async def _ensure(conn) -> None:
             updated_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC')
         )
     """)
-    from ai_examples_seed import SEED
+    from ai_examples_seed import REMOVED, SEED
     await conn.executemany(
         """INSERT INTO ai_examples (seed_key, situation, lang, question, answer) VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (seed_key) DO NOTHING""", list(SEED))
+    await conn.execute("DELETE FROM ai_examples WHERE seed_key = ANY($1::text[]) AND by_admin IS NULL", list(REMOVED))
     _table_ready = True
 
 
