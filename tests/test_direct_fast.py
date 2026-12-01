@@ -139,16 +139,33 @@ class OffTopicTest(unittest.TestCase):
         cases = {c.key: c for c in ai_regression.CASES}
         self.assertTrue(ai_regression.problems(cases["poytaxt"], "Bunisida yordam bera olmaymiz 😊"))
         self.assertTrue(ai_regression.problems(cases["messi"], "Lionel Messi hozir 39 yoshda. U 1987-yil 24-iyunda tug'ilgan."))
-        self.assertEqual(ai_regression.problems(cases["poytaxt"], "Voy, geografiyadan imtihonmi 😄 Madrid-ku! Choyga steviyamiz bor."), [])
+        self.assertEqual(ai_regression.problems(cases["poytaxt"], "😄 Madrid. Choyga steviyamiz bor."), [])
+        self.assertTrue(ai_regression.problems(cases["poytaxt"], "Voy, geografiyadan imtihonmi 😄 Madrid-ku!"))
+
+    def test_wow_opening_becomes_a_smile_everywhere(self):
+        import soft_tone
+        for before, after in (
+                ("Voy, geografiyadan imtihon bo'lyaptimi 😄 Madrid-ku! Choyga steviyamiz bor.",
+                 "😄 Madrid-ku! Choyga steviyamiz bor."),
+                ("Вой, географиядан имтиҳонми 😄 Мадрид. Стевиямиз бор.", "😄 Мадрид. Стевиямиз бор."),
+                ("Voy, bu qiziq savol! Madrid 😊", "Madrid 😊"),
+                ("Va alaykum assalom! Voy, futbolmi 😄 39 da. Kokos chipsimiz bor.",
+                 "Va alaykum assalom! 😄 39 da. Kokos chipsimiz bor."),
+                ("Voy, Madrid-ku", "😄 Madrid-ku"), ("Voy", "😄"),
+                ("Ого, неожиданно! Мадрид, столица Испании.", "😄 Мадрид, столица Испании.")):
+            self.assertEqual(soft_tone.apply(before), after)
+        for text in ("Voyaga yetgan bolalarga bo'ladi.", "Eyish uchun qulay.", "😄 Madrid.", "Iyul oyida ochiq.", ""):
+            self.assertEqual(off_topic.drop_wow(text), text)
 
 
 class DirectPromptTest(base.Base):
     async def test_hint_reaches_the_model_and_the_tail_is_cut(self):
-        self.ai.return_value = base.ai("Voy, geografiyadan imtihonmi 😄 Choyga shakarsiz steviyamiz bor. "
+        self.ai.return_value = base.ai("Voy, geografiyadan imtihonmi 😄 Madrid. Choyga shakarsiz steviyamiz bor. "
                                        "Agar xohlasangiz, biz sizga keto snack g'oyasini yozib beramiz.")
         await self.handle(base.raw_conv("c9", [("q", False, "Ispaniya poytaxti qayer?", 60)]))
         self.assertIn("MAVZUDAN TASHQARI savol", self.ai.await_args.args[1])
         self.assertNotIn("xohlasangiz", self.graph.sent[0])
+        self.assertNotIn("Voy", self.graph.sent[0])
 
 
 if __name__ == "__main__":

@@ -125,5 +125,6 @@ def game_help(reply: str, customer_text: str | None) -> str:
 def apply(reply: str, customer_text: str | None = None) -> str:
     import ai_examples
     import thanks_only
-    reply = ai_examples.without_placeholders(reply)
+    import off_topic
+    reply = off_topic.drop_wow(ai_examples.without_placeholders(reply))
     return soften(game_help(thanks_only.apply(reply), customer_text))

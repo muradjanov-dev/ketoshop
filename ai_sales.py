@@ -2650,13 +2650,13 @@ CARD_INTROS = (
      "Заказ готов 😊 Посмотрите, и если всё в порядке, нажмите «✅ Подтвердить»"),
 )
 OFF_TOPIC_REPLIES = (
-    ("Voy, kutilmagan savol bo'ldi 😄 Biz oshxona tomondan kuchlimiz: shakarsiz shirinlik yoki keto non "
+    ("😄 Biz oshxona tomondan kuchlimiz: shakarsiz shirinlik yoki keto non "
      "pishirmoqchi bo'lsangiz, birga tanlaymiz",
-     "Ого, неожиданный вопрос 😄 Мы сильнее на кухне: если хочется сладкого без сахара или кето-хлеба, вместе подберём"),
-    ("Qiziq mavzuni topibsiz-da 😊 Bizniki ko'proq un va shirinlik tomonda. Choyga shakarsiz biror narsa kerakmasmi?",
-     "Интересную тему вы нашли 😊 Мы больше по муке и сладостям. К чаю что-нибудь без сахара не нужно?"),
-    ("Bunisini o'ylamagan ekanmiz 😄 Lekin mazali va foydali nima pishirsa bo'lishini yaxshi bilamiz, nima yoqtirasiz?",
-     "Об этом мы не думали 😄 Зато хорошо знаем, что испечь вкусного и полезного. Что любите?"),
+     "😄 Мы сильнее на кухне: если хочется сладкого без сахара или кето-хлеба, вместе подберём"),
+    ("😊 Bizniki ko'proq un va shirinlik tomonda. Choyga shakarsiz biror narsa kerakmasmi?",
+     "😊 Мы больше по муке и сладостям. К чаю что-нибудь без сахара не нужно?"),
+    ("😄 Mazali va foydali nima pishirsa bo'lishini yaxshi bilamiz, nima yoqtirasiz?",
+     "😄 Хорошо знаем, что испечь вкусного и полезного. Что любите?"),
 )
 
 
