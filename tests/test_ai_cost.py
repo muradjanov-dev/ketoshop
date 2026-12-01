@@ -31,7 +31,7 @@ class CacheKeyTest(unittest.TestCase):
 
 class ShortTest(unittest.TestCase):
     def test_short_rule_and_fewer_double_calls(self):
-        self.assertIn("odatda 1–2 qisqa gap, 200 belgigacha", comment_ai.RULES)
+        self.assertIn("BITTA qisqa gap, 90 belgigacha", comment_ai.RULES)
         self.assertNotIn("boshqa", comment_ai.COMPLEX)
         self.assertEqual(comment_ai.COMPLEX, {"salomatlik", "shikoyat"})
 
