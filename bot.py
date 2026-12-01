@@ -339,6 +339,8 @@ async def main():
     dp.include_router(ai_review_router)
     from ai_examples import router as ai_examples_router
     dp.include_router(ai_examples_router)
+    from example_ask import router as example_ask_router
+    dp.include_router(example_ask_router)
     from unpaid_cases import router as unpaid_cases_router
     dp.include_router(unpaid_cases_router)
     from ai_eval import router as ai_eval_router
@@ -512,6 +514,9 @@ async def main():
     from ig_milestones import scheduler_loop as ig_milestones_loop
     asyncio.create_task(ig_milestones_loop(bot))
     # 🔥 07:30 — the daily games' streak reminder (game_reminder.py).
+    # 🗣 Kun davomida adminlarga bir tugmalik savollar: qaysi javob odamdek (example_ask.py).
+    from example_ask import scheduler_loop as example_ask_loop
+    asyncio.create_task(example_ask_loop(bot))
     from game_reminder import scheduler_loop as game_reminder_loop
     asyncio.create_task(game_reminder_loop(bot))
     # 💬 Every 2 days the best customer quote goes to the admins for ✅ (mijozlar_fikri.py).
