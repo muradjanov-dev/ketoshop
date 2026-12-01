@@ -923,7 +923,10 @@ async def _compose(conv: dict, pending: list[dict], *, first_contact: bool, cata
     # Mijoz papkasi (egasi, 2026-11-27): avvalgi izoh va Direct suhbatlari + 5 soatlik salom qoidasi.
     import person_folder
     folder, hours = await person_folder.block("ig", conv.get("username"))
-    user = user_prompt(conv, pending, first_contact) + ("\n\n" + folder if folder else "")
+    import ai_examples                 # tasdiqlangan o'xshash javoblar (egasi, 2026-12-01)
+    samples = await ai_examples.block("\n".join(str(m.get("text") or "") for m in pending[-2:]))
+    user = (user_prompt(conv, pending, first_contact) + ("\n\n" + folder if folder else "")
+            + ("\n\n" + samples if samples else ""))
     data = await ask_ai(instructions, user)
     if data is None:
         oldest = min((m["created_at"] for m in pending if m["created_at"]), default=now)

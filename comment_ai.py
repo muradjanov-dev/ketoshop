@@ -511,7 +511,8 @@ def comment_prompt(c: dict) -> str:
     return (f"{platform} · {where}\nIzoh muallifi: {who}\n\n{post}"
             + (INTEREST_HINT + "\n" if is_interest(c.get("text")) else "")
             + f"IZOH:\n{(c.get('text') or '').strip()[:1500]}"
-            + (("\n\n" + c["folder"]) if c.get("folder") else "") + _recipe_hint(c.get("text") or ""))
+            + (("\n\n" + c["folder"]) if c.get("folder") else "")
+            + (("\n\n" + c["samples"]) if c.get("samples") else "") + _recipe_hint(c.get("text") or ""))
 
 
 def kb_block(kb: dict, catalog: str) -> str:
@@ -898,7 +899,9 @@ async def draft(comment: dict, kb: dict) -> Draft | None:
     if comment.get("username") and not comment.get("folder"):
         import person_folder
         folder, hours = await person_folder.block("ig", comment["username"], public=True)
-    result = await _draft(dict(comment, folder=folder) if folder else comment, kb)
+    import ai_examples                           # tasdiqlangan o'xshash javoblar (egasi, 2026-12-01)
+    samples = await ai_examples.block(comment.get("text"))
+    result = await _draft(dict(comment, folder=folder, samples=samples) if folder or samples else comment, kb)
     if result is not None and result.reply:
         import comment_short                     # qisqa javob (egasi, 2026-12-01)
         result.reply = comment_short.trim(

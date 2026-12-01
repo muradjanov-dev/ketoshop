@@ -321,6 +321,8 @@ async def main():
     dp.include_router(ig_guard_router)
     from ai_review import router as ai_review_router
     dp.include_router(ai_review_router)
+    from ai_examples import router as ai_examples_router
+    dp.include_router(ai_examples_router)
     from unpaid_cases import router as unpaid_cases_router
     dp.include_router(unpaid_cases_router)
     from ai_eval import router as ai_eval_router
