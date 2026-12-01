@@ -79,6 +79,7 @@ ADMIN_COMMANDS = [
     BotCommand(command="ai_balans", description="💳 AI qoldig'i va oylik budjet: OpenAI, ElevenLabs"),
     BotCommand(command="ovoz_solishtir", description="📊 Ovozli buyurtma: ikki modelni solishtirish"),
     BotCommand(command="ig_pauza", description="🛡 Instagram himoyasi: holat, to'xtatish, davom"),
+    BotCommand(command="namunalar", description="🗣 AI namunalari: ko'rish va tasdiqlash"),
     BotCommand(command="ai_tekshiruv", description="🧠 AI suhbatlarini tekshirish va darslar"),
     BotCommand(command="ai_sinov", description="🧪 AI sinovi: 1 oy oldingi va hozirgi versiya"),
     BotCommand(command="ig_hisobot", description="📸 Instagram izoh va Direct javoblari hisoboti"),

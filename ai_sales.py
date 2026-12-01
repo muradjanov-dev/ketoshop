@@ -3293,6 +3293,10 @@ async def _respond(bot: Bot, message: Message, user_text: str, tools=None) -> st
         news = await _dialog_news(user_id, session)
         if news:
             user_text = f"{news}\n\n{user_text}"
+    import ai_examples                 # tasdiqlangan o'xshash javoblar (egasi, 2026-12-01)
+    samples = await ai_examples.block(getattr(message, "text", None) or "")
+    if samples:
+        user_text = f"{samples}\n\n{user_text}"
     note = session.pop("note", None)   # karta tasdiqlandi / bekor qilindi (checkout_event)
     if note:
         user_text = f"{note}\n\n{user_text}"
@@ -3593,7 +3597,8 @@ def _mirror_kb(user_id: int, paused: bool = False) -> InlineKeyboardMarkup:
               InlineKeyboardButton(text="⏸ AI to'xtasin", callback_data=f"aipause:{user_id}"))
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="↩️ Javob berish", callback_data=f"freereply:{user_id}"), toggle],
-        [InlineKeyboardButton(text="🧠 Mijoz xotirasi", callback_data=f"aimem:{user_id}")],
+        [InlineKeyboardButton(text="🧠 Mijoz xotirasi", callback_data=f"aimem:{user_id}"),
+         InlineKeyboardButton(text="✏️ To'g'rilash", callback_data=f"aifix:{user_id}")],
     ])
 
 
@@ -5610,7 +5615,9 @@ async def _group_answer(bot: Bot, message: Message, text: str, late_background: 
     text = f"{background}\n{question}" if background else question    # statistika uchun, avvalgidek
     turns = await ai_dialog.recent(user_id)
     context = "\n\n".join(p for p in (background, await _group_memory(user_id, turns)) if p)
-    hint = "\n".join(h for h in (_group_thread_hint(turns), frustration_hint(question, turns)) if h)
+    import ai_examples
+    hint = "\n".join(h for h in (await ai_examples.block(question), _group_thread_hint(turns),
+                                 frustration_hint(question, turns)) if h)
     author = message.from_user.first_name or "Mijoz"
     try:
         reply = await _group_respond(chat_id, author, f"{hint}\n{question}" if hint else question, context)
