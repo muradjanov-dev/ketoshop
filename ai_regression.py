@@ -190,7 +190,39 @@ def messages(case: Case) -> list[dict]:
     return out + [{"role": "user", "content": case.text}]
 
 
+async def ask_gemini(model: str, instructions: str, case: Case, effort: str) -> str:
+    """Gemini (egasi, 2026-12-01: "gemini yaxshiroq o'zbekchada va arzonroq deyishyapti shundaymi?") —
+    kaliti /gemini_kalit dan. Ko'p so'rovda 429 bersa bir marta kutib qaytaradi."""
+    import ai_provider
+    from gemini_compare import gemini_key
+    key, _ = await gemini_key()
+    if not key:
+        return "[xato: Gemini kaliti yo'q]"
+    provider = ai_provider.GeminiProvider(key, model, effort)
+    turn = None
+    for attempt in range(2):
+        contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+                    for m in messages(case)[:-1]]
+        try:
+            turn = await provider.step({"contents": contents}, instructions, "", None, user=case.text, max_tokens=2500)
+            break
+        except Exception as exc:
+            if attempt or "429" not in str(exc):
+                logger.warning("regression answer (%s, %s) failed: %s", model, case.key, exc)
+                return f"[xato: {str(exc)[:80]}]"
+            await asyncio.sleep(20)
+    u = turn.usage
+    try:
+        await database.record_ai_usage(model + ai_eval.USAGE_TAG, "gemini", u.input, u.cached, u.output,
+                                       ai_provider.estimate_cost(model, u.input, u.cached, u.output))
+    except Exception:
+        logger.debug("gemini regression usage not recorded", exc_info=True)
+    return (turn.text or "").strip() or "[bo'sh javob]"
+
+
 async def ask(client, model: str, instructions: str, case: Case, effort: str) -> str:
+    if model.startswith("gemini"):
+        return await ask_gemini(model, instructions, case, effort)
     try:
         resp = await client.responses.create(
             model=model, instructions=instructions, input=messages(case), reasoning={"effort": effort},
@@ -284,12 +316,17 @@ async def start(models=MODELS, repeat: int = 1) -> dict:
     global _running
     import ai_provider
     models = tuple(dict.fromkeys(models))
-    if not 1 <= len(models) <= MAX_MODELS or any(m not in ai_provider.PRICES or not m.startswith("gpt") for m in models):
-        return {"error": "models: narxi ma'lum 1–3 ta gpt modeli"}
+    if not 1 <= len(models) <= MAX_MODELS or any(m not in ai_provider.PRICES or not m.startswith(("gpt", "gemini"))
+                                                for m in models):
+        return {"error": "models: narxi ma'lum 1–3 ta gpt yoki gemini modeli"}
     if not 1 <= int(repeat) <= MAX_REPEAT:
         return {"error": f"repeat: 1–{MAX_REPEAT}"}
     if _running is not None and not _running.done():
         return {"error": "sinov allaqachon ishlayapti"}
+    if any(m.startswith("gemini") for m in models):
+        from gemini_compare import gemini_key
+        if not (await gemini_key())[0]:
+            return {"error": "Gemini kaliti yo'q — botda /gemini_kalit"}
     async with database.pool.acquire() as conn:
         await _ensure(conn)
         run_id = await conn.fetchval("INSERT INTO ai_regression_runs DEFAULT VALUES RETURNING id")

@@ -82,6 +82,23 @@ class RunTest(unittest.TestCase):
         self.assertEqual((s["m1"]["answers"], s["m2"]["answers"]), (4, 4))
         self.assertEqual(s["m1"]["judge_wins"] + s["m2"]["judge_wins"], 2)
 
+    def test_gemini_gets_the_same_rules_and_history(self):
+        import ai_provider
+        import database
+        import gemini_compare
+        step = AsyncMock(return_value=ai_provider.Turn(text="Kepak 10 000 so'm", usage=ai_provider.Usage()))
+        with patch.object(gemini_compare, "gemini_key", AsyncMock(return_value=("k", "m"))),                 patch.object(ai_provider.GeminiProvider, "step", step),                 patch.object(database, "record_ai_usage", AsyncMock()) as used:
+            out = asyncio.run(r.ask(None, "gemini-3.5-flash-lite", "QOIDA", BY["rahmat"], "low"))
+        self.assertEqual(out, "Kepak 10 000 so'm")
+        self.assertEqual(step.await_args.args[1], "QOIDA")
+        self.assertEqual([c["role"] for c in step.await_args.args[0]["contents"]], ["user", "model"])
+        self.assertTrue(used.await_args.args[0].endswith(ai_eval.USAGE_TAG))
+
+    def test_gemini_needs_a_key(self):
+        import gemini_compare
+        with patch.object(gemini_compare, "gemini_key", AsyncMock(return_value=("", "m"))):
+            self.assertIn("kaliti", asyncio.run(r.start(("gemini-3.5-flash-lite",)))["error"])
+
     def test_start_validates(self):
         self.assertIn("error", asyncio.run(r.start(("nope",))))
         self.assertIn("error", asyncio.run(r.start(("claude-opus-5",))))
