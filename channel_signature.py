@@ -16,8 +16,14 @@ future ones — instead of each module remembering it:
   • edits and everything else pass through untouched.
 
 Registered after alphabet.NewAlphabetMiddleware, so it signs the final text.
+
+Above the signature every post asks to share it (owner, 2026-12-02: "kanalga
+yuboriladigan xar bir postda yaqinlarga ham ulashish cta sini qo'shgin"): the
+words open Telegram's share sheet with the channel's link. When both lines do
+not fit, the signature alone goes; never twice.
 """
 import logging
+from urllib.parse import quote
 
 from aiogram.client.session.middlewares.base import BaseRequestMiddleware
 from aiogram.methods import SendAnimation, SendDocument, SendMessage, SendPhoto, SendVideo
@@ -28,6 +34,9 @@ logger = logging.getLogger(__name__)
 
 SIGNATURE = f"💚 @{REQUIRED_CHANNEL_USERNAME} — Сизнинг Кето дўконингиз"
 _MARK = "Сизнинг Кето дўконингиз"
+SHARE_URL = "https://t.me/share/url?url=" + quote(f"https://t.me/{REQUIRED_CHANNEL_USERNAME}", safe="")
+SHARE = f'📤 Фойдали бўлса, <a href="{SHARE_URL}">яқинларингизга ҳам улашинг</a> 🤍'
+_SHARE_MARK = "яқинларингизга ҳам улашинг"
 TEXT_LIMIT, CAPTION_LIMIT = 4096, 1024
 _CAPTIONED = (SendPhoto, SendVideo, SendAnimation, SendDocument)
 
@@ -48,10 +57,15 @@ def _visible_length(text: str) -> int:
 
 
 def signed(text: str, limit: int) -> str:
-    """`text` ending with the signature — or `text` itself when it already has
-    it or the signature would not fit."""
+    """`text` ending with the share line and the signature — or with the
+    signature alone when both do not fit, or `text` itself when it is signed
+    already or nothing fits."""
     if not text or _MARK in text:
         return text
+    if _SHARE_MARK not in text:
+        out = f"{text.rstrip()}\n\n{SHARE}\n{SIGNATURE}"
+        if _visible_length(out) <= limit:
+            return out
     out = f"{text.rstrip()}\n\n{SIGNATURE}"
     return out if _visible_length(out) <= limit else text
 

@@ -25,7 +25,7 @@ class SignatureTest(unittest.TestCase):
 
     def test_channel_text_is_signed_once(self):
         m = cs.sign_method(SendMessage(chat_id=CH, text="<b>❓ Savol?</b>\n\nFakt.\n\n#кетофакт"))
-        self.assertTrue(m.text.endswith("\n\n💚 @ketoshop_uz — Сизнинг Кето дўконингиз"))
+        self.assertTrue(m.text.endswith("\n💚 @ketoshop_uz — Сизнинг Кето дўконингиз"))
         again = cs.sign_method(m)
         self.assertEqual(again.text.count("Сизнинг Кето дўконингиз"), 1)
 
@@ -50,6 +50,20 @@ class SignatureTest(unittest.TestCase):
         self.assertEqual(m.caption, long_caption)
         tags = "<b>" + "y" * (cs.CAPTION_LIMIT - 60) + "</b>"   # tags don't count
         self.assertIn(cs.SIGNATURE, cs.sign_method(SendPhoto(chat_id=CH, photo="f", caption=tags)).caption)
+
+    def test_every_post_asks_to_share_once(self):
+        """2026-12-02: "kanalga yuboriladigan xar bir postda yaqinlarga ham ulashish cta sini qo'shgin"."""
+        m = cs.sign_method(SendMessage(chat_id=CH, text="Post"))
+        self.assertTrue(m.text.endswith("\n\n" + cs.SHARE + "\n" + cs.SIGNATURE))
+        self.assertIn('href="https://t.me/share/url?url=https%3A%2F%2Ft.me%2Fketoshop_uz"', m.text)
+        self.assertEqual(cs.sign_method(m).text.count("улашинг"), 1)
+        p = cs.sign_method(SendPhoto(chat_id=CH, photo="f", caption="Retsept"))
+        self.assertIn(cs.SHARE, p.caption)
+        # Room for the signature but not for both: the signature alone.
+        tight = "x" * (cs.CAPTION_LIMIT - len(cs.SIGNATURE) - 10)
+        out = cs.sign_method(SendPhoto(chat_id=CH, photo="f", caption=tight)).caption
+        self.assertTrue(out.endswith(cs.SIGNATURE))
+        self.assertNotIn("улашинг", out)
 
     def test_middleware_passes_the_signed_call_on(self):
         make_request = AsyncMock(return_value="ok")
