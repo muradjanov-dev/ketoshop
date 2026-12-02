@@ -100,7 +100,7 @@ class ChannelLinkTest(unittest.TestCase):
         self.assertIn(f'href="{product_card.product_link(42)}"', line)
 
     def test_channel_label_is_cyrillic(self):
-        self.assertIn("Ботда", pod.channel_link_line(42))
+        self.assertIn("Соғлом маҳсулотлар", pod.channel_link_line(42))   # 2026-12-02: no «sotib olish»
 
 
 if __name__ == "__main__":

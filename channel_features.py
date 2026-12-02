@@ -45,12 +45,12 @@ SHOP = "shop"
 # (link, title, body, how-to lines, closing question)
 POSTS = [
     (SHOP, "Ketoshop saytida nimalar bor? 🤔",
-     "Ko'pchilik saytimizni faqat do'kon deb biladi. Aslida u yerda xarid qilishdan tashqari "
+     "Ko'pchilik saytimizni faqat do'kon deb biladi. Aslida u yerda mahsulotlardan tashqari "
      "bilim oshirish, o'ynash va sovg'a yig'ish ham mumkin.",
      ["🛒 Katalog — barcha keto va PP mahsulotlar, narxi va tarkibi bilan",
-      "📖 Retseptlar — masalliqlarni bir bosishda savatga",
+      "📖 Retseptlar — masalliqlari va tayyorlash bosqichlari bilan",
       "🎮 11 ta bilim o'yini — keto va sog'lom ovqatlanish haqida",
-      "🪙 Keto tangalar — saytda vaqt, o'yin va xarid uchun; 1 Keto = 1 so'm",
+      "🪙 Keto tangalar — saytda vaqt va o'yinlar uchun; 1 Keto = 1 so'm",
       "🤖 «Yordamchi» — istalgan savolga darhol javob"],
      "Shulardan qaysi birini hali sinab ko'rmagansiz?"),
     (GAMES, "Har kuni bitta jumboq — «3 ta ishora» 🧩",
@@ -73,7 +73,7 @@ POSTS = [
      "retsept uchun masalliq yig'ish — tuzoqlardan qochib.",
      ["🗺 Kuniga bitta yangi bekat; 3 savoldan 2 tasiga to'g'ri javob — bekat sizniki (10 Keto)",
       "🧺 Bozorda 5 ta rasta va 3 ta jon: noto'g'ri mahsulot — tuzoq",
-      "🛒 O'yin oxirida — retsept masalliqlari bir bosishda savatga"],
+      "🧾 O'yin oxirida — retsept va uning masalliqlari"],
      "Ketoland poytaxtiga kim birinchi yetib boradi?"),
     (GAMES, "Do'konda yorliqni o'qishni o'rganing 🏷",
      "«Shakarsiz», «fitnes», «diabetik» yozuvlari har doim ham to'g'ri emas. «Yorliq detektivi» "
@@ -82,14 +82,14 @@ POSTS = [
      ["🔍 Har yorliqda yashirin shakarni bosing — keyin izohini o'qing",
       "🔁 «Almashtir!» o'yinida somsa, chak-chak, palovni keto yoki PP qilasiz",
       "📚 Bu bilim do'konda pul va sog'liqni tejaydi"],
-     "Siz yorliqni o'qib xarid qilasizmi?"),
+     "Siz mahsulot tanlashda yorliqni o'qiysizmi?"),
     (SHOP, "Keto tangalar qanday yig'iladi va qayerga ishlatiladi? 🪙",
      "Keto — Ketoshopning sovg'a tangachalari: 1 Keto = 1 so'm chegirma. Ular yo'qolmaydi, "
      "hisobingizda yig'ilib boradi.",
      ["⏱ Saytda vaqt o'tkazganingiz uchun — birinchi daqiqadan boshlab",
       "🎮 O'yinlar uchun — kuniga 60 Keto gacha",
-      "🛍 Har yetkazilgan xariddan keshbek",
-      "🛒 Ishlatish: buyurtma berayotganda «Ketochalarni ishlatish» ni tanlang"],
+      "🛍 Har yetkazilgan buyurtmadan keshbek",
+      "🛒 Ishlatish: rasmiylashtirishda «Ketochalarni ishlatish» ni tanlang"],
      "Hisobingizda hozir qancha Keto bor?"),
     (SHOP, "Savolingiz bormi? «Yordamchi»ga yozing 🤖",
      "Saytda ham, botda ham AI yordamchi bor: mahsulotning foydasi va zarari, qaysi biri qaysi "
@@ -101,9 +101,9 @@ POSTS = [
      "Bugun qaysi mahsulot haqida bilmoqchisiz?"),
     (SHOP, "Retseptlar bo'limi — pishiring, masalliq izlamang 📖",
      "Saytda keto va PP retseptlar bor: har birida masalliqlar, tayyorlash bosqichlari va "
-     "uglevodlar. Kerakli masalliqlarni bir bosishda savatga qo'shasiz.",
+     "uglevodlar. Kerakli masalliqlar ro'yxati shu yerning o'zida.",
      ["🧾 Har retseptda — aniq miqdorlar",
-      "🛒 «Masalliqlarni savatga» — bitta tugma",
+      "🧾 Masalliqlar ro'yxati — bitta joyda",
       "🆕 Yangi retseptlar muntazam qo'shiladi"],
      "Qaysi taomning keto variantini ko'rmoqchisiz?"),
     (GAMES, "Afsona yoki haqiqat? Oylik reytingda o'z o'rningizni toping ⭐",

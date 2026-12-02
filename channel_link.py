@@ -18,8 +18,10 @@ SHOP_URL = f"https://t.me/{BOT_USERNAME}/shop"
 SHOP_LABEL = "🛒 Дўконни очиш"          # the channel reads Cyrillic Uzbek
 
 
-# First line of the ending of a content post (channel_posts.FOOTER).
-FOOTER_HEAD = "🛍 Соғлом маҳсулотлар дунёсини кашф этинг:"
+# First line of the ending of a content post (channel_posts.FOOTER), and the
+# words of a product link: never «sotib olish» (owner, 2026-12-02 — channel_words.py).
+INVITE = "🛍 Соғлом маҳсулотлар дунёсини кашф этинг"
+FOOTER_HEAD = INVITE + ":"
 
 
 def link_line(url: str, label: str = SHOP_LABEL) -> str:
