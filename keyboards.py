@@ -81,6 +81,7 @@ ADMIN_COMMANDS = [
     BotCommand(command="ig_pauza", description="🛡 Instagram himoyasi: holat, to'xtatish, davom"),
     BotCommand(command="namunalar", description="🗣 AI namunalari: ko'rish va tasdiqlash"),
     BotCommand(command="namuna_sorov", description="🗣 AI kun davomida so'raydi: holat, on, off, hozir"),
+    BotCommand(command="reklama_qayta", description="🔁 Reklama izohlariga qayta to'g'ri javob"),
     BotCommand(command="ai_tekshiruv", description="🧠 AI suhbatlarini tekshirish va darslar"),
     BotCommand(command="ai_sinov", description="🧪 AI sinovi: 1 oy oldingi va hozirgi versiya"),
     BotCommand(command="ig_hisobot", description="📸 Instagram izoh va Direct javoblari hisoboti"),

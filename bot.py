@@ -337,6 +337,8 @@ async def main():
     dp.include_router(ig_guard_router)
     from ai_review import router as ai_review_router
     dp.include_router(ai_review_router)
+    from ad_reanswer import router as ad_reanswer_router
+    dp.include_router(ad_reanswer_router)
     from ai_examples import router as ai_examples_router
     dp.include_router(ai_examples_router)
     from example_ask import router as example_ask_router
@@ -519,6 +521,9 @@ async def main():
     # 🗣 Kun davomida adminlarga bir tugmalik savollar: qaysi javob odamdek (example_ask.py).
     from example_ask import scheduler_loop as example_ask_loop
     asyncio.create_task(example_ask_loop(bot))
+    # 🔁 Reklama izohlariga qayta to'g'ri javob — faqat egasi /reklama_qayta da boshlasa (ad_reanswer.py).
+    from ad_reanswer import loop as ad_reanswer_loop
+    asyncio.create_task(ad_reanswer_loop(bot))
     from game_reminder import scheduler_loop as game_reminder_loop
     asyncio.create_task(game_reminder_loop(bot))
     # 💬 Every 2 days the best customer quote goes to the admins for ✅ (mijozlar_fikri.py).

@@ -1469,6 +1469,16 @@ async def api_game_reminder(request: web.Request):
 
 
 @require_auth
+async def api_ad_reanswer(request: web.Request):
+    """GET /admin/api/ad-reanswer — reklama izohlariga qayta javob rejasi (faqat o'qish): soni va namunalar."""
+    import ad_reanswer
+    rows = await ad_reanswer.samples(int(request.query.get("limit", "20")))
+    return _json({"counts": await ad_reanswer.counts(), "enabled": await ad_reanswer.enabled(),
+                  "planning": {k: v for k, v in ad_reanswer._planning.items() if k != "task"},
+                  "samples": [dict(r, final=ad_reanswer.final_text(r)) for r in rows]})
+
+
+@require_auth
 async def api_activity(request: web.Request):
     """GET /admin/api/activity — read-only: bot and Mini App engagement per
     Tashkent day since tracking began, unique users for 7/30 days and all
@@ -2689,6 +2699,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/product-sales.xlsx", api_product_sales_xlsx)
     app.router.add_get("/admin/api/reviews", api_reviews)
     app.router.add_get("/admin/api/activity", api_activity)
+    app.router.add_get("/admin/api/ad-reanswer", api_ad_reanswer)
     app.router.add_get("/admin/api/game-reminder", api_game_reminder)
     app.router.add_get("/admin/api/site-analytics", api_site_analytics)
     app.router.add_get("/admin/api/shop-links", api_shop_links)
