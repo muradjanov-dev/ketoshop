@@ -36,10 +36,20 @@ class ChooseTest(unittest.TestCase):
         self.assertFalse(x.acceptable("a" * 300, "q", "a"))
 
     def test_slots(self):
-        self.assertIsNone(x.due_slot(datetime(2026, 12, 2, 9, 0)))
-        self.assertEqual(x.due_slot(datetime(2026, 12, 2, 10, 31)), ("ai-ask-2026-12-02-0", "pick"))
-        self.assertEqual(x.due_slot(datetime(2026, 12, 2, 12, 40))[1], "pack")
-        self.assertIsNone(x.due_slot(datetime(2026, 12, 2, 21, 30)))
+        self.assertIsNone(x.due_slot(datetime(2026, 12, 2, 8, 50)))
+        self.assertEqual(x.due_slot(datetime(2026, 12, 2, 9, 5)), ("ai-ask-2026-12-02-0", "pick"))
+        self.assertEqual(x.due_slot(datetime(2026, 12, 2, 10, 31))[1], "pack")
+        self.assertEqual(x.due_slot(datetime(2026, 12, 2, 21, 30))[0], "ai-ask-2026-12-02-12")
+        self.assertIsNone(x.due_slot(datetime(2026, 12, 2, 21, 50)))
+        # Egasi, 2026-12-02: kuniga ~100 ta variant.
+        picks, packs = (len(range(0, len(x.SLOTS), 2)), len(range(1, len(x.SLOTS), 2)))
+        self.assertGreaterEqual(picks * x.PICKS + packs * x.PACK, 95)
+
+    def test_six_dialogs_fit_one_telegram_message(self):
+        item = dict(ITEM, question="q" * 300, answer="a" * 1500, variants=["v" * 220, "w" * 220])
+        text, kb = x.pick_card(3, {"items": [item] * x.PICKS})
+        self.assertLess(len(text), 4096)
+        self.assertEqual(len(kb.inline_keyboard), x.PICKS)
 
 
 class TickTest(unittest.TestCase):
@@ -54,7 +64,7 @@ class TickTest(unittest.TestCase):
 
     def test_unanswered_questions_do_not_pile_up(self):
         self.tick().assert_awaited_once()
-        for kw in ({"open_count": 2}, {"on": False}, {"claimed": False}):
+        for kw in ({"open_count": x.MAX_OPEN}, {"on": False}, {"claimed": False}):
             self.tick(**kw).assert_not_awaited()
 
 

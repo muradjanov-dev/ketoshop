@@ -8,7 +8,11 @@ SLOTS vaqtlarida (Toshkent) navbatma-navbat:
   * pack — 10 ta boshlang'ich namuna: yoqmaganini ❌, qolgani bitta tugma bilan tasdiqlanadi.
 Tezlik (egasi, 2026-12-02: "sinovni 2 x ga ko'paytirsak"): kartochka soni emas, ichidagisi ikki baravar.
 
-Kartochka hamma adminga ovozsiz boradi; birinchi javob hammasida yopadi. Oxirgi MAX_OPEN ta savol javobsiz bo'lsa,
+Egasi, 2026-12-02: "kuniga 100 ta variant ko'rsatib tur bu juda qulay ekan, men senga bo'ladi bo'lmasligini aytib
+turaman" — har soat (09:00–21:00), kartochka faqat egasiga (ai_sales.OWNER_IDS): kuniga ~100 ta (navbatma-navbat
+PICKS ta suhbat va PACK ta tayyor namuna; tayyor namunalar tugasa — faqat suhbatlar).
+
+Kartochka ovozsiz boradi; birinchi javob hammasida yopadi. Oxirgi MAX_OPEN ta savol javobsiz bo'lsa,
 yangisi yuborilmaydi (to'planib qolmasin). Mijozga hech narsa ketmaydi. Variantlarni hozirgi GPT modeli yozadi; fakt
 qo'shib yuborsa (asl javobda yo'q raqam) — o'sha variant tashlanadi.
 
@@ -36,13 +40,14 @@ router = Router(name="example_ask")
 
 SETTING = "example_ask"
 TZ = timedelta(hours=5)
-SLOTS = ((10, 30), (12, 30), (14, 30), (16, 30), (18, 30), (20, 30))
+SLOTS = tuple((h, 0) for h in range(9, 22))    # har soat 09:00–21:00 — 13 marta
 SLOT_WINDOW = 45                    # daqiqa: server kechroq yonsa ham shu oraliqda yuboriladi
-MAX_OPEN = 2
+MAX_OPEN = 3
 OPEN_HOURS = 20                     # shundan eski javobsiz savol endi to'sqinlik qilmaydi
 LOOK_BACK_HOURS = 36
 PACK = 10
-PICKS = 2
+PICKS = 6
+ANSWER_SHOWN = 160                  # kartochkada hozirgi javobdan shuncha belgi (6 suhbat 4096 ga sig'sin)
 VARIANT_MAX = 220
 USAGE_TAG = " · o'qitish"
 
@@ -195,13 +200,13 @@ def pick_card(ask_id: int, payload: dict) -> tuple[str, InlineKeyboardMarkup]:
     """Javob berilmagan suhbatlar ikki variant bilan; berilganlari ✅ bo'lib qisqa qoladi."""
     parts, rows = [], []
     for i, it in enumerate(payload["items"]):
-        label = "AB"[i] if len(payload["items"]) > 1 else ""
+        label = "ABCDEFGH"[i] if len(payload["items"]) > 1 else ""
         head = f"<b>{label}</b> " if label else ""
         if it.get("done"):
             parts.append(f"{head}👤 {_e(it['question'])}\n{it['done']}")
             continue
         v = it["variants"]
-        parts.append(f"{head}👤 {_e(it['question'])}\n🤖 Hozir: {_e(it['answer'][:400])}\n\n1️⃣ {_e(v[0])}\n2️⃣ {_e(v[1])}")
+        parts.append(f"{head}👤 {_e(it['question'])}\n🤖 Hozir: {_e(it['answer'][:ANSWER_SHOWN])}{'…' if len(it['answer']) > ANSWER_SHOWN else ''}\n\n1️⃣ {_e(v[0])}\n2️⃣ {_e(v[1])}")
         rows.append([InlineKeyboardButton(text=f"{label} {t}".strip(), callback_data=f"aiask:{ask_id}:{a}-{i}")
                      for t, a in (("1️⃣", "v0"), ("2️⃣", "v1"), ("👌", "keep"), ("⏭", "skip"))])
     text = ("🗣 <b>Qaysi javob odamdek?</b>\n\n" + "\n\n———\n\n".join(parts))
@@ -237,8 +242,9 @@ async def _store(kind: str, payload: dict, dialog_ids: list[int] | None = None) 
 
 
 async def _send(bot: Bot, ask_id: int, text: str, kb: InlineKeyboardMarkup) -> int:
+    import ai_sales
     sent = []
-    for admin_id in ADMIN_IDS:
+    for admin_id in sorted(ai_sales.OWNER_IDS):
         try:
             m = await bot.send_message(admin_id, text, parse_mode="HTML", reply_markup=kb, disable_notification=True)
             sent.append([admin_id, m.message_id])
