@@ -35,7 +35,7 @@ import database
 logger = logging.getLogger(__name__)
 
 LOOKBACK_HOURS = 72
-GROUP_LOOKBACK_HOURS = 24
+GROUP_LOOKBACK_HOURS = 72          # 2026-12-02: tungi uzilishdagi savollar ertasi kechgacha ham javob olsin
 EVERY = 300
 HOURS = (8, 23)                   # Toshkent: 08:00–22:59 — tunda mijozni bezovta qilmaymiz
 PER_TICK = 10

@@ -186,6 +186,20 @@ class DirectLateReplyTest(unittest.TestCase):
         send.assert_not_awaited()
         self.assertTrue(mark.await_args.kwargs["note"].startswith(ig_direct.LATE_DONE))
 
+    def test_health_question_gets_the_ai_answer_when_no_one_wrote(self):
+        plan = ig_direct.Plan("held", ["Diabetda ko'pchilik ishlatadi, shifokor bilan kelishib oling."], lang="uz",
+                              reason="salomatlik", intent="salomatlik")
+        result, mark, send = self._late(plan)
+        self.assertEqual(result, "replied")
+        self.assertIn("shifokor", send.await_args.args[3])
+        self.assertTrue(ig_direct._held_for_ai({"status": "held", "note": "salomatlik", "text": "x"}))
+        self.assertTrue(ig_direct._held_for_ai({"status": "held", "note": "unsure", "text": "x"}))
+        self.assertFalse(ig_direct._held_for_ai({"status": "held", "note": "nontext", "text": ""}))
+        holding = ig_direct.Plan("held", [ig_direct.holding_text("uz", False)], lang="uz", reason="unsure")
+        result, _, send = self._late(holding)
+        self.assertEqual(result, "none")
+        send.assert_not_awaited()
+
     def test_outside_the_24h_window_nothing(self):
         result, mark, send = self._late(ig_direct.Plan("replied", ["x"]), now=self.now + timedelta(hours=23))
         self.assertEqual(result, "none")
