@@ -400,14 +400,12 @@ def delivery_method_keyboard(lang: str, in_tashkent: bool,
     Yandex Market was dropped from the offer on 2026-09-18. Its label stays in
     locales so the orders already placed with it still read correctly in the
     panel and in the buyer's history — only the choice is gone."""
-    if in_tashkent:
-        options = [("self", "btn_delivery_self"), ("yandex_taxi", "btn_delivery_yandex_taxi")]
-    else:
-        options = [
-            ("uzpost", "btn_delivery_uzpost"),
-            ("bts", "btn_delivery_bts"),
-            ("emu", "btn_delivery_emu"),
-        ]
+    # The post is offered everywhere (owner, 2026-12-02: "nega pochta imkoniyati
+    # chiqmayapti, tezda barcha joyda fix qil" — a buyer in Chirchiq, inside the
+    # courier zone, saw only the courier and Yandex); the courier and Yandex only
+    # where the courier goes.
+    post = [("uzpost", "btn_delivery_uzpost"), ("bts", "btn_delivery_bts"), ("emu", "btn_delivery_emu")]
+    options = ([("self", "btn_delivery_self"), ("yandex_taxi", "btn_delivery_yandex_taxi")] if in_tashkent else []) + post
     buttons = []
     for code, label_key in options:
         label = get_text(label_key, lang)

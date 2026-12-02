@@ -1203,7 +1203,8 @@ def _shop_knowledge() -> str:
         "mahsulot puli faqat karta orqali oldindan.\n"
         # Egasi, 2026-11-07: "nega uzpostni qo'shmayapsan, uni ham tahminiy narxlari bilan
         # qo'sh!" — tugmali checkout dagi UzPost (uzpost.py) bilan bir xil shartlar.
-        "- Viloyatlarga UzPost «Bir Qadam» orqali — viloyat uchun birinchi taklif: posilka "
+        "- UzPost «Bir Qadam» — har qayerga (Toshkent atrofi va viloyatlar ham; egasi 2026-12-02: "
+        "pochta hamma joyda taklif qilinadi), viloyat uchun birinchi taklif: posilka "
         "mijozga eng yaqin pochta bo'limiga odatda 1 ish kunida yetib boradi, olishda pasport "
         "yoki ID karta kerak. Yetkazish narxini buyurtma summasiga qo'shamiz, og'irlikka qarab "
         f"taxminan: posilka 1 kg gacha ~{_fmt(first_kg)} so'm, har keyingi kg +{_fmt(uzpost.NEXT_KG)} "
@@ -1214,7 +1215,7 @@ def _shop_knowledge() -> str:
         "taxminiy narxni. Savat yoki ro'yxat summasini aytganda 'savatingizdagi mahsulotlar bilan "
         "yetkazish ~X so'm, jami ~Y so'm' de — uni '1 kg gacha' tarifi deb aralashtirma. "
         "Mahsulot va yetkazish puli faqat karta orqali oldindan.\n"
-        "- Viloyatlarga BTS yoki EMU pochtasi orqali ham bo'ladi: pochta haqi pochtaga alohida "
+        "- BTS yoki EMU pochtasi orqali ham bo'ladi (har qayerga): pochta haqi pochtaga alohida "
         "to'lanadi, mahsulot puli faqat karta orqali oldindan. Muddatini pochta belgilaydi — "
         "aniq kun va'da qilma.\n"
         f"- Do'kondan o'zi olib ketish: BEPUL. Manzil: {SHOP_PLACE}, havola: "
@@ -1226,9 +1227,9 @@ def _shop_knowledge() -> str:
         f"  🚚 Kuryer — Toshkent shahri ichida {_fmt(SELF_DELIVERY_FEE)} so'm ({_fmt(FREE_DELIVERY_FROM)} "
         f"so'mdan bepul), shahardan tashqarida + har km {_fmt(courier_zone.PER_KM)} so'm, 24 soat ichida\n"
         "  🏪 Do'kondan olib ketish — bepul\n"
-        f"  📮 Viloyatlarga UzPost — ~{_fmt(first_kg)} so'mdan (og'irlikka qarab), 1 ish kunida "
+        f"  📮 UzPost (har qayerga) — ~{_fmt(first_kg)} so'mdan (og'irlikka qarab), 1 ish kunida "
         "pochta bo'limiga\n"
-        "  📦 Viloyatlarga BTS / EMU pochtasi — pochta haqi alohida\n"
+        "  📦 BTS / EMU pochtasi (har qayerga) — pochta haqi alohida\n"
         "  🚖 Toshkentda Yandex Taxi — yo'l haqi haydovchiga\n"
         "- DO'KON MANZILI: mijoz do'kon/ofis qayerda, manzilingiz, adres, lokatsiya, qanday "
         f"borsa bo'ladi deb so'rasa — manzilni TO'LIQ ayt: {SHOP_STREET}, mo'ljal: "
@@ -2216,7 +2217,7 @@ def _uzpost_line(items: list[dict], goods: float) -> str:
     (uzpost.buyer_fee: og'irlik nomdagi qadoqdan, + quti, + 3 000). Egasi,
     2026-11-07: "nega uzpostni qo'shmayapsan, uni ham tahminiy narxlari bilan qo'sh!"."""
     fee, far_fee = uzpost.buyer_fee(items), uzpost.buyer_fee(items, far=True)
-    line = (f"Viloyatga UzPost «Bir Qadam» bilan (faqat Toshkentdan tashqaridagi mijozga), SHU "
+    line = (f"UzPost «Bir Qadam» bilan (har qayerga), SHU "
             f"MAHSULOTLAR uchun: yetkazish ~{_fmt(fee)} so'm (posilka ~{uzpost.fmt_kg(uzpost.parcel_kg(items))} kg) "
             f"-> JAMI ~{_fmt(goods + fee)} so'm, hammasi karta orqali oldindan")
     if far_fee != fee:
@@ -2560,9 +2561,6 @@ async def _tool_card(message: Message, args: dict) -> str:
     if delivery == "self" and lat is not None and not in_tashkent:
         return (f"Xato: lokatsiya Toshkent shahridan {courier_zone.MAX_KM_OUTSIDE} km dan uzoqda — Ketoshop kuryeri faqat Toshkent "
                 "bo'ylab. Viloyatga UzPost (narxi bilan), BTS yoki EMU pochtani taklif qil.")
-    if delivery == uzpost.METHOD and in_tashkent:
-        return ("Xato: lokatsiya Toshkentda — UzPost faqat viloyatlarga. Toshkentda kuryer, "
-                "Yandex Taxi yoki do'kondan olib ketishni taklif qil.")
     post_office, far = None, False
     if delivery == uzpost.METHOD:
         # Tugmali checkout bilan bir xil (handlers/cart.process_delivery_method):

@@ -12007,9 +12007,9 @@ function renderUzpostOffice() {
 }
 
 function renderDeliveryOptions(inTashkent) {
-  const opts = inTashkent
-    ? [['self', 'delSelf'], ['yandex_taxi', 'delYandexTaxi']]
-    : [['uzpost', 'delUzpost'], ['bts', 'delBts'], ['emu', 'delEmu']];
+  // The post everywhere (owner, 2026-12-02); the courier and Yandex where the courier goes.
+  const post = [['uzpost', 'delUzpost'], ['bts', 'delBts'], ['emu', 'delEmu']];
+  const opts = inTashkent ? [['self', 'delSelf'], ['yandex_taxi', 'delYandexTaxi']].concat(post) : post;
   const container = document.getElementById('delivery-options');
   container.innerHTML = opts.map(([code, key], i) =>
     '<button type="button" class="del-opt' + (i === 0 ? ' active' : '') +
@@ -12030,7 +12030,7 @@ function renderDeliveryOptions(inTashkent) {
   applyPaymentRestrictions();
   renderUzpostOffice();
   refreshCheckoutTotal();
-  if (!inTashkent) loadUzpostQuote();
+  loadUzpostQuote();
 }
 
 async function loadPickupConfig() {

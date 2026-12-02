@@ -66,7 +66,7 @@ class KnowledgeTest(unittest.TestCase):
         self.assertIn("posilka 1 kg gacha ~18 000 so'm", text)       # 15 000 tarif + 3 000
         self.assertIn("har keyingi kg +3 000 so'm", text)
         self.assertIn("+7 000 so'm", text)                           # Qoraqalpog'iston, Xorazm, Surxondaryo
-        self.assertLess(text.index("📮 Viloyatlarga UzPost"), text.index("📦 Viloyatlarga BTS / EMU"))
+        self.assertLess(text.index("📮 UzPost (har qayerga)"), text.index("📦 BTS / EMU pochtasi (har qayerga)"))
         self.assertIn("UzPost (narxi bilan), BTS yoki EMU", ai_sales._sales_rules())
 
     def test_the_card_tool_accepts_uzpost(self):
@@ -86,7 +86,7 @@ class QuoteTest(unittest.TestCase):
         self.assertEqual((fee, far), (24000, 32000))                 # 2,2 kg → 3 kg
         self.assertIn(f"yetkazish ~24 000 so'm (posilka ~2,2 kg) -> JAMI ~367 000 so'm", line)
         self.assertIn("Surxondaryoga yetkazish ~32 000 so'm -> JAMI ~375 000 so'm", line)
-        self.assertIn("faqat Toshkentdan tashqaridagi mijozga", line)
+        self.assertIn("(har qayerga)", line)                  # 2026-12-02: the post everywhere
 
     def test_hisob_carries_the_uzpost_line(self):
         with patch.object(database, "get_product", AsyncMock(return_value=dict(BODOM))):
@@ -138,11 +138,10 @@ class CardTest(unittest.TestCase):
         self.card({"yetkazish": "uzpost"}, location=NUKUS)
         self.assertTrue(self.state.data["uzpost_far"])
 
-    def test_uzpost_is_not_for_tashkent(self):
+    def test_uzpost_inside_the_courier_zone_too(self):
+        """2026-12-02: "nega pochta imkoniyati chiqmayapti, tezda barcha joyda fix qil"."""
         out = self.card({"yetkazish": "uzpost"}, location=CHILONZOR)
-        self.assertTrue(out.startswith("Xato:"), out)
-        self.assertIn("UzPost faqat viloyatlarga", out)
-        self.assertIsNone(self.state.state)
+        self.assertTrue(out.startswith("OK:"), out)
 
     def test_uzpost_down_still_opens_the_card_and_admins_pick_the_office(self):
         self.lookup.side_effect = RuntimeError("UzPost down")
