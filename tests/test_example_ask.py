@@ -45,11 +45,11 @@ class ChooseTest(unittest.TestCase):
         picks, packs = (len(range(0, len(x.SLOTS), 2)), len(range(1, len(x.SLOTS), 2)))
         self.assertGreaterEqual(picks * x.PICKS + packs * x.PACK, 95)
 
-    def test_six_dialogs_fit_one_telegram_message(self):
+    def test_a_card_of_dialogs_fits_one_telegram_message(self):
         item = dict(ITEM, question="q" * 300, answer="a" * 1500, variants=["v" * 220, "w" * 220])
-        text, kb = x.pick_card(3, {"items": [item] * x.PICKS})
+        text, kb = x.pick_card(3, {"items": [item] * x.PER_CARD})
         self.assertLess(len(text), 4096)
-        self.assertEqual(len(kb.inline_keyboard), x.PICKS)
+        self.assertEqual(len(kb.inline_keyboard), x.PER_CARD)
 
 
 class TickTest(unittest.TestCase):

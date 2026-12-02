@@ -42,11 +42,12 @@ SETTING = "example_ask"
 TZ = timedelta(hours=5)
 SLOTS = tuple((h, 0) for h in range(9, 22))    # har soat 09:00–21:00 — 13 marta
 SLOT_WINDOW = 45                    # daqiqa: server kechroq yonsa ham shu oraliqda yuboriladi
-MAX_OPEN = 3
+MAX_OPEN = 4                        # bir soatda 2 ta kartochka ketishi mumkin
 OPEN_HOURS = 20                     # shundan eski javobsiz savol endi to'sqinlik qilmaydi
 LOOK_BACK_HOURS = 36
 PACK = 10
 PICKS = 6
+PER_CARD = 3
 ANSWER_SHOWN = 160                  # kartochkada hozirgi javobdan shuncha belgi (6 suhbat 4096 ga sig'sin)
 VARIANT_MAX = 220
 USAGE_TAG = " · o'qitish"
@@ -271,10 +272,13 @@ async def ask(bot: Bot, prefer: str) -> str | None:
                                   "answer": ai_examples.mask(row["answer"]), "variants": found})
                 if len(items) == PICKS:
                     break
+            sent_any = False
+            for i in range(0, len(items), PER_CARD):          # 4096 belgiga sig'sin — kartochkada 3 tadan
+                payload = {"items": items[i:i + PER_CARD]}
+                ask_id = await _store("pick", payload, [it["dialog_id"] for it in payload["items"]])
+                sent_any = bool(await _send(bot, ask_id, *pick_card(ask_id, payload))) or sent_any
             if items:
-                payload = {"items": items}
-                ask_id = await _store("pick", payload, [it["dialog_id"] for it in items])
-                return "pick" if await _send(bot, ask_id, *pick_card(ask_id, payload)) else None
+                return "pick" if sent_any else None
         else:
             rows = await ai_examples._drafts(PACK)
             if rows:
