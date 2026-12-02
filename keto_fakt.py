@@ -47,7 +47,7 @@ CHECK_EVERY = 600
 TZ_OFFSET = timedelta(hours=5)
 CHANNEL_LANG = "uz_cyr"
 SETTING = "keto_fakt"            # app_settings: "0" = paused
-PRODUCT_LABEL = "🛒 Ботда сотиб олиш"
+PRODUCT_LABEL = channel_link.INVITE          # owner, 2026-12-02: no selling words
 HASHTAG = "#кетофакт"
 
 # (slug, product search word or None, question, fact, tip, closing question)
@@ -203,8 +203,8 @@ FACTS: list[tuple[str, str | None, str, str, str, str]] = [
      "Sizning psillium noningiz qanday rangda chiqdi?"),
     ("kakao-pul", "shokolad",
      "Kakao loviyasi qachon pul bo'lgan?",
-     "Mayya va asteklarda kakao loviyasi haqiqiy pul vazifasini o'tagan: bozorda u bilan tovar "
-     "sotib olishgan. Achchiq kakao ichimligi esa zodagonlar va jangchilar ichimligi bo'lgan.",
+     "Mayya va asteklarda kakao loviyasi haqiqiy pul vazifasini o'tagan: bozorda u bilan "
+     "hisob-kitob qilishgan. Achchiq kakao ichimligi esa zodagonlar va jangchilar ichimligi bo'lgan.",
      "Ketoda kakao miqdori yuqori (70% va undan ko'p) yoki shakarsiz shokoladni tanlang.",
      "Siz qaysi shokoladni yaxshi ko'rasiz?"),
     ("bodom-uglevod", "bodom uni",

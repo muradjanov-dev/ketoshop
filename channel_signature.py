@@ -57,12 +57,14 @@ def signed(text: str, limit: int) -> str:
 
 
 def sign_method(method):
-    """The same Telegram call, signed if it is a post in the channel."""
+    """The same Telegram call, signed if it is a post in the channel — and its
+    links never sell (channel_words.py, owner 2026-12-02)."""
+    import channel_words
     if isinstance(method, SendMessage) and is_channel(method.chat_id):
-        text = signed(method.text, TEXT_LIMIT)
+        text = signed(channel_words.clean(method.text), TEXT_LIMIT)
         return method if text == method.text else method.model_copy(update={"text": text})
     if isinstance(method, _CAPTIONED) and is_channel(method.chat_id) and method.caption:
-        caption = signed(method.caption, CAPTION_LIMIT)
+        caption = signed(channel_words.clean(method.caption), CAPTION_LIMIT)
         return method if caption == method.caption else method.model_copy(update={"caption": caption})
     return method
 

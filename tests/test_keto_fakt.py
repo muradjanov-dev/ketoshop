@@ -17,7 +17,7 @@ import keyboards
 import keto_fakt as kf
 import recipe_channel
 
-LINK = '👉 <b><a href="https://t.me/x?start=prod_1">🛒 Ботда сотиб олиш</a></b> 👈'
+LINK = '👉 <b><a href="https://t.me/x?start=prod_1">🛍 Соғлом маҳсулотлар дунёсини кашф этинг</a></b> 👈'
 
 
 class ScheduleTest(unittest.TestCase):

@@ -46,7 +46,7 @@ class TextTest(unittest.TestCase):
 
     def test_channel_copy_links_the_bot_even_in_cyrillic(self):
         text = g.extension_text("uz_cyr", UNTIL, channel=True)
-        self.assertIn('🛒 Буюртма бериш: <a href="https://t.me/ketoshopbot">@ketoshopbot</a>', text)
+        self.assertIn('🛍 Соғлом маҳсулотлар дунёсини кашф этинг: <a href="https://t.me/ketoshopbot">@ketoshopbot</a>', text)
         self.assertNotIn("Hoziroq", text)
         self.assertNotIn("t.me", g.extension_text("uz", UNTIL))            # the bot copy has the button
 

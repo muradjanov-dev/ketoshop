@@ -51,9 +51,10 @@ SEND_DELAY = 0.05       # ~20 sends/sec, under Telegram's broadcast limit
 # still follow each buyer's own users.language.
 CHANNEL_LANG = "uz_cyr"
 
+# Owner, 2026-12-02: no selling words in the channel (channel_words.py).
 _CHANNEL_BUTTON = {
-    "uz": "🛒 Botda sotib olish",
-    "ru": "🛒 Купить в боте",
+    "uz": "🛍 Sog'lom mahsulotlar dunyosini kashf eting",
+    "ru": "🛍 Откройте мир полезных продуктов",
 }
 
 
@@ -168,7 +169,7 @@ async def broadcast(bot: Bot, product: dict, day=None) -> tuple[int, int]:
 
 
 def channel_link_line(product_id: int, lang: str = CHANNEL_LANG) -> str:
-    """«👉 Ботда сотиб олиш 👈» to this product — a link in the caption, not a
+    """«👉 Соғлом маҳсулотлар дунёсини кашф этинг 👈» to this product — a link in the caption, not a
     button: a button hides the post's comments (channel_link.py). A link, not a
     callback: a channel reader may never have opened the bot."""
     import channel_link

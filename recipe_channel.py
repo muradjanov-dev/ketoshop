@@ -89,9 +89,9 @@ def caption_cta(lang: str, link: str) -> str:
     href = html.escape(link, quote=True)
     cta = e(_t("TO'LIQ RETSEPTNI SAYTIMIZ ORQALI KO'RING", "СМОТРИТЕ ПОЛНЫЙ РЕЦЕПТ НА НАШЕМ САЙТЕ", lang))
     how = e(_t("☝️ To'liq retseptni ko'rish uchun yuqoridagi ko'k yozuv ustiga bosing — masalliqlar, "
-               "qadamma-qadam tayyorlash va bir bosishda savatga qo'shish saytimizda ochiladi.",
-               "☝️ Чтобы увидеть полный рецепт, нажмите на синюю надпись выше — ингредиенты, "
-               "пошаговое приготовление и корзина в один клик откроются на нашем сайте.", lang))
+               "qadamma-qadam tayyorlash saytimizda ochiladi.",
+               "☝️ Чтобы увидеть полный рецепт, нажмите на синюю надпись выше — ингредиенты "
+               "и пошаговое приготовление откроются на нашем сайте.", lang))
     return "\n".join(["━━━━━━━━━━━━━━━━", f'👉 <b><a href="{href}">{cta}</a></b> 👈', "━━━━━━━━━━━━━━━━", how])
 
 

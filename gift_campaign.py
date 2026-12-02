@@ -426,7 +426,7 @@ _UPGRADE = {
         "summasidan qat'i nazar — <b>100 gr Eritritol</b> mutlaqo <b>BEPUL!</b>\n\n"
         "✨ Minimal summa yo'q — bitta mahsulot olsangiz ham sovg'a\n"
         "✨ Hech qanday kod kerak emas — sovg'a buyurtmangizga o'zi qo'shiladi\n"
-        "✨ Har safar buyurtma berganingizda — yana sovg'a\n"
+        "✨ Har yangi buyurtmangizga — yana sovg'a\n"
         "🍬 Eritritol — shakarsiz shirinlik: choy, qahva, pishiriq va desertlar uchun\n\n"
         "⏳ Aksiya <b>{until}</b> gacha davom etadi.\n\n"
         "Sog'lom hayotni biz bilan tanlaganingiz uchun rahmat! 🤍\n"
@@ -697,7 +697,7 @@ _EXTEND = {
         "<b>100 gr Eritritol</b> yana <b>{days} kun</b> davomida mutlaqo <b>BEPUL!</b>\n\n"
         "✨ Minimal summa yo'q — bitta mahsulot olsangiz ham sovg'a\n"
         "✨ Hech qanday kod kerak emas — sovg'a buyurtmangizga o'zi qo'shiladi\n"
-        "✨ Har safar buyurtma berganingizda — yana sovg'a\n"
+        "✨ Har yangi buyurtmangizga — yana sovg'a\n"
         "🍬 Eritritol — shakarsiz shirinlik: choy, qahva, pishiriq va desertlar uchun\n\n"
         "⏳ Aksiya <b>{until}</b> gacha davom etadi.\n\n"
         "Sog'lom hayotni biz bilan tanlaganingiz uchun rahmat! 🤍"
@@ -720,7 +720,7 @@ _EXTEND_TAIL = {
     # In the bot the shop button sits right under the message.
     "bot": {"uz": "\n👇 Hoziroq buyurtma bering:", "ru": "\n👇 Оформите заказ прямо сейчас:"},
     # The channel has no button — the bot is a link in the text.
-    "channel": {"uz": "\n\n🛒 Buyurtma berish: {bot}", "ru": "\n\n🛒 Заказать: {bot}"},
+    "channel": {"uz": "\n\n🛍 Sog'lom mahsulotlar dunyosini kashf eting: {bot}", "ru": "\n\n🛍 Откройте мир полезных продуктов: {bot}"},
 }
 
 

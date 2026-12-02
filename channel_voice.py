@@ -66,7 +66,9 @@ FAKTLAR:
 - Shablon qaysi tilda va yozuvda bo'lsa (o'zbek kirill / o'zbek lotin / rus) — o'shanda yoz.
 - Faqat Telegram HTML teglari: <b>, <i>, <u>, <s>, <a href>, <code>, <blockquote>, <tg-spoiler>.
   Shablonda <tg-spoiler> bo'lsa — javobda ham qolsin (javobni yashiradi).
-- Imzo va do'kon manzilini yozma — o'zimiz qo'shamiz."""
+- Imzo va do'kon manzilini yozma — o'zimiz qo'shamiz.
+- SAVDO SO'ZLARI YO'Q: «sotib oling», «botda sotib olish», «xarid qiling», «buyurtma bering», «savatga
+  qo'shing» va shunga o'xshashlarni ishlatma. Taklif kerak bo'lsa: «Sog'lom mahsulotlar dunyosini kashf eting»."""
 
 SCHEMA = {"type": "object", "properties": {"text": {"type": "string"}},
           "required": ["text"], "additionalProperties": False}
@@ -130,6 +132,9 @@ def problems(original: str, new: str, limit: int) -> list[str]:
     for link in set(_TME.findall(re.sub(r'href="[^"]+"', "", original))):
         if link not in new:
             out.append(f"{link} yo'qoldi")
+    import channel_words
+    if channel_words.find(new) and not channel_words.find(original):
+        out.append("savdo so'zi")
     invented = _numbers(new) - _numbers(original)
     if invented:
         out.append("yangi raqam: " + ", ".join(sorted(invented)[:5]))
