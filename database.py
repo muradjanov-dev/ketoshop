@@ -885,6 +885,10 @@ async def init_db():
         await conn.execute(
             "ALTER TABLE expenses ADD COLUMN IF NOT EXISTS category_id INTEGER "
             "REFERENCES expense_categories(id) ON DELETE SET NULL")
+        # Avtomatik turlar qo'lda ham (owner, 2026-12-02: "chiqimlarga avtomatik
+        # kiritilayotgan qismini qo'lda ham kiritish imkonini qo'sh"): 'kuryer' |
+        # 'sovga' | 'aksiya' on a manual row puts it with the automatic ones.
+        await conn.execute("ALTER TABLE expenses ADD COLUMN IF NOT EXISTS kind TEXT")
 
         # ===== Sovg'a kampaniyasi (2026-09-17) =====
         # One row per campaign key. started_at is stamped the first time the
@@ -4513,11 +4517,13 @@ async def get_target_month_summary(first_day) -> dict:
         return dict(row) if row else {"days": 0, "orders": 0, "days_hit": 0, "best_day": 0}
 
 
-async def add_expense(name: str, amount: float, category_id: int | None = None) -> int:
+async def add_expense(name: str, amount: float, category_id: int | None = None, kind: str | None = None) -> int:
+    """`kind` — an automatic kind entered by hand (EXPENSE_KINDS); it replaces the category."""
+    kind = _expense_kind(kind)
     async with pool.acquire() as conn:
         return await conn.fetchval(
-            "INSERT INTO expenses (name, amount, category_id) VALUES ($1, $2, $3) RETURNING id",
-            name, amount, category_id
+            "INSERT INTO expenses (name, amount, category_id, kind) VALUES ($1, $2, $3, $4) RETURNING id",
+            name, amount, None if kind else category_id, kind
         )
 
 
@@ -4529,24 +4535,39 @@ EXPENSE_AUTO_CATEGORIES = (
     ("gift_order_id", "auto:sovga", "🎁 Sovg'a (avtomatik)"),
     ("bonus_order_id", "auto:aksiya", "🎁 Aksiya bonusi (avtomatik)"),
 )
+# The same kinds entered by hand (2026-12-02): {kind: name}. In the totals a
+# kind is one line, automatic and manual rows together.
+EXPENSE_KINDS = {"kuryer": "🚚 Kuryer", "sovga": "🎁 Sovg'a", "aksiya": "🎁 Aksiya bonusi"}
+
+
+def _expense_kind(kind) -> str | None:
+    return kind if kind in EXPENSE_KINDS else None
+
+
+def expense_kind_name(key: str) -> str | None:
+    """'auto:kuryer' -> '🚚 Kuryer' (the totals' line for both kinds of row)."""
+    return EXPENSE_KINDS.get(key[5:]) if key.startswith("auto:") else None
 
 
 def expense_category_key(row: dict) -> str:
-    """'12' for a chosen category, 'auto:…' for an order-linked expense,
-    'none' for a manual one without a category."""
+    """'12' for a chosen category, 'auto:…' for an order-linked expense or the
+    same kind entered by hand, 'none' for a manual one without a category."""
     for column, key, _ in EXPENSE_AUTO_CATEGORIES:
         if row.get(column) is not None:
             return key
+    if _expense_kind(row.get("kind")):
+        return "auto:" + row["kind"]
     return str(row["category_id"]) if row.get("category_id") is not None else "none"
 
 
 async def update_expense(expense_id: int, name: str, amount: float,
-                         category_id: int | None = None) -> bool:
+                         category_id: int | None = None, kind: str | None = None) -> bool:
     """Edit only a manual expense, preserving its original booking date."""
+    kind = _expense_kind(kind)
     async with pool.acquire() as conn:
         changed = await conn.fetchval(
-            f"UPDATE expenses SET name=$2, amount=$3, category_id=$4 WHERE id=$1 AND {_MANUAL_EXPENSE} RETURNING id",
-            expense_id, name, amount, category_id,
+            f"UPDATE expenses SET name=$2, amount=$3, category_id=$4, kind=$5 WHERE id=$1 AND {_MANUAL_EXPENSE} RETURNING id",
+            expense_id, name, amount, None if kind else category_id, kind,
         )
         if changed is not None:
             return True
@@ -5126,10 +5147,11 @@ async def get_expenses(limit: int = 50, category: str | None = None) -> list[dic
     or an 'auto:…' kind — see expense_category_key."""
     where, args = "", [limit]
     if category == "none":
-        where = ("WHERE e.category_id IS NULL AND e.bonus_order_id IS NULL "
+        where = ("WHERE e.category_id IS NULL AND e.kind IS NULL AND e.bonus_order_id IS NULL "
                  "AND e.gift_order_id IS NULL AND e.delivery_order_id IS NULL")
     elif category in _AUTO_COLUMNS:
-        where = f"WHERE e.{_AUTO_COLUMNS[category]} IS NOT NULL"
+        args.append(category[5:])
+        where = f"WHERE (e.{_AUTO_COLUMNS[category]} IS NOT NULL OR e.kind = $2)"
     elif category:
         args.append(int(category))
         where = ("WHERE e.category_id = $2 AND e.bonus_order_id IS NULL "
@@ -5137,7 +5159,7 @@ async def get_expenses(limit: int = 50, category: str | None = None) -> list[dic
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             "SELECT e.id, e.name, e.amount, e.created_at, e.bonus_order_id, e.gift_order_id, "
-            "e.delivery_order_id, e.category_id, c.name AS category_name "
+            "e.delivery_order_id, e.category_id, e.kind, c.name AS category_name "
             "FROM expenses e LEFT JOIN expense_categories c ON c.id = e.category_id "
             f"{where} ORDER BY e.created_at DESC, e.id DESC LIMIT $1", *args)
     out = []
@@ -5148,6 +5170,8 @@ async def get_expenses(limit: int = 50, category: str | None = None) -> list[dic
         if not r["editable"]:
             r["category_name"] = next(label for _, key, label in EXPENSE_AUTO_CATEGORIES
                                       if key == r["category_key"])
+        elif _expense_kind(r.get("kind")):
+            r["category_name"] = EXPENSE_KINDS[r["kind"]] + " (qo'lda)"
         out.append(r)
     return out
 
@@ -5211,15 +5235,14 @@ async def get_expense_totals_by_category(period: str | dict = "30d") -> list[dic
     where = (" WHERE " + " AND ".join(conds)) if conds else ""
     async with pool.acquire() as conn:
         rows = await conn.fetch(
-            "SELECT e.amount, e.bonus_order_id, e.gift_order_id, e.delivery_order_id, e.category_id, "
+            "SELECT e.amount, e.bonus_order_id, e.gift_order_id, e.delivery_order_id, e.category_id, e.kind, "
             "c.name AS category_name FROM expenses e "
             "LEFT JOIN expense_categories c ON c.id = e.category_id" + where, *args)
-    labels = {key: label for _, key, label in EXPENSE_AUTO_CATEGORIES}
     totals: dict[str, dict] = {}
     for r in rows:
         r = dict(r)
         key = expense_category_key(r)
-        name = labels.get(key) or r.get("category_name") or "Kategoriyasiz"
+        name = expense_kind_name(key) or r.get("category_name") or "Kategoriyasiz"
         t = totals.setdefault(key, {"key": key, "name": name, "total": 0.0, "count": 0})
         t["total"] += float(r["amount"] or 0)
         t["count"] += 1

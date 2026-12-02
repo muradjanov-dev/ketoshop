@@ -51,6 +51,11 @@ class BuildTest(unittest.TestCase):
         self.assertFalse(ve.is_expense(raw(items=[{"said": "x"}])))
         self.assertFalse(ve.is_expense({"name": "A", "items": []}))
 
+    def test_an_automatic_kind(self):
+        cats = CATS + [{"id": "auto:kuryer", "name": "🚚 Kuryer"}]
+        items, _ = ve.build(raw(expenses=[expense("Kuryer", 30000, category="Kuryer")]), cats, "kuryerga 30 ming", None)
+        self.assertEqual((items[0]["category"], items[0]["category_id"]), ("🚚 Kuryer", "auto:kuryer"))
+
     def test_known_and_new_categories(self):
         items, warnings = ve.build(raw(expenses=[expense(), expense("Ijara", 3_000_000, category="Ijara")]), CATS, TEXT + " 3 million ijara", None)
         self.assertEqual(items[0], {"name": "Benzin", "amount": 425000, "usd": 0.0, "category": "Transport", "category_id": 4})
@@ -148,12 +153,22 @@ class FlowTest(unittest.TestCase):
     def test_save_once(self):
         _, state, _, _ = self.voice(raw(expenses=[expense(), expense("Ijara", 3_000_000, category="Ijara")]))
         cb = self.press(state, "vex:save")
-        self.assertEqual([c.args for c in self.add.await_args_list], [("Benzin", 425000, 4), ("Ijara", 3000000, 9)])
+        self.assertEqual([c.args for c in self.add.await_args_list], [("Benzin", 425000, 4, None), ("Ijara", 3000000, 9, None)])
         self.new.assert_awaited_once_with("Ijara")
         self.assertIn("yozildi", cb.message.edit_text.await_args.args[0])
         again = self.press(state, "vex:save")
         self.assertEqual(self.add.await_count, 2)
         self.assertTrue(again.answer.await_args.kwargs["show_alert"])
+
+    def test_an_automatic_kind_is_saved_as_a_kind(self):
+        cats = CATS + [{"id": "auto:kuryer", "name": "🚚 Kuryer"}]
+        with patch.object(ve, "categories", AsyncMock(return_value=cats)):
+            _, state, _, _ = self.voice(raw())
+            self.press(state, "vex:set:0:auto:kuryer")
+            self.assertEqual(state.data["exp"][0]["category_id"], "auto:kuryer")
+            self.press(state, "vex:save")
+        self.assertEqual(self.add.await_args.args, ("Benzin", 425000, None, "kuryer"))
+        self.new.assert_not_awaited()
 
     def test_what_failed_is_named(self):
         _, state, _, _ = self.voice(raw())
