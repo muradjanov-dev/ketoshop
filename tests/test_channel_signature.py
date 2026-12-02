@@ -25,7 +25,7 @@ class SignatureTest(unittest.TestCase):
 
     def test_channel_text_is_signed_once(self):
         m = cs.sign_method(SendMessage(chat_id=CH, text="<b>❓ Savol?</b>\n\nFakt.\n\n#кетофакт"))
-        self.assertTrue(m.text.endswith("\n\n💚 @ketoshop_uz — Сизнинг Кето дўконингиз"))
+        self.assertTrue(m.text.endswith("\n💚 @ketoshop_uz — Сизнинг Кето дўконингиз"))
         again = cs.sign_method(m)
         self.assertEqual(again.text.count("Сизнинг Кето дўконингиз"), 1)
 
