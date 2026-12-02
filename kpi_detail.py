@@ -109,16 +109,15 @@ async def _expenses(period) -> dict:
     async with database.pool.acquire() as conn:
         rows = await conn.fetch(
             "SELECT e.name, e.amount, e.created_at, e.bonus_order_id, e.gift_order_id, e.delivery_order_id, "
-            "e.category_id, c.name AS category_name FROM expenses e "
+            "e.category_id, e.kind, c.name AS category_name FROM expenses e "
             f"LEFT JOIN expense_categories c ON c.id = e.category_id{where} ORDER BY e.amount DESC LIMIT {MAX_ROWS}",
             *args)
-    labels = {key: label for _, key, label in database.EXPENSE_AUTO_CATEGORIES}
     total = sum(c["total"] for c in cats) or 1
     entries = []
     for r in rows:
         r = dict(r)
         key = database.expense_category_key(r)
-        entries.append([_tk(r["created_at"]), labels.get(key) or r.get("category_name") or "Kategoriyasiz",
+        entries.append([_tk(r["created_at"]), database.expense_kind_name(key) or r.get("category_name") or "Kategoriyasiz",
                         r.get("name") or "—", _som(r["amount"])])
     uncategorised = next((c for c in cats if c["key"] == "none"), None)
     note = (f"⚠️ {_som(uncategorised['total'])} ({uncategorised['count']} ta) kategoriyasiz — «Chiqimlar»da "

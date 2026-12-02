@@ -1851,7 +1851,9 @@ body.kuryer-mode .kb-admin-only{display:none!important}
       <div class="full hint tnum" id="expAmountPreview" aria-live="polite"></div>
       <div class="full"><label for="expCategory">Kategoriya</label>
         <div class="exp-cat-pick"><select id="expCategory" name="category_id"></select>
-          <button type="button" class="btn btn-o btn-sm" id="expCatQuickAdd" title="Yangi kategoriya">＋ Yangi</button></div></div>
+          <button type="button" class="btn btn-o btn-sm" id="expCatQuickAdd" title="Yangi kategoriya">＋ Yangi</button></div>
+        <div class="hint" style="margin-top:6px">🚚 Kuryer, 🎁 Sovg'a, Aksiya bonusi buyurtmadan o'zi yoziladi.
+          Bu yerda ularni faqat qo'shimcha xarajat uchun tanlang, avtomatik yozilganini qayta kiritmang.</div></div>
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-o" data-close>Bekor qilish</button>
@@ -3981,8 +3983,9 @@ let editingExpenseId=null;
 let EXP_CATS=[];
 let EXP_FILTER='';
 let EXP_PERIOD='30d';
-const EXP_AUTO_FILTERS=[['auto:kuryer','🚚 Kuryer (avtomatik)'],['auto:sovga',"🎁 Sovg'a (avtomatik)"],
-  ['auto:aksiya','🎁 Aksiya bonusi (avtomatik)']];
+// The automatic kinds — in the filter (automatic + entered by hand) and, since
+// 2026-12-02, in the form too: an expense of the same kind entered by hand.
+const EXP_AUTO_FILTERS=[['auto:kuryer','🚚 Kuryer'],['auto:sovga',"🎁 Sovg'a"],['auto:aksiya','🎁 Aksiya bonusi']];
 async function loadExpenses(){
   const q=EXP_FILTER?'?category='+encodeURIComponent(EXP_FILTER):'';
   const [d,c]=await Promise.all([api('/admin/api/expenses'+q),api('/admin/api/expense-categories')]);
@@ -3999,7 +4002,8 @@ function renderExpCatOptions(){
     +opt('none','Kategoriyasiz',EXP_FILTER==='none')
     +EXP_AUTO_FILTERS.map(([k,t])=>opt(k,t,EXP_FILTER===k)).join('');
   const pick=$('#expCategory'), keep=pick.value;
-  pick.innerHTML=opt('','— Kategoriyasiz —',false)+EXP_CATS.map(c=>opt(String(c.id),c.name,false)).join('');
+  pick.innerHTML=opt('','— Kategoriyasiz —',false)+EXP_CATS.map(c=>opt(String(c.id),c.name,false)).join('')
+    +`<optgroup label="Avtomatik turlar — qo'lda">`+EXP_AUTO_FILTERS.map(([k,t])=>opt(k,t,false)).join('')+'</optgroup>';
   pick.value=keep;
   $('#expCatList').innerHTML=EXP_CATS.length?EXP_CATS.map(c=>`<div class="exp-cat-row">
       <span class="grow"><b>${esc(c.name)}</b> <span class="hint">· ${c.uses} ta chiqim</span></span>
@@ -4103,8 +4107,8 @@ window.openExpenseModal=function(id=null){
     form.elements.namedItem('amount').value=expense.amount;
   }
   // A new expense starts in the category the list is filtered to.
-  $('#expCategory').value=expense?(expense.category_id==null?'':String(expense.category_id))
-    :(/^\d+$/.test(EXP_FILTER)?EXP_FILTER:'');
+  $('#expCategory').value=expense?(expense.kind?'auto:'+expense.kind:expense.category_id==null?'':String(expense.category_id))
+    :(/^(\d+|auto:[a-z]+)$/.test(EXP_FILTER)?EXP_FILTER:'');
   previewExpenseAmount();
   $('#expModal').classList.add('open');
 };
@@ -4133,7 +4137,7 @@ $('#expForm').addEventListener('submit', async e => {
   const body = {
     name: f.elements.namedItem('name').value.trim(),
     amount: Number(f.elements.namedItem('amount').value),
-    category_id: cat?Number(cat):null
+    category_id: !cat?null:cat.startsWith('auto:')?cat:Number(cat)
   };
   if(!body.name||!Number.isFinite(body.amount)||body.amount<=0){
     toast("⚠️ Chiqim nomi va noldan katta summani kiriting");return;

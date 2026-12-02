@@ -1014,7 +1014,9 @@ async def api_promos_announce(request: web.Request):
 
 # ───────────────────────────── expenses ──────────────────────────────────────
 
-def _expense_fields(body) -> tuple[str, float, int | None]:
+def _expense_fields(body) -> tuple[str, float, int | None, str | None]:
+    """(name, amount, category id, kind). `category_id` may be 'auto:kuryer' —
+    an automatic kind entered by hand (database.EXPENSE_KINDS)."""
     if not isinstance(body, dict) or not isinstance(body.get("name"), str):
         raise ValueError
     name = body["name"].strip()
@@ -1025,6 +1027,10 @@ def _expense_fields(body) -> tuple[str, float, int | None]:
     if not name or len(name) > 200 or not math.isfinite(amount) or amount <= 0:
         raise ValueError
     raw_cat = body.get("category_id")
+    if isinstance(raw_cat, str) and raw_cat.startswith("auto:"):
+        if raw_cat[5:] not in database.EXPENSE_KINDS:
+            raise ValueError
+        return name, amount, None, raw_cat[5:]
     if raw_cat in (None, "", 0, "0"):
         category_id = None
     elif isinstance(raw_cat, bool):
@@ -1033,7 +1039,7 @@ def _expense_fields(body) -> tuple[str, float, int | None]:
         category_id = int(raw_cat)
         if category_id <= 0:
             raise ValueError
-    return name, amount, category_id
+    return name, amount, category_id, None
 
 
 def _category_name(body) -> str:
@@ -1268,13 +1274,13 @@ async def _category_problem(category_id: int | None):
 @require_auth
 async def api_expenses_add(request: web.Request):
     try:
-        name, amount, category_id = _expense_fields(await request.json())
+        name, amount, category_id, kind = _expense_fields(await request.json())
     except (TypeError, ValueError, OverflowError):
         return _json({"error": "Chiqim nomi va noldan katta, to'g'ri summani kiriting"}, status=400)
     problem = await _category_problem(category_id)
     if problem is not None:      # a Response is falsy when empty (it is a MutableMapping)
         return problem
-    eid = await database.add_expense(name, amount, category_id)
+    eid = await database.add_expense(name, amount, category_id, kind)
     return _json({"ok": True, "id": eid})
 
 
@@ -1282,14 +1288,14 @@ async def api_expenses_add(request: web.Request):
 async def api_expenses_update(request: web.Request):
     try:
         expense_id = int(request.match_info["id"])
-        name, amount, category_id = _expense_fields(await request.json())
+        name, amount, category_id, kind = _expense_fields(await request.json())
     except (TypeError, ValueError, OverflowError):
         return _json({"error": "Chiqim nomi va noldan katta, to'g'ri summani kiriting"}, status=400)
     problem = await _category_problem(category_id)
     if problem is not None:      # a Response is falsy when empty (it is a MutableMapping)
         return problem
     try:
-        changed = await database.update_expense(expense_id, name, amount, category_id)
+        changed = await database.update_expense(expense_id, name, amount, category_id, kind)
     except ValueError as exc:
         return _json({"error": str(exc)}, status=409)
     if not changed:

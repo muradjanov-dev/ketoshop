@@ -52,11 +52,19 @@ SCHEMA = {"type": "array", "items": {
 
 
 async def categories() -> list[dict]:
+    """The site's own categories, then the automatic kinds (id 'auto:kuryer'),
+    which a hand-entered expense may take too (2026-12-02)."""
     try:
-        return await database.get_expense_categories()
+        own = await database.get_expense_categories()
     except Exception:
         logger.warning("Expense categories unavailable", exc_info=True)
-        return []
+        own = []
+    return own + [{"id": "auto:" + k, "name": name} for k, name in database.EXPENSE_KINDS.items()]
+
+
+def _plain(name: str) -> str:
+    """«🚚 Kuryer» = «kuryer»: letters only."""
+    return re.sub(r"[^\w']", "", str(name or "").lower())
 
 
 def is_expense(raw: dict) -> bool:
@@ -105,7 +113,7 @@ def heard(amount: float, text: str) -> bool:
 
 
 def build(raw: dict, cats: list[dict], text: str, usd_rate: float | None) -> tuple[list[dict], list[str]]:
-    by_name = {c["name"].strip().lower(): c for c in cats}
+    by_name = {_plain(c["name"]): c for c in cats}
     items, warnings = [], []
     for e in (raw.get("expenses") or [])[:MAX_ITEMS]:
         name = _clean(e.get("name"), NAME_MAX) or "Xarajat"
@@ -117,7 +125,7 @@ def build(raw: dict, cats: list[dict], text: str, usd_rate: float | None) -> tup
             if not amount:
                 warnings.append(f"«{name}»: dollar kursi olinmadi — summani so'mda yozing")
         cat = _clean(e.get("category"), CATEGORY_MAX)
-        known = by_name.get(cat.lower())
+        known = by_name.get(_plain(cat))
         items.append({"name": name, "amount": amount, "usd": usd, "category": known["name"] if known else cat,
                       "category_id": known["id"] if known else None})
     return items, warnings
@@ -240,8 +248,8 @@ async def on_button(cb: CallbackQuery, state: FSMContext):
         await cb.message.edit_text(f"🏷 «{html.escape(items[n]['name'], quote=False)}» — kategoriyani tanlang:",
                                    reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
     elif action == "set":
-        cid = _int(parts[3]) if len(parts) > 3 else 0
-        chosen = next((c for c in await categories() if c["id"] == cid), None)
+        cid = ":".join(parts[3:])                # "12" or "auto:kuryer"
+        chosen = next((c for c in await categories() if str(c["id"]) == cid), None)
         items[n].update(category=chosen["name"] if chosen else "", category_id=chosen["id"] if chosen else None)
         await state.update_data(exp=items)
         await _show(cb.message, state, edit=True)
@@ -263,12 +271,14 @@ async def _save(cb: CallbackQuery, state: FSMContext, items: list[dict]) -> None
     done, failed = [], []
     for it in items:
         try:
-            cid = it.get("category_id")
-            if cid and not await database.expense_category_exists(cid):
+            cid, kind = it.get("category_id"), None
+            if isinstance(cid, str) and cid.startswith("auto:"):
+                cid, kind = None, cid[5:]
+            elif cid and not await database.expense_category_exists(cid):
                 cid = None
-            if not cid and it.get("category"):
+            if not cid and not kind and it.get("category"):
                 cid, _ = await database.add_expense_category(it["category"])
-            await database.add_expense(it["name"], it["amount"], cid)
+            await database.add_expense(it["name"], it["amount"], cid, kind)
             done.append(it)
         except Exception:
             logger.exception("Voice expense was not saved")
@@ -300,7 +310,7 @@ async def _apply(message: Message, state: FSMContext, text: str) -> None:
         items[n]["name"] = text[:NAME_MAX]
     else:
         name = text[:CATEGORY_MAX]
-        known = next((c for c in await categories() if c["name"].strip().lower() == name.lower()), None)
+        known = next((c for c in await categories() if _plain(c["name"]) == _plain(name)), None)
         items[n].update(category=known["name"] if known else name, category_id=known["id"] if known else None)
     await state.update_data(exp=items)
     await _show(message, state)

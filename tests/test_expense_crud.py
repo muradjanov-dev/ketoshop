@@ -26,7 +26,7 @@ class ExpenseConnection:
             amount DOUBLE PRECISION NOT NULL,
             created_at TEXT DEFAULT '2026-10-26T10:00:00',
             bonus_order_id INTEGER, gift_order_id INTEGER, delivery_order_id INTEGER,
-            category_id INTEGER)""")
+            category_id INTEGER, kind TEXT)""")
         self.db.execute("""CREATE TABLE expense_categories (
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
             created_at TEXT DEFAULT '2026-11-08T10:00:00')""")
@@ -192,9 +192,40 @@ class ExpenseCategoryTest(unittest.IsolatedAsyncioTestCase):
         totals = {t["name"]: (t["total"], t["count"]) for t in (await response.json())["totals"]}
         self.assertEqual(totals["Reklama"], (300000, 1))
         self.assertEqual(totals["Kategoriyasiz"], (1250000, 1))
-        self.assertEqual(totals["🚚 Kuryer (avtomatik)"], (25000, 1))
-        self.assertEqual(totals["🎁 Sovg'a (avtomatik)"], (5000, 1))
-        self.assertEqual(totals["🎁 Aksiya bonusi (avtomatik)"], (5000, 1))
+        self.assertEqual(totals["🚚 Kuryer"], (25000, 1))
+        self.assertEqual(totals["🎁 Sovg'a"], (5000, 1))
+        self.assertEqual(totals["🎁 Aksiya bonusi"], (5000, 1))
+
+    async def test_an_automatic_kind_entered_by_hand(self):
+        """2026-12-02: "avtomatik kiritilayotgan qismini qo'lda ham kiritish imkonini qo'sh"."""
+        response = await self.client.post("/admin/api/expenses",
+                                          json={"name": "Kuryerga qo'shimcha", "amount": 50000, "category_id": "auto:kuryer"})
+        self.assertEqual(response.status, 200, await response.text())
+        eid = (await response.json())["id"]
+        row = next(r for r in await self.listed() if r["id"] == eid)
+        self.assertEqual((row["kind"], row["category_id"], row["editable"]), ("kuryer", None, True))
+        self.assertEqual(row["category_name"], "🚚 Kuryer (qo'lda)")
+        self.assertEqual(sorted(r["id"] for r in await self.listed("?category=auto:kuryer")), [327, eid])
+        self.assertNotIn(eid, [r["id"] for r in await self.listed("?category=none")])
+        response = await self.client.get("/admin/api/expenses/by-category?period=all")
+        totals = {t["name"]: (t["total"], t["count"]) for t in (await response.json())["totals"]}
+        self.assertEqual(totals["🚚 Kuryer"], (75000, 2))             # automatic + by hand, one line
+        cid = (await self.add_category("Ijara"))["id"]
+        response = await self.client.post(f"/admin/api/expenses/{eid}",
+                                          json={"name": "Ijara", "amount": 50000, "category_id": cid})
+        self.assertEqual(response.status, 200, await response.text())
+        row = next(r for r in await self.listed() if r["id"] == eid)
+        self.assertEqual((row["kind"], row["category_id"]), (None, cid))
+        response = await self.client.post(f"/admin/api/expenses/{eid}",
+                                          json={"name": "Sovg'a qadoq", "amount": 50000, "category_id": "auto:sovga"})
+        self.assertEqual(response.status, 200, await response.text())
+        row = next(r for r in await self.listed() if r["id"] == eid)
+        self.assertEqual((row["kind"], row["category_id"]), ("sovga", None))
+        response = await self.client.post(f"/admin/api/expenses/{eid}/delete")
+        self.assertEqual(response.status, 200, await response.text())
+        for bad in ("auto:boshqa", "auto:", "auto:KURYER"):
+            response = await self.client.post("/admin/api/expenses", json={"name": "X", "amount": 1, "category_id": bad})
+            self.assertEqual(response.status, 400, bad)
 
     async def test_editing_an_expense_changes_its_category(self):
         cid = (await self.add_category("Ijara"))["id"]
