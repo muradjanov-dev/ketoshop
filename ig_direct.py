@@ -1176,13 +1176,19 @@ LATE_SORRY = {
 LATE_DONE = "kechikkan javob"
 
 
+# 2026-12-02 (egasi: "hamma javobsizlarga javob ber, agar adminlar javob yozgan bo'lsa kerak emas"): AI ishlamay
+# qolganlar bilan birga AI aniq javob topmagan (unsure) va sog'liq savoli sabab ushlab turilganlar ham — xodim hali
+# yozmagan bo'lsa (yozsa holati «human» bo'ladi) — AI'ning o'z javobi bilan. Shikoyat va buyurtma muammosi — odamda.
+LATE_REASONS = {"ai_down", "unsure", "salomatlik"}
+
+
 def _held_for_ai(row: dict | None) -> bool:
     """AI ishlamagani uchun ushlab turuvchi javob olgan xabar. Eski qatorlarda
     sabab yozilmagan: intent bo'sh + matn bor = ai_down (nontext matnsiz,
     unsure/odam kerak — intent bilan)."""
     if not row or row.get("status") != "held":
         return False
-    if row.get("note") == "ai_down":
+    if row.get("note") in LATE_REASONS:
         return True
     return not row.get("note") and not row.get("intent") and bool((row.get("text") or "").strip())
 
@@ -1215,7 +1221,9 @@ async def late_reply(session, ident: dict, conv: dict, now: datetime) -> str:
                          catalog_ok=not await catalog_recent(cid, now - CATALOG_EVERY), now=now)
     if plan is None or plan.reason == "ai_down":
         return "retry"                                  # AI hali ham ishlamayapti
-    if plan.status != "replied":
+    own_answer = (plan.status == "held" and plan.reason in LATE_REASONS and plan.messages
+                  and plan.messages[0] != holding_text(plan.lang, False) and plan.messages[0] != holding_text(plan.lang))
+    if plan.status != "replied" and not own_answer:
         # Odam kerak / yakunlangan / spam — kartochka allaqachon adminlarda, qayta so'ramaymiz.
         await mark(ids, "held", ("held",), note=f"{LATE_DONE}: {plan.status}")
         return "none"

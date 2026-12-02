@@ -98,6 +98,9 @@ RECHECK_KEY_F = "meta_comments_recheck_2026_11_24f"
 RECHECK_KEY_G = "meta_comments_recheck_2026_11_27g"
 # Himoya bloklagan, AI ko'rgan deb belgilangani uchun qayta urinilmagan izohlar (2026-11-27).
 RECHECK_KEY_H = "meta_comments_recheck_2026_11_27h"
+# 2026-12-02 (egasi: "ai pulimiz tugab ko'p xabarlar javobsiz qolipti ... hamma javobsizlarga javob ber"): AI to'xtagan
+# va kartochkada qolib ketgan hamma ochiq izoh qayta ko'riladi.
+RECHECK_KEY_I = "meta_comments_recheck_2026_12_02i"
 MAX_ADS = 100
 TEXT_MAX = 1500
 REPLY_MAX = 900                       # Instagram izohi ~2200 belgi; javob qisqa
@@ -1185,7 +1188,7 @@ async def scheduler_loop(bot: Bot) -> None:
         n = await database.reset_meta_comments_stuck_sending()
         if n:
             logger.info("comments: %d comment(s) stuck in 'sending' put back in the queue", n)
-        for key in (RECHECK_KEY_F, RECHECK_KEY_G, RECHECK_KEY_H):
+        for key in (RECHECK_KEY_F, RECHECK_KEY_G, RECHECK_KEY_H, RECHECK_KEY_I):
             if await database.claim_release_notes(key):
                 n = await database.reset_meta_comments_open()
                 logger.info("comments: %d open comment(s) queued for a re-answer (%s)", n, key)
