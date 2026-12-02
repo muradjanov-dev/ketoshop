@@ -999,6 +999,21 @@ class AiSaleCelebrationTest(unittest.TestCase):
         self.assertNotIn("Eritritol", celebration)            # sovg'a sotuv emas
         self.assertTrue(any("Buyurtma #4242" in t for t in texts))   # suhbat xabarida ham
 
+    def test_report_splits_openai_and_elevenlabs(self):
+        from datetime import date
+        # Egasi, 2026-12-02: "ai xarajatlariga eleven labsnikini ham qo'shgin xar kunlik hisobotga".
+        rows = [{"model": "gpt-5.4-mini", "provider": "openai", "requests": 10, "input_tokens": 100, "cached_tokens": 0,
+                 "output_tokens": 10, "cost_usd": 0.5},
+                {"model": "scribe · ovozni eshitish", "provider": "elevenlabs", "requests": 3, "input_tokens": 0,
+                 "cached_tokens": 0, "output_tokens": 0, "cost_usd": 0.03}]
+        month = {"requests": 13, "input_tokens": 100, "output_tokens": 10, "cost_usd": 4.53,
+                 "providers": {"openai": 4.4, "elevenlabs": 0.13}}
+        text = ai_sales.usage_report_text(date(2026, 12, 2), rows, month, 0, None)
+        self.assertIn("OpenAI <b>$0.50</b> (oyda $4.40) · ElevenLabs <b>$0.03</b> (oyda $0.13)", text)
+        self.assertIn("$0.53", text)
+        only_gpt = ai_sales.usage_report_text(date(2026, 12, 2), rows[:1], {"providers": {"openai": 4.4}}, 0, None)
+        self.assertIn("ElevenLabs <b>$0.00</b>", only_gpt)
+
     def test_daily_report_counts_ai_sales_and_return_on_spend(self):
         from datetime import date
         rows = [{"model": "gpt-5.4-mini", "provider": "openai", "requests": 10,

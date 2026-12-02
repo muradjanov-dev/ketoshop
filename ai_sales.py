@@ -4220,10 +4220,36 @@ async def _usage_for_day(day) -> tuple[list[dict], dict, int]:
                       COALESCE(SUM(output_tokens), 0) AS output_tokens,
                       COALESCE(SUM(cost_usd), 0) AS cost_usd
                  FROM ai_usage WHERE day >= $1 AND day <= $2""", day.replace(day=1), day)
+        by_provider = await conn.fetch(
+            """SELECT provider, COALESCE(SUM(cost_usd), 0) AS cost_usd FROM ai_usage
+                WHERE day >= $1 AND day <= $2 GROUP BY provider""", day.replace(day=1), day)
         questions = await conn.fetchval(
             """SELECT COALESCE(SUM(times), 0) FROM ai_knowledge
                 WHERE kind = 'question' AND (created_at + INTERVAL '5 hours')::date = $1""", day)
-    return [dict(r) for r in rows], dict(month) if month else {}, int(questions or 0)
+    month = dict(month) if month else {}
+    month["providers"] = {r["provider"]: float(r["cost_usd"]) for r in by_provider}
+    return [dict(r) for r in rows], month, int(questions or 0)
+
+
+PROVIDER_NAMES = {"openai": "OpenAI", "elevenlabs": "ElevenLabs", "anthropic": "Anthropic", "gemini": "Gemini"}
+
+
+def provider_line(rows: list[dict], month: dict | None) -> str:
+    """Egasi, 2026-12-02: "ai xarajatlariga eleven labsnikini ham qo'shgin xar kunlik hisobotga" — xizmatlar
+    bo'yicha bugun va oy boshidan. ElevenLabs (ovozni eshitish) doim ko'rinadi, $0 bo'lsa ham."""
+    today: dict[str, float] = {}
+    for r in rows:
+        today[r.get("provider") or "openai"] = today.get(r.get("provider") or "openai", 0.0) + float(r["cost_usd"])
+    months = dict((month or {}).get("providers") or {})
+    names = ["openai", "elevenlabs"] + sorted(set(today) | set(months) - {"openai", "elevenlabs"})
+    parts = []
+    for p in names:
+        label = PROVIDER_NAMES.get(p, p)
+        part = f"{label} <b>${today.get(p, 0.0):.2f}</b>"
+        if p in months:
+            part += f" (oyda ${months[p]:.2f})"
+        parts.append(part)
+    return "🔌 " + " · ".join(parts)
 
 
 def usage_report_text(day, rows: list[dict], month: dict, questions: int,
@@ -4251,6 +4277,7 @@ def usage_report_text(day, rows: list[dict], month: dict, questions: int,
                              f"${float(row['cost_usd']):.2f}")
         else:
             lines.append(f"🧠 Model: <code>{html.escape(rows[0]['model'])}</code>")
+        lines.append(provider_line(rows, month))
     if month and int(month.get("requests") or 0):
         lines.append(f"📅 Oy boshidan: {int(month['requests'])} so'rov · "
                      f"{fmt_tokens(int(month['input_tokens']) + int(month['output_tokens']))} token · "
