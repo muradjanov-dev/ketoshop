@@ -32,7 +32,7 @@ class TextTest(unittest.TestCase):
             async def go():
                 with patch.object(channel_signature, "REQUIRED_CHANNEL_ID", CH):
                     return channel_signature.sign_method(await post_ask.add_line(SendMessage(chat_id=CH, text=text))).text
-            self.assertEqual(asyncio.run(go()), text + "\n\n" + channel_signature.SIGNATURE)
+            self.assertEqual(asyncio.run(go()), text + "\n\n" + channel_signature.SHARE + "\n" + channel_signature.SIGNATURE)
 
 
 class TickTest(unittest.TestCase):
