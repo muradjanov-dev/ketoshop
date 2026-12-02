@@ -1388,7 +1388,7 @@ async def _address_note_accepted(message: Message, state: FSMContext,
     data = await state.get_data()
     await state.update_data(address_note=note)
     in_tashkent = data.get("in_tashkent", False)
-    uzpost_fee = None if in_tashkent else await _uzpost_quote(message.chat.id, data)
+    uzpost_fee = await _uzpost_quote(message.chat.id, data)      # the post is on offer everywhere (2026-12-02)
 
     await state.set_state(CheckoutStates.waiting_delivery_method)
     await message.answer(
