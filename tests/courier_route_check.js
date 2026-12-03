@@ -26,13 +26,14 @@ function fn(name) {
 const src = [
   line('const KB_COORD_PREFIX_RE='),
   line('const KB_ROUTE_KEY='),
+  line('const KB_COURIER_METHODS='),
   'const KB_DELIVERY={bts:"📦 BTS"};',
   line('const KB_POS_TTL='),
   line('let KB_MY_POS='),
   "const KB_PHONE=true; let KB_VIEW='board';",
   'let KB_BOARD=null, KB_MAP=null, KB_ROUTE_LINE=null, KB_ME_MARKER=null, KB_ROUTE_NUM=new Map(), KB_ROUTE_OPEN=true;',
   ...['kbNavUrl', 'kbNavAttr', 'kbNavPins', 'kbMyPos', 'kbTgLocation', 'kbLocate', 'kbAppUrl', 'kbWidgetUrl', 'kbRouteLegs', 'kbMapWhere', 'kbMapPin',
-      'kbRouteLoad', 'kbRouteSave', 'kbRouteCandidates', 'kbRouteReady', 'kbDist', 'kbRouteStops', 'kbRouteMove',
+      'kbRouteLoad', 'kbRouteSave', 'kbRouteOurs', 'kbRouteCandidates', 'kbRouteReady', 'kbDist', 'kbRouteStops', 'kbRouteMove',
       'kbRouteSkip', 'kbRouteRender'].map(fn),
   ...(html.includes('function kbOpenRoute(') ? [fn('kbOpenRoute')] : []),
   html.slice(html.indexOf("$('#kbView').addEventListener('click'"),
@@ -93,7 +94,9 @@ const others = [
   card(4, 'ready', 41.32, 69.22, { delivery_method: 'pickup' }),
   card(5, 'ready', null, null, { address: 'Chilonzor 5' }),
   card(6, 'delivered', 41.33, 69.23),
-  card(7, 'ready', 40.33, 67.97, { delivery_method: 'bts' }),   // regional parcel — still a stop
+  card(7, 'ready', 40.33, 67.97, { delivery_method: 'bts', in_zone: false }),   // regional parcel — not a stop (2026-12-03)
+  card(10, 'ready', 41.36, 69.31, { delivery_method: 'yandex_taxi', in_zone: true }),   // Yandex — not the courier's
+  card(11, 'ready', 41.50, 69.60, { in_zone: false }),                            // courier order far out — not a stop
   card(8, 'cancelled', 41.34, 69.25),
 ];
 api.setBoard(board([A, B, C, ...others]));
@@ -129,7 +132,7 @@ out.legLinks = (box.innerHTML.match(/rtext=~[^"&]*/g) || []).map(s => s.split('~
 out.mainRouteLinks = (box.innerHTML.match(/class="btn btn-p btn-sm"/g) || []).length;
 
 // ready orders exist but none to drive to → the panel says why, never vanishes
-api.setBoard(board([others[0], others[1]]));
+api.setBoard(board([others[0], others[1], others[3], others[5]]));
 api.kbRouteRender();
 out.noStopHidden = box.hidden;
 out.noStopHtml = box.innerHTML;

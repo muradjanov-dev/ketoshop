@@ -35,6 +35,7 @@ import logging
 import re
 from datetime import datetime, timedelta
 
+import courier_zone
 import database
 import mystery_gift
 import payment_state
@@ -204,6 +205,16 @@ def _history(order: dict) -> dict | None:
             "cancelled": int(order.get("hist_cancelled") or 0)}
 
 
+def _in_zone(lat, lng) -> bool | None:
+    """True / False for a pin, None without one."""
+    try:
+        if lat is None or lng is None:
+            return None
+        return bool(courier_zone.courier_ok(float(lat), float(lng)))
+    except (TypeError, ValueError):
+        return None
+
+
 def _card(order: dict) -> dict:
     items = _parse_items(order.get("items"))
     total = float(order.get("total") or 0)
@@ -226,6 +237,9 @@ def _card(order: dict) -> dict:
         "post_office": order.get("post_office"),
         "latitude": _coord(order.get("latitude")),
         "longitude": _coord(order.get("longitude")),
+        # Ketoshop kuryeri boradigan hududda (Toshkent + courier_zone.MAX_KM_OUTSIDE) —
+        # marshrut faqat shularni oladi (egasi, 2026-12-03).
+        "in_zone": _in_zone(order.get("latitude"), order.get("longitude")),
         "delivery_method": order.get("delivery_method"),
         "payment_method": order.get("payment_method"),
         # AI karta buyurtmasi: 'unpaid' / 'cheque' — doskada "❗ To'lanmagan"

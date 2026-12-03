@@ -6061,10 +6061,12 @@ const KB_MARKERS=new Map();
 /* ===== Marshrut (owner, 2026-11-01: "hamma buyurtmalar (tayyor bo'lganlar)
    navigatsiyasini chizib bersin, ... birinchi qayerga borishni almashtira
    olishi kerak") =====
-   Every active order with a pin is a stop (owner, 2026-11-02) — BTS /
-   EMU / UzPost / Taxi too (owner, same day: "barcha tayyor statusidagi";
-   with those left out the panel vanished whenever only regional orders were
-   ready). Only pickup stays out: nobody drives anywhere. The order is the courier's:
+   Since 2026-12-03 (owner: "navigatorni faqat toshkent ichidagi buyurtmalarga
+   qilgin ... hozir esa viloyatlarni ham qo'shib yuboryapsan") a stop is an
+   active order the Ketoshop courier carries (no pickup, Yandex, UzPost, BTS,
+   EMU) with a pin inside the courier zone (card.in_zone — Tashkent and
+   courier_zone.MAX_KM_OUTSIDE around it). The panel says what stayed out.
+   The order is the courier's:
    ▲▼ move a stop, ✕ leaves it out, ↺ goes back to the automatic order — the
    longest-waiting first, then always the nearest next. It is kept in this
    phone's localStorage, so the 12-second refresh never reshuffles it: new
@@ -6082,10 +6084,12 @@ function kbRouteLoad(){
   }catch(e){return {order:[],skip:[],manual:false};}
 }
 function kbRouteSave(st){try{localStorage.setItem(KB_ROUTE_KEY,JSON.stringify(st));}catch(e){}}
+const KB_COURIER_METHODS=['self','courier','',null,undefined];
+function kbRouteOurs(c){return KB_COURIER_METHODS.includes(c.delivery_method)&&c.in_zone!==false;}
 function kbRouteCandidates(){
   const out=[];
   for(const c of kbRouteReady()){
-    if(c.delivery_method==='pickup')continue;
+    if(!kbRouteOurs(c))continue;
     const pin=kbMapPin(c);
     if(pin)out.push({c,pin});
   }
@@ -6239,10 +6243,14 @@ function kbRouteRender(){
   if(!stops.length&&!skipped.length&&!ready.length){box.hidden=true;box.innerHTML='';return;}
   box.hidden=false;
   if(!stops.length&&!skipped.length){
-    const pickup=ready.filter(c=>c.delivery_method==='pickup').length, nopin=ready.length-pickup;
+    const pickup=ready.filter(c=>c.delivery_method==='pickup').length;
+    const away=ready.filter(c=>c.delivery_method!=='pickup'&&!kbRouteOurs(c)).length;
+    const nopin=ready.length-pickup-away;
     box.innerHTML=`<div class="hd"><span class="ttl">🧭 Marshrut · 0 ta manzil</span></div>
-      <div class="pos">Faol buyurtmalar bor, lekin yo’lga chiqadiganlari yo’q:
-        ${[pickup?`${pickup} tasi do’kondan olib ketiladi`:'',nopin?`${nopin} tasida xaritadagi nuqta (lokatsiya) yo’q`:'']
+      <div class="pos">Faol buyurtmalar bor, lekin kuryer yo’lga chiqadiganlari yo’q:
+        ${[pickup?`${pickup} tasi do’kondan olib ketiladi`:'',
+           away?`${away} tasi pochta, Yandex yoki Toshkentdan tashqarida`:'',
+           nopin?`${nopin} tasida xaritadagi nuqta (lokatsiya) yo’q`:'']
           .filter(Boolean).join(', ')}.</div>`;
     return;
   }
