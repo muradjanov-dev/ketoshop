@@ -8262,7 +8262,7 @@ const Assistant = (() => {
 
   function productCard(c) {
     const price = c.discount_percent > 0 && c.original_price > c.price
-      ? som(c.price) + '<s>' + formatPrice(c.original_price) + '</s>' : som(c.price);
+      ? '<s>' + formatPrice(c.original_price) + '</s> → ' + som(c.price) : som(c.price);   // avval asl narx (2026-12-02)
     return '<div class="asst-card asst-prod" data-pid="' + c.id + '">' + img(c.photo_url) +
       '<div class="asst-prod-body"><div class="asst-prod-name">' + escapeHtml(c.name || '') + '</div>' +
       '<div class="asst-prod-price">' + price + (c.unit ? ' <span class="asst-oos">/ ' + escapeHtml(c.unit) + '</span>' : '') + '</div>' +

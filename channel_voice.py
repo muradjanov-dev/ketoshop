@@ -220,7 +220,8 @@ async def rewrite(original: str, kind: str, limit: int = 4096) -> str:
         logger.info("channel voice (%s, %s): template kept — %s", kind, name, "; ".join(issues))
         return original
     logger.info("channel voice (%s): %s, %d → %d chars", kind, name, _visible(original), _visible(new))
-    return new
+    import price_order
+    return price_order.fix(new)                          # chegirma: avval asl narx (egasi, 2026-12-02)
 
 
 # ──────────────────────────────── /kanal_ovoz ───────────────────────────────

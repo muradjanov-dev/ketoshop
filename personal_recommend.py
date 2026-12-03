@@ -68,6 +68,10 @@ def build_viewed_product_message(lang: str, product: dict, cycle: int) -> str:
     price = database.effective_price(product["price"], discount, product.get("discount_until"))
     price_str = f"{int(price):,}".replace(",", " ")
     price_line = f"💰 Narxi: <b>{price_str} so'm</b>" if lang != "ru" else f"💰 Цена: <b>{price_str} сум</b>"
+    if discount:                                     # avval asl narx (egasi, 2026-12-02)
+        was = f"{int(product['price']):,}".replace(",", " ")
+        price_line = (f"💰 Narxi: <s>{was}</s> → <b>{price_str} so'm</b> 🔥−{int(discount)}%" if lang != "ru"
+                      else f"💰 Цена: <s>{was}</s> → <b>{price_str} сум</b> 🔥−{int(discount)}%")
 
     lines = [intro, f"<b>{html.escape(name)}</b>"]
     if desc:

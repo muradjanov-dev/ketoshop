@@ -494,6 +494,8 @@ async def main():
     # (24 soat ichida); izohlar tokeni bo'lmasa jim. /ig_direct off — to'xtatish.
     from ig_direct import loop as ig_direct_loop
     asyncio.create_task(ig_direct_loop(bot))
+    from price_order import loop as price_order_loop          # chegirmalar keshi: AI javobida avval asl narx
+    asyncio.create_task(price_order_loop())
     from ig_direct import fast_loop as ig_direct_fast_loop      # davom etayotgan suhbatlarga darhol javob
     asyncio.create_task(ig_direct_fast_loop(bot))
     # 🔁 AI ishlamay qolgan paytdagi javobsiz bot/guruh savollariga — AI qaytgach

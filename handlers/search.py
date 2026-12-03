@@ -141,7 +141,8 @@ async def _show_search_results(message: Message, query: str, lang: str, page: in
             discount, unit_price = bot_discount.shown_percent(p["price"], bot_price), bot_price
         price_str = f"{int(unit_price):,}".replace(",", " ")
         if discount > 0:
-            price_str += f" 🔥-{discount}%"
+            # Avval asl narx (egasi, 2026-12-02).
+            price_str = f"<s>{int(p['price']):,}</s> → ".replace(",", " ") + price_str + f" 🔥-{discount}%"
         prod_name = localize_product_text(p.get("name"), p.get("name_ru"), lang)
         text += get_text("search_item", lang,
             i=i,

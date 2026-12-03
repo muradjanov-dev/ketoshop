@@ -122,6 +122,10 @@ TEXTS = {
               "📏 Единица: {unit}\n"
               "✅ В наличии: {available}",
     },
+    "product_discount_short": {
+        "uz": "🔥 <b>−{percent}%</b> · 💚 <b>{saved} so'm tejaysiz</b>",
+        "ru": "🔥 <b>−{percent}%</b> · 💚 <b>экономия {saved} сум</b>",
+    },
     "product_discount_line": {
         "uz": "🔥 <b>−{percent}%</b> · 💚 <b>{saved} so'm tejaysiz</b>\n"
               "<s>{old}</s> → <b>{new} so'm</b>",

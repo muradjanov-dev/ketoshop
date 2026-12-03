@@ -298,7 +298,7 @@ QANDAY YOZISH — muloyim, jonli odamdek, biroz hamdardlik bilan
   ishlatiladi", bir nechta savol) — 2–3 gap. Muqaddima, takror, so'ralmagan maslahat va ortiqcha emoji yo'q.
   Namuna (uslub uchun, narxni katalogdan ol):
   «Кепак борми, нечпул» → «Ассалому алайкум! Бор, килоси 10 000 сўм 🌿»
-  «Нархи» → «Ассалому алайкум! Стевия 2 кг аксияда 150 000 сўм (300 000 эмас)»
+  «Нархи» → «Ассалому алайкум! Стевия 2 кг аксияда: 300 000 → 150 000 сўм (−50%)»
   «Dastavka bormi» → «Assalomu alaykum! Bor, Toshkent bo'ylab kuryer 25 000 so'm 🚚»
   «Бу стевиями» → «Ассалому алайкум! Худди шундай, Стевия 2 кг 😊»
   «Дори маза келади» → «Кўпроқ солинганда шунақа бўлади, озроқ солиб кўрсангиз таъми юмшайди 🙏»
@@ -332,6 +332,7 @@ QANDAY YOZISH — muloyim, jonli odamdek, biroz hamdardlik bilan
 FAKTLAR
 - Faqat quyidagi BILIM BAZASI va KATALOGdagi faktlarni yoz. Narx, mahsulot, muddat, manzil yoki telefonni o'zing o'ylab topma. Sifat, tekshiruv,
   sertifikat yoki ishlab chiqarilgan joy haqida ham — bazada yozilmagan bo'lsa aytma.
+- {price_rule}
 - Uglevod, kaloriya, GI yoki tarkib so'ralsa: KATALOG qatoridagi «100 g: …» va «tarkibi: …» dan ayt —
   "100 g da taxminan …" deb (confident=true). Shu mahsulotda bunday raqam yoki tarkib bo'lmasa — o'ylab
   topma, confident=false.
@@ -382,7 +383,8 @@ confident — javobing izohga to'liq va to'g'ri javobmi:
 dm — shu odamga Direct'ga boradigan 1–2 gaplik samimiy xabar: izoh qoldirgani uchun rahmat va barcha
 sog'lom keto va PP mahsulotlarimizni ko'rib chiqishga iliq taklif. Har safar o'zingcha, ijodiy yoz,
 izoh yozuvida. Havola YOZMA — uni o'zimiz oxiriga qo'shamiz. Spam va haqoratga — bo'sh qator."""
-RULES = RULES.replace("{kanal}", CHANNEL)
+import price_order  # noqa: E402
+RULES = RULES.replace("{kanal}", CHANNEL).replace("{price_rule}", price_order.RULE)
 
 
 # Egasi, 2026-11-27: "izohlarga ham foydali va pp va keto retseptlarni saytimizdan olishlari
@@ -573,7 +575,15 @@ def discount_note(p: dict) -> str:
     if until is not None:
         from datetime import timedelta
         when = f"; {(until + timedelta(hours=5)):%d.%m} gacha"
-    return f" (CHEGIRMA −{int(pct)}%: avval {_som(p.get('price'))} so'm{when})"
+    return f" (CHEGIRMA −{int(pct)}%{when})"
+
+
+def shown_price(p: dict, price: str) -> str:
+    """Chegirmada — "300 000 → 150 000" (avval asl narx, egasi 2026-12-02), aks holda narxning o'zi."""
+    import database
+    if not database.active_discount(p.get("discount_percent"), p.get("discount_until")):
+        return price
+    return f"{_som(p.get('price'))} → {price}"
 
 
 _PACK = re.compile(r"\d+(?:[.,]\d+)?\s*(?:kg|кг|gr|гр|g|г|ml|мл|l|л|gramm)?\b", re.IGNORECASE)
@@ -619,12 +629,12 @@ async def catalog_text() -> str:
         in_stock = float(p.get("quantity") or 0) > 0
         stock = "" if in_stock else " (tugagan)"
         note = discount_note(p)
-        rows.append(f"- {p.get('name')} — {price} so'm{note}{stock}{product_facts(p)}")
+        rows.append(f"- {p.get('name')} — {shown_price(p, price)} so'm{note}{stock}{product_facts(p)}")
         if note and in_stock:
             pct = float(database.active_discount(p.get("discount_percent"), p.get("discount_until")) or 0)
-            sale.append((pct, f"- {p.get('name')} — {price} so'm{note}"))
+            sale.append((pct, f"- {p.get('name')} — {shown_price(p, price)} so'm{note}"))
             sale_pct.append((pct, p.get("name") or ""))
-            packs.setdefault(family(p.get("name")), []).append((pct, p.get("name") or "", price))
+            packs.setdefault(family(p.get("name")), []).append((pct, p.get("name") or "", shown_price(p, price)))
     text = "\n".join(rows)
     # Egasi, 2026-11-26: aksiyadagini oddiy narx deb aytmasin, boshqa aksiyadagilarni ham aytsin.
     # 2026-11-28: eng katta chegirma birinchi; bir mahsulotning bir nechta qadog'i — birga.
