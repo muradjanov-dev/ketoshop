@@ -59,8 +59,8 @@ SECTIONS: list[dict] = [
                    "oshiriladi.",
              "ru": "Заказ можно отменить в статусе «В ожидании» или «Подтверждён». Возврат и обмен товара — в "
                    "соответствии с законодательством о защите прав потребителей."},
-            {"uz": "Yandex Taxi, UzPost, BTS va EMU orqali yetkazishda narx va muddat shu xizmatlar tariflariga ko'ra.",
-             "ru": "При доставке через Yandex Taxi, UzPost, BTS и EMU цена и сроки — по тарифам этих служб."},
+            {"uz": "Yandex Taxi, UzPost va BTS orqali yetkazishda narx va muddat shu xizmatlar tariflariga ko'ra.",
+             "ru": "При доставке через Yandex Taxi, UzPost и BTS цена и сроки — по тарифам этих служб."},
         ],
     },
     {

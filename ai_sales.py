@@ -186,7 +186,7 @@ SHOP_PLACE = f"{SHOP_STREET} (mo'ljal: {SHOP_LANDMARK})"
 # Mijoz tanlaydigan yetkazish -> bazadagi delivery_method. Tugmali checkout
 # bilan bir xil to'plam (keyboards.delivery_method_keyboard).
 DELIVERY = {"toshkent_kuryer": "self", "olib_ketish": "pickup", "yandex_taxi": "yandex_taxi",
-            "uzpost": uzpost.METHOD, "bts": "bts", "emu": "emu"}
+            "uzpost": uzpost.METHOD, "bts": "bts"}            # EMU dropped 2026-12-03
 # Naqd faqat shu ikkisida — kuryerga yoki do'konda qo'lma-qo'l. Qolganida karta oldindan.
 CASH_OK = {"self", "pickup"}
 
@@ -1217,7 +1217,7 @@ def _shop_knowledge() -> str:
         "taxminiy narxni. Savat yoki ro'yxat summasini aytganda 'savatingizdagi mahsulotlar bilan "
         "yetkazish ~X so'm, jami ~Y so'm' de — uni '1 kg gacha' tarifi deb aralashtirma. "
         "Mahsulot va yetkazish puli faqat karta orqali oldindan.\n"
-        "- BTS yoki EMU pochtasi orqali ham bo'ladi (har qayerga): pochta haqi pochtaga alohida "
+        "- BTS pochtasi orqali ham bo'ladi (har qayerga): pochta haqi pochtaga alohida "
         "to'lanadi, mahsulot puli faqat karta orqali oldindan. Muddatini pochta belgilaydi — "
         "aniq kun va'da qilma.\n"
         f"- Do'kondan o'zi olib ketish: BEPUL. Manzil: {SHOP_PLACE}, havola: "
@@ -1231,7 +1231,7 @@ def _shop_knowledge() -> str:
         "  🏪 Do'kondan olib ketish — bepul\n"
         f"  📮 UzPost (har qayerga) — ~{_fmt(first_kg)} so'mdan (og'irlikka qarab), 1 ish kunida "
         "pochta bo'limiga\n"
-        "  📦 BTS / EMU pochtasi (har qayerga) — pochta haqi alohida\n"
+        "  📦 BTS pochtasi (har qayerga) — pochta haqi alohida\n"
         "  🚖 Toshkentda Yandex Taxi — yo'l haqi haydovchiga\n"
         "- DO'KON MANZILI: mijoz do'kon/ofis qayerda, manzilingiz, adres, lokatsiya, qanday "
         f"borsa bo'ladi deb so'rasa — manzilni TO'LIQ ayt: {SHOP_STREET}, mo'ljal: "
@@ -1501,7 +1501,7 @@ def _sales_rules() -> str:
         "- RASMIYLASHTIRISH — MAKSIMAL SODDA (egasi, 2026-10-16). Savatdan keyin atigi 3 ta "
         "qisqa qadam, har xabarda bitta savol:\n"
         "  1) QANDAY OLASIZ? — yetkazish usullarini narxi bilan bitta ro'yxatda ber (pastdagi "
-        "ro'yxat). Toshkentdan tashqarida bo'lsa — UzPost (narxi bilan), BTS yoki EMU pochta; "
+        "ro'yxat). Toshkentdan tashqarida bo'lsa — UzPost (narxi bilan) yoki BTS pochta; EMU yo'q; "
         "UzPost ni birinchi qo'y.\n"
         "  2) RAQAM VA LOKATSIYA — lokatsiya_tugmasi ni chaqir va 'pastdagi tugmalar bilan "
         "raqamingiz va lokatsiyangizni yuboring' de. Do'kondan olib ketishda — faqat raqam. "
@@ -1880,7 +1880,7 @@ _TOOL_SPECS = [
                 "yetkazish": {"type": "string", "enum": list(DELIVERY),
                               "description": "Toshkentda toshkent_kuryer, olib_ketish "
                                              "(do'kondan, bepul) yoki yandex_taxi; viloyatda "
-                                             "uzpost (narxi buyurtmaga qo'shiladi), bts yoki emu"},
+                                             "uzpost (narxi buyurtmaga qo'shiladi) yoki bts"},
                 "oldingi_manzil": {"type": "boolean",
                                    "description": "Mijoz MIJOZ XOTIRASI dagi oxirgi buyurtma "
                                                   "manzili va raqamiga yetkazishni tasdiqladi"},
@@ -2312,7 +2312,7 @@ async def _tool_cart(user_id: int) -> str:
     lines.append(f"Toshkent kuryeri bilan: yetkazish {'BEPUL' if fee <= 0 else _fmt(fee) + ' so' + chr(39) + 'm'}"
                  f" -> JAMI {_fmt(total)} so'm")
     lines.append(_uzpost_line(items, subtotal))
-    lines.append(f"Yandex Taxi yoki viloyat (BTS/EMU) bilan: mahsulotlar uchun {_fmt(subtotal)} so'm "
+    lines.append(f"Yandex Taxi yoki BTS pochta bilan: mahsulotlar uchun {_fmt(subtotal)} so'm "
                  "karta orqali oldindan, yetkazish haqi taksi yoki pochtaga alohida")
     hints = [free_delivery_hint(before_bot, "uz") if fee > 0 else ""]
     try:
@@ -2505,8 +2505,8 @@ async def _tool_card(message: Message, args: dict) -> str:
                 "buyurtma berishni taklif qil.")
     delivery = DELIVERY.get((args.get("yetkazish") or "").strip().lower())
     if not delivery:
-        return ("Xato: yetkazish turi toshkent_kuryer, olib_ketish, yandex_taxi, uzpost, bts "
-                "yoki emu bo'lishi kerak.")
+        return ("Xato: yetkazish turi toshkent_kuryer, olib_ketish, yandex_taxi, uzpost yoki bts "
+                "bo'lishi kerak (EMU yo'q).")
     if not await database.get_cart(user_id):
         return "Xato: savat bo'sh — avval mahsulotni savatga_qoshish bilan qo'sh."
 
@@ -2563,7 +2563,7 @@ async def _tool_card(message: Message, args: dict) -> str:
     in_tashkent = lat is not None and lng is not None and _is_tashkent(float(lat), float(lng))
     if delivery == "self" and lat is not None and not in_tashkent:
         return (f"Xato: lokatsiya Toshkent shahridan {courier_zone.MAX_KM_OUTSIDE} km dan uzoqda — Ketoshop kuryeri faqat Toshkent "
-                "bo'ylab. Viloyatga UzPost (narxi bilan), BTS yoki EMU pochtani taklif qil.")
+                "bo'ylab. Viloyatga UzPost (narxi bilan) yoki BTS pochtani taklif qil.")
     post_office, far = None, False
     if delivery == uzpost.METHOD:
         # Tugmali checkout bilan bir xil (handlers/cart.process_delivery_method):
@@ -4999,7 +4999,7 @@ async def on_location(message: Message, bot: Bot, state: FSMContext | None = Non
                      f"{_fmt(courier_zone.PER_KM)} = {_fmt(SELF_DELIVERY_FEE_ + km * courier_zone.PER_KM)} so'm; "
                      "buni mijozga OLDINDAN ayt")
         else:
-            where = "Toshkentdan uzoqda (viloyat) — kuryer bormaydi, UzPost/BTS/EMU"
+            where = "Toshkentdan uzoqda (viloyat) — kuryer bormaydi, UzPost/BTS"
     except Exception:
         where = "hududi noma'lum"
     # Koordinata modelga kerak emas (mijozga "41.311081, 69.240562" deb o'qib berardi) —

@@ -12008,7 +12008,7 @@ function renderUzpostOffice() {
 
 function renderDeliveryOptions(inTashkent) {
   // The post everywhere (owner, 2026-12-02); the courier and Yandex where the courier goes.
-  const post = [['uzpost', 'delUzpost'], ['bts', 'delBts'], ['emu', 'delEmu']];
+  const post = [['uzpost', 'delUzpost'], ['bts', 'delBts']];   // EMU dropped 2026-12-03
   const opts = inTashkent ? [['self', 'delSelf'], ['yandex_taxi', 'delYandexTaxi']].concat(post) : post;
   const container = document.getElementById('delivery-options');
   container.innerHTML = opts.map(([code, key], i) =>

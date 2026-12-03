@@ -193,8 +193,9 @@ class PageTest(unittest.TestCase):
 
     def test_form_offers_the_bots_choices(self):
         form = PAGE[PAGE.index('id="moModal"'):PAGE.index("</form>", PAGE.index('id="moModal"'))]
-        for code in (*manual_order.PAYMENTS, *manual_order.DELIVERIES, *manual_order.STATUSES):
+        for code in (*manual_order.PAYMENTS, *manual_order.OFFERED_DELIVERIES, *manual_order.STATUSES):
             self.assertIn(f'value="{code}"', form)
+        self.assertNotIn('value="emu"', form)                  # EMU dropped 2026-12-03
 
 
 SLICE = PAGE[PAGE.index("const MO={lines:[]"):PAGE.index("/* ===== modals ===== */")]

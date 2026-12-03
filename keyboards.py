@@ -395,7 +395,7 @@ def delivery_method_keyboard(lang: str, in_tashkent: bool,
     """In Tashkent: Ketoshop's own courier (cash/online, flat fee) or Yandex Taxi
     (online only). Outside: UzPost «Bir Qadam» first — the one with a price
     we can name up front, shown on the button (uzpost.py, 2026-10-24) — then
-    the courier services (BTS, EMU).
+    BTS (EMU dropped 2026-12-03).
 
     Yandex Market was dropped from the offer on 2026-09-18. Its label stays in
     locales so the orders already placed with it still read correctly in the
@@ -404,7 +404,8 @@ def delivery_method_keyboard(lang: str, in_tashkent: bool,
     # chiqmayapti, tezda barcha joyda fix qil" — a buyer in Chirchiq, inside the
     # courier zone, saw only the courier and Yandex); the courier and Yandex only
     # where the courier goes.
-    post = [("uzpost", "btn_delivery_uzpost"), ("bts", "btn_delivery_bts"), ("emu", "btn_delivery_emu")]
+    # EMU is no longer offered (owner, 2026-12-03); old 'emu' orders still read as EMU.
+    post = [("uzpost", "btn_delivery_uzpost"), ("bts", "btn_delivery_bts")]
     options = ([("self", "btn_delivery_self"), ("yandex_taxi", "btn_delivery_yandex_taxi")] if in_tashkent else []) + post
     buttons = []
     for code, label_key in options:

@@ -159,14 +159,14 @@ class CheckoutWiringTest(unittest.TestCase):
         from keyboards import delivery_method_keyboard
         out = delivery_method_keyboard("uz", in_tashkent=False, uzpost_fee=21_000).inline_keyboard
         self.assertEqual([r[0].callback_data for r in out[:3]],
-                         ["delivery:uzpost", "delivery:bts", "delivery:emu"])
+                         ["delivery:uzpost", "delivery:bts", "main_menu"])   # EMU dropped 2026-12-03
         self.assertEqual(out[0][0].text, "📮 UzPost — 1 kunda, ~21 000 so'm")
         plain = delivery_method_keyboard("ru", in_tashkent=False).inline_keyboard
         self.assertEqual(plain[0][0].text, "📮 UzPost (за 1 день)")
         town = delivery_method_keyboard("uz", in_tashkent=True, uzpost_fee=21_000).inline_keyboard
         # 2026-12-02: the post everywhere — inside the courier zone after the courier and Yandex
         self.assertEqual([r[0].callback_data for r in town][:5],
-                         ["delivery:self", "delivery:yandex_taxi", "delivery:uzpost", "delivery:bts", "delivery:emu"])
+                         ["delivery:self", "delivery:yandex_taxi", "delivery:uzpost", "delivery:bts", "main_menu"])
 
     def test_texts_in_each_language(self):
         from handlers.cart import uzpost_office_text, order_thanks_text
