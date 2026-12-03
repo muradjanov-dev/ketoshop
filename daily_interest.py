@@ -118,7 +118,8 @@ def build_message(product: dict, lang: str, cycle: int, promo: dict | None,
     price_label = _PRICE_LABEL["ru" if lang == "ru" else "uz"]
     price_line = f"{price_label} <b>{_fmt(price)} {currency}</b>"
     if discount:
-        price_line += f"  <s>{_fmt(product['price'])}</s>  🔥−{int(discount)}%"
+        # Avval asl narx (egasi, 2026-12-02).
+        price_line = f"{price_label} <s>{_fmt(product['price'])}</s> → <b>{_fmt(price)} {currency}</b>  🔥−{int(discount)}%"
     lines.append(price_line)
     if float(product.get("quantity") or 0) <= 0:
         lines.append(_loc(_OUT_OF_STOCK, lang))

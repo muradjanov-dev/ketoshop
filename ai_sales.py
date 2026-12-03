@@ -132,6 +132,7 @@ import ai_memory
 import ai_stats
 import ai_tone
 import off_topic
+import price_order
 import cheque_confirm
 import customer_portrait
 import pack_math
@@ -893,7 +894,8 @@ async def _catalog_text() -> str:
             continue  # tugagan mahsulotni ko'rsatmaymiz — va'da berib bo'lmaydi
         discount = database.active_discount(p.get("discount_percent"), p.get("discount_until"))
         price = database.effective_price(float(p["price"]), discount, p.get("discount_until"))
-        badge = f" (asl narxi {_fmt(p['price'])}, -{discount}%)" if discount else ""
+        badge = f" (chegirma -{discount}%)" if discount else ""
+        shown = f"{_fmt(p['price'])} → {_fmt(price)}" if discount else _fmt(price)   # avval asl narx (2026-12-02)
         low = " | kam qoldi" if stock < LOW_STOCK_THRESHOLD else ""
         family = ""
         if product_descriptions is not None:
@@ -914,7 +916,7 @@ async def _catalog_text() -> str:
         name_ru = (p.get("name_ru") or "").strip()
         ru = f" (ru: {name_ru})" if name_ru and name_ru != p["name"] and _CYR_CHAR.search(name_ru) else ""
         by_category.setdefault(category, []).append(
-            f"{p['id']} | {p['name']}{ru} | {_fmt(price)} so'm / {_pack_label(p.get('unit'))}{badge}"
+            f"{p['id']} | {p['name']}{ru} | {shown} so'm / {_pack_label(p.get('unit'))}{badge}"
             f"{family}{low}"
         )
 
@@ -1626,6 +1628,7 @@ def _sales_rules() -> str:
         "to'g'ri ovqatlanish, shakarsiz/unsiz pishiriq va retseptlar, buyurtma, yetkazish, to'lov, "
         "do'kon manzili, Keto tangachalar, saytimizdagi bilim o'yinlari va aksiyalar. Salom, rahmat, 'qalaysiz' kabi qisqa iliq "
         "gapga ham javob ber.\n"
+        "- " + price_order.RULE + "\n"
         "- O'YINLAR bizniki: saytdagi «Bilim o'yinlari» bo'limi (jumboq, hikoya, xarita va boshqalar; natijaga "
         "Keto beriladi). 'O'yin ochilmayapti', 'o'ynashga bermayapsiz' — rad etma: saytni yopib qayta ochib "
         "ko'rishni taklif qil, bo'lmasa raqamimizni ber.\n"
@@ -1935,7 +1938,7 @@ async def _tool_info(user_id: int, args: dict) -> str:
     unit = product.get("unit") or "dona"
     await _remember_quiet(user_id, "interest", product["name"], product_id)
     composition = (product.get("composition") or "").strip()
-    return (f"{product['name']} — {_fmt(price)} so'm / {unit}"
+    return (f"{product['name']} — {(_fmt(product['price']) + ' → ') if discount else ''}{_fmt(price)} so'm / {unit}"
             + (f" (chegirma -{discount}%)" if discount else "")
             + (f", qoldiq {stock:g}" if stock > 0 else ", HOZIR TUGAGAN")
             + "\n" + (_strip_html(description) or "Tavsif yo'q — katalogdagi ma'lumotga tayan.")
@@ -2255,8 +2258,8 @@ async def _tool_quote(user_id: int, args: dict) -> str:
         total += line_total
         parcel.append({"name": product["name"], "quantity": qty, "unit": product.get("unit")})
         unit = _pack_label(product.get("unit"))
-        lines.append(f"- {product['name']} — {qty:g} {unit} × {_fmt(price)} = {_fmt(line_total)} so'm"
-                     + (f" (chegirma -{discount}%, asl narxi {_fmt(product['price'])})" if discount else ""))
+        lines.append(f"- {product['name']} — {qty:g} {unit} × {(_fmt(product['price']) + ' → ') if discount else ''}"
+                     f"{_fmt(price)} = {_fmt(line_total)} so'm" + (f" (chegirma -{discount}%)" if discount else ""))
         stock = float(product.get("quantity") or 0)
         if qty > stock:
             notes.append(f"{product['name']}: omborda atigi {stock:g} {unit} bor")

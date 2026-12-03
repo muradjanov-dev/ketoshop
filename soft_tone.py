@@ -126,5 +126,7 @@ def apply(reply: str, customer_text: str | None = None) -> str:
     import ai_examples
     import thanks_only
     import off_topic
+    import price_order
+    reply = price_order.fix(reply)                       # chegirma: avval asl narx (egasi, 2026-12-02)
     reply = off_topic.drop_wow(ai_examples.without_placeholders(reply))
     return soften(game_help(thanks_only.apply(reply), customer_text))

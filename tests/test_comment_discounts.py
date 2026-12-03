@@ -32,7 +32,7 @@ class DiscountCatalogTest(unittest.TestCase):
         with patch.object(database, "admin_list_products", AsyncMock(return_value=self.products)):
             text = asyncio.run(comment_ai.catalog_text())
         day = (self.until + timedelta(hours=5)).strftime("%d.%m")
-        self.assertIn(f"- Bodom uni 500gr — 80 000 so'm (CHEGIRMA −20%: avval 100 000 so'm; {day} gacha)", text)
+        self.assertIn(f"- Bodom uni 500gr — 100 000 → 80 000 so'm (CHEGIRMA −20%; {day} gacha)", text)
         self.assertIn("- Kepak — 10 000 so'm", text)
         self.assertNotIn("Kepak — 10 000 so'm (CHEGIRMA", text)
         sale = text.split("CHEGIRMADAGILAR")[1]

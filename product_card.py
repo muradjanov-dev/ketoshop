@@ -106,7 +106,9 @@ async def build_caption(product: dict, lang: str, rate: float | None,
     text = get_text("product_card", lang,
         name=html.escape(name or "", quote=False),
         description=html.escape(desc, quote=False) + composition_block,
-        price=f"{int(final_price):,}".replace(",", " "),
+        # Chegirmada avval asl narx (egasi, 2026-12-02: "odamlar chegirmani his qilishlari uchun").
+        price=(f"<s>{int(product['price']):,}</s> → <b>{int(final_price):,}</b>".replace(",", " ") if discount > 0
+               else f"{int(final_price):,}".replace(",", " ")),
         unit=get_display_unit(product["unit"], lang),
         available=product["quantity"],
         seller=html.escape(seller_name, quote=False),
@@ -118,7 +120,7 @@ async def build_caption(product: dict, lang: str, rate: float | None,
         text = text.replace("\n\n", f"\n\n💡 <i>{_html.escape(tip, quote=False)}</i>\n\n", 1)
 
     if discount > 0:
-        text += "\n" + get_text("product_discount_line", lang,
+        text += "\n" + get_text("product_discount_short", lang,
             percent=discount,
             old=f"{int(product['price']):,}".replace(",", " "),
             new=f"{int(final_price):,}".replace(",", " "),
