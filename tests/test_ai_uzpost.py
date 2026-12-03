@@ -66,8 +66,10 @@ class KnowledgeTest(unittest.TestCase):
         self.assertIn("posilka 1 kg gacha ~18 000 so'm", text)       # 15 000 tarif + 3 000
         self.assertIn("har keyingi kg +3 000 so'm", text)
         self.assertIn("+7 000 so'm", text)                           # Qoraqalpog'iston, Xorazm, Surxondaryo
-        self.assertLess(text.index("📮 UzPost (har qayerga)"), text.index("📦 BTS / EMU pochtasi (har qayerga)"))
-        self.assertIn("UzPost (narxi bilan), BTS yoki EMU", ai_sales._sales_rules())
+        self.assertLess(text.index("📮 UzPost (har qayerga)"), text.index("📦 BTS pochtasi (har qayerga)"))
+        self.assertNotIn("EMU pochtasi", text)                      # EMU dropped 2026-12-03
+        self.assertIn("UzPost (narxi bilan) yoki BTS pochta; EMU yo'q", ai_sales._sales_rules())
+        self.assertNotIn("emu", ai_sales.DELIVERY)
 
     def test_the_card_tool_accepts_uzpost(self):
         self.assertEqual(ai_sales.DELIVERY["uzpost"], uzpost.METHOD)

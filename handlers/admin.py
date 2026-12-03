@@ -3521,8 +3521,7 @@ async def manual_payment(callback: CallbackQuery, state: FSMContext):
         ("pickup", "btn_delivery_pickup"),
         ("yandex_taxi", "btn_delivery_yandex_taxi"),
         # Yandex Market retired 2026-09-18 — see keyboards.delivery_method_keyboard
-        ("bts", "btn_delivery_bts"),
-        ("emu", "btn_delivery_emu"),
+        ("bts", "btn_delivery_bts"),             # EMU dropped 2026-12-03
         # 2026-11-05: the parcel is priced by weight like a buyer's own order
         # and the fee goes into the total — see _manual_uzpost.
         ("uzpost", "btn_delivery_uzpost"),

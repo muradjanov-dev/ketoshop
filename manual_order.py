@@ -28,6 +28,9 @@ import phone_utils
 
 PAYMENTS = ("cash", "online")
 DELIVERIES = ("self", "pickup", "yandex_taxi", "bts", "emu", "uzpost")
+# What a new order may choose: EMU is no longer offered (owner, 2026-12-03:
+# "emu pochtani olib tashla"); DELIVERIES still accepts it so older orders stay valid.
+OFFERED_DELIVERIES = tuple(d for d in DELIVERIES if d != "emu")
 STATUSES = ("pending", "confirmed", "shipped", "delivered", "cancelled")
 
 MAX_LINES = 60

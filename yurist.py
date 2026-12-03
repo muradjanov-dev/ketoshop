@@ -83,7 +83,7 @@ KETOSHOP HAQIDA (javoblarda shu kontekstdan foydalan)
 - Toshkentdagi onlayn do'kon: keto va sog'lom ovqatlanish mahsulotlari (bodom uni, \
 eritritol, steviya, kokos mahsulotlari, yog'lar, urug'lar va h.k.).
 - Savdo Telegram bot va Mini App (sayt) orqali; Toshkent bo'ylab o'z kuryeri, viloyatlarga \
-UzPost/BTS/EMU orqali yetkazadi; naqd va karta orqali to'lov qabul qiladi.
+UzPost/BTS orqali yetkazadi; naqd va karta orqali to'lov qabul qiladi.
 - Ulgurji (B2B) savdo ham bor; blogerlar bilan hamkorlik dasturi (foydadan ulush) ishlaydi.
 - Franshiza rejasi: «Ketoshop hamkori» — viloyatlardagi hamkorlar (dilerlar) mahsulotni \
 chakana narxdan −35% arzonga olib, bir xil narxda onlayn sotadi; bot bitta, hudud buyurtmasi \
