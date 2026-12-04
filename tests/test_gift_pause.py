@@ -66,7 +66,7 @@ class PauseTest(unittest.TestCase):
         users = AsyncMock(return_value=[1, 2])
         with patch.object(g, "_notify_admins", notify), patch.object(g, "book_delivered_gifts", AsyncMock(return_value=(0, 0))), \
                 patch.object(g, "_now_tk", lambda: moment + g.TZ_OFFSET), patch.object(g.database, "get_all_user_ids", users), \
-                patch.object(g.database, "claim_release_notes", AsyncMock(return_value=claimed)), \
+                patch.object(g.database, "claim_release_notes", AsyncMock(side_effect=lambda k: claimed and k != g.STEVIA_POST_KEY)), \
                 patch.object(g.database, "mark_gift_ended_notified", AsyncMock()) as ended, \
                 patch.object(g, "announce_extension", AsyncMock()) as ext, patch.object(g, "send_reminder", AsyncMock(return_value={"new": 0, "again": 0, "failed": 0})), \
                 patch.object(g.database, "get_gift_campaign_stats", AsyncMock(return_value={"orders": 0, "delivered": 0, "revenue": 0, "cost": 0})):

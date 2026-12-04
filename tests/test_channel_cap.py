@@ -84,6 +84,18 @@ class MiddlewareTest(unittest.TestCase):
             self.assertEqual(asyncio.run(go()), "sent")
         return note.await_count
 
+    def test_a_privileged_post_is_not_counted(self):
+        """2026-12-04: "buni imtiyozli shoshilinch post qilib chiqaraver"."""
+        async def go():
+            cc.privileged()
+            mw = cc.ChannelCapMiddleware()
+            with patch.object(channel_signature, "REQUIRED_CHANNEL_ID", CH), patch.object(cc, "note_manual", note), \
+                    patch.object(cc, "_today", return_value=date(2026, 12, 4)):
+                await mw(AsyncMock(return_value="ok"), object(), SendPhoto(chat_id=CH, photo="f", caption="E'lon"))
+        note = AsyncMock()
+        asyncio.run(go())
+        note.assert_not_awaited()
+
     def test_counts_manual_channel_posts_only(self):
         self.assertEqual(self.run_one(SendMessage(chat_id=CH, text="x")), 1)
         self.assertEqual(self.run_one(SendPhoto(chat_id=CH, photo="f"), claimed=True), 0)
