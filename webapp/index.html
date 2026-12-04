@@ -1209,6 +1209,19 @@ window.__ksReturning = (function () {
     text-align: left;
     cursor: pointer;
   }
+  /* 🧩 «Bugungi jumboq» — one slim line under the category tiles, a 7-day test
+     (owner, 2026-12-04: games were played by ~1.5% — "ok" to a small entry, not a
+     big block that would push the products down). Gone for the day once solved. */
+  .game-strip {
+    display: flex; align-items: center; gap: 8px;
+    width: calc(100% - 28px); margin: 2px 14px 10px; padding: 8px 14px;
+    border-radius: 999px; border: 1px solid var(--hairline, rgba(0,0,0,.08));
+    background: var(--t-leaf, rgba(120,160,80,.12)); color: var(--text);
+    font: 600 12.5px var(--font-body); text-align: left; cursor: pointer;
+  }
+  .game-strip[hidden] { display: none; }
+  .game-strip b { font-weight: 800; }
+  .game-strip .gs-go { margin-left: auto; font-weight: 800; color: var(--berry); white-space: nowrap; }
   .perk-strip {
     display: flex;
     flex-wrap: wrap;
@@ -4392,6 +4405,7 @@ window.__ksReturning = (function () {
   <button class="promo-strip" id="catalog-promo-strip" style="display:none" type="button" onclick="openPromoSheet()"></button>
   <div class="perk-strip" id="catalog-perks" style="display:none"></div>
   <div class="cat-tiles" id="cat-tiles" hidden></div>
+  <button class="game-strip" id="catalog-game-strip" type="button" hidden onclick="openGameFromStrip()"></button>
   <div class="categories" id="categories"></div>
   <div class="catalog-toolbar" id="catalog-toolbar">
     <div class="catalog-heading"><span id="catalog-title"></span> <span class="catalog-count" id="catalog-count"></span></div>
@@ -9368,12 +9382,28 @@ async function loadCatalogTiles() {
   renderCatalogTiles();
 }
 
+function renderGameStrip(show) {
+  const strip = document.getElementById('catalog-game-strip');
+  if (!strip) return;
+  const solved = window.G2 && String(G2.tileLabel('clue') || '').startsWith('✓');
+  strip.hidden = !show || solved || typeof openGame !== 'function';
+  if (strip.hidden) return;
+  strip.innerHTML = '🧩 <span><b>' + escapeHtml(gx('Bugungi jumboq', 'Загадка дня')) + '</b> — ' +
+    escapeHtml(gx("3 ta ishoradan toping, 15 Keto gacha", 'угадайте по 3 подсказкам, до 15 Keto')) + '</span>' +
+    '<span class="gs-go">' + escapeHtml(gx("O'ynash →", 'Играть →')) + '</span>';
+}
+
+function openGameFromStrip() {
+  trk(() => Trk.ev('game', 'strip', 'katalog_qatori'));   // the taps show as «katalog_qatori» in Faollik → O'yinlar
+  openGame('clue');
+}
+
 function renderCatalogTiles() {
   const box = document.getElementById('cat-tiles');
   const chips = document.getElementById('categories');
   if (!box) return;
   const C = catTiles && catTiles.categories;
-  if (!C) { box.innerHTML = ''; box.hidden = true; chips.classList.remove('cat-float', 'show'); return; }
+  if (!C) { box.innerHTML = ''; box.hidden = true; renderGameStrip(false); chips.classList.remove('cat-float', 'show'); return; }
   const tiles = [{ key: 'all', name: t.all, count: catTiles.total,
                    collage: categories.map(c => C[c.key] && C[c.key].photo_url).filter(Boolean).slice(0, 4) }];
   if (catTiles.discounts && catTiles.discounts.count > 0) {
@@ -9386,6 +9416,7 @@ function renderCatalogTiles() {
   });
   box.innerHTML = '';
   box.hidden = false;
+  renderGameStrip(true);
   tiles.forEach(tl => {
     const b = document.createElement('button');
     b.type = 'button';
