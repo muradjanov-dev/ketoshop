@@ -155,7 +155,7 @@ async def _send(bot: Bot, row: dict) -> bool:
 def _pause_ai(user_id: int, seconds: int) -> None:
     try:
         import ai_sales
-        ai_sales.pause_for_human(user_id, max(1, int(seconds)))
+        ai_sales.pause_for_human(user_id, max(1, int(seconds)), why="past baho qo'ygan — xodim gaplashadi")
     except Exception:
         logger.exception("Could not pause the AI seller for %s", user_id)
 

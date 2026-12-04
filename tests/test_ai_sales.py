@@ -1086,7 +1086,8 @@ class AiSalesFallbackAndDefaultModelTest(_ProviderSwap):
 
         _run(ai_sales._answer(None, message, "salom\nbodom uni bormi?"))
 
-        relay.assert_awaited_once_with(message, None, "salom\nbodom uni bormi?")
+        relay.assert_awaited_once_with(message, None, "salom\nbodom uni bormi?",
+                                       reason="AI javob bera olmadi (xato yoki AI puli)")
         message.answer.assert_not_awaited()
 
 

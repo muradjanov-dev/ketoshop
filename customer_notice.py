@@ -76,7 +76,8 @@ def hold_ai() -> None:
     now = datetime.utcnow()
     for user_id, until in AI_HOLD.items():
         if until > now:
-            ai_sales.pause_for_human(user_id, int((until - now).total_seconds()))
+            ai_sales.pause_for_human(user_id, int((until - now).total_seconds()),
+                                     why="maxsus xabar yuborilgan, xodim kuzatyapti (customer_notice)")
 
 
 def _now_tk() -> datetime:
