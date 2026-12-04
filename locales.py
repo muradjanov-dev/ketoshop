@@ -222,6 +222,12 @@ TEXTS = {
         "uz": "🛒 Savat · {n} ta · {total} so'm",
         "ru": "🛒 Корзина · {n} шт · {total} сум",
     },
+    # Egasi, 2026-12-04: "savat broni necha soatga ushlab turilishini ham avval ogohlantir" —
+    # bron tugashidan oldin emas, savatga qo'shilgan zahoti aytiladi (database.RESERVE_HOURS).
+    "cart_hold_note": {
+        "uz": "🔒 Savatdagi mahsulotlar {hours} soat siz uchun saqlanadi, keyin sotuvga qaytadi.",
+        "ru": "🔒 Товары в корзине закреплены за вами на {hours} ч, потом вернутся в продажу.",
+    },
     "added_to_cart_toast": {
         "uz": "✅ Savatda: {n} ta · {total} so'm",
         "ru": "✅ В корзине: {n} шт · {total} сум",
