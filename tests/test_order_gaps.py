@@ -52,6 +52,11 @@ class OrderGapsTest(unittest.TestCase):
         gaps = og.order_gaps(order(delivery_method="uzpost", latitude=None, longitude=None, post_office=""), NOW)
         self.assertIn("UzPost bo'limi tanlanmagan", gaps)
         self.assertTrue(any("karta kerak" in g for g in gaps))
+        # Manual orders: the office comes from the pin or a 6-digit index in the address.
+        for kw in ({"address": "Samarqand, 140100, Registon 5"}, {}):
+            gaps = og.order_gaps(order(delivery_method="uzpost", payment_method="online", cheque_file_id="x",
+                                       post_office="", **kw), NOW)
+            self.assertNotIn("UzPost bo'limi tanlanmagan", gaps, kw)
 
     def test_online_without_cheque_and_stale_states(self):
         gaps = og.order_gaps(order(payment_method="online", cheque_file_id=None,
@@ -70,10 +75,13 @@ class OrderGapsTest(unittest.TestCase):
 class ReportTest(unittest.TestCase):
     def test_report_joins_sources_per_customer(self):
         orders = [dict(order(id=7, phone="", status="pending"), u_name="Ali", u_username="ali")]
-        pend = [{"user_id": 600, "data": {"phone": "+998901112233", "delivery_method": "pickup"},
+        pend = [{"user_id": 600, "data": {"pending_phone": "+998901112233", "pending_delivery_method": "pickup",
+                                           "pending_total": 219000},
                  "created_at": NOW, "full_name": "Vali", "username": None}]
         carts = [{"user_id": 700, "at": NOW - timedelta(hours=3), "value": 300000, "goods": "Steviya 2 kg ×1",
                   "full_name": "Gani", "username": None, "user_phone": None, "order_phone": None, "last_address": None},
+                 {"user_id": 600, "at": NOW - timedelta(hours=3), "value": 219000, "goods": "Alluloza ×1",
+                  "full_name": "Vali", "username": None, "user_phone": None, "order_phone": None, "last_address": None},
                  {"user_id": 701, "at": NOW - timedelta(minutes=5), "value": 1, "goods": "x", "full_name": "Yangi",
                   "username": None, "user_phone": None, "order_phone": None, "last_address": None}]
         with patch.object(og, "_orders", AsyncMock(return_value=orders)), \
@@ -86,7 +94,9 @@ class ReportTest(unittest.TestCase):
         by = {p["user_id"]: p for p in r["people"]}
         self.assertEqual(set(by), {555, 600, 700})      # 5 daqiqalik savat hali chala emas
         self.assertIn("#7: telefon yo'q yoki noto'g'ri", by[555]["missing"])
-        self.assertIn("chek", by[600]["missing"][0])
+        self.assertEqual(by[600]["missing"], ["to'lov cheki kelmagan (karta checkout)"])   # pending_phone read
+        self.assertIn("219 000 so'm", by[600]["stage"])
+        self.assertNotIn("cart", by[600])    # the cart behind a checkout is not a second gap
         self.assertIn("«✅ Tasdiqlash»", by[700]["stage"])
         self.assertIn("telefon ma'lum emas", by[700]["missing"])
         text = og.report_text(r)

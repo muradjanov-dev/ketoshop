@@ -58,6 +58,14 @@ def _phone_ok(*values) -> bool:
     return False
 
 
+def _index_in(address: str) -> bool:
+    try:
+        import uzpost
+        return bool(uzpost.index_in_text(address))
+    except Exception:
+        return False
+
+
 def order_gaps(o: dict, now: datetime | None = None) -> list[str]:
     """Bitta buyurtmada nima yetishmaydi yoki noto'g'ri — bo'sh ro'yxat: hammasi joyida."""
     now = now or datetime.utcnow()
@@ -89,7 +97,10 @@ def order_gaps(o: dict, now: datetime | None = None) -> list[str]:
             gaps.append("manzil yo'q")
         elif method == "self" and not has_pin and len(re.findall(r"\w+", address)) < 3:
             gaps.append("lokatsiya yo'q, manzil ham to'liq emas")
-        if method == "uzpost" and not (o.get("post_office") or "").strip():
+        # Manual orders keep no post_office: the office comes from the pin or an index in the address
+        # (manual_order.post_office), so only "none of the three" is a gap.
+        if (method == "uzpost" and not (o.get("post_office") or "").strip() and not has_pin
+                and not _index_in(address)):
             gaps.append("UzPost bo'limi tanlanmagan")
     payment = (o.get("payment_method") or "").strip()
     status = o.get("status") or "pending"
@@ -214,21 +225,28 @@ async def report(now: datetime | None = None) -> dict:
                             "missing": gaps})
         p["stage"] = p["stage"] or f"buyurtma #{o['id']} — {STATUS_NAMES.get(o.get('status'), o.get('status'))}"
         p["missing"] += [f"#{o['id']}: {g}" for g in gaps]
+    checkout_users: set[int] = set()
     for c in await _pending_checkouts():
         if c["user_id"] in staff:
             continue
         p = person(c["user_id"], c.get("full_name"), c.get("username"))
         d = c["data"]
+
+        def get(key):   # handlers/cart.py saves the snapshot as pending_* keys
+            return d.get(f"pending_{key}", d.get(key))
         miss = ["to'lov cheki kelmagan (karta checkout)"]
-        if not _phone_ok(d.get("phone")):
+        if not _phone_ok(get("phone"), get("secondary_phone")):
             miss.append("telefon yo'q")
-        if d.get("delivery_method") not in (None, "pickup") and not (d.get("address") or d.get("latitude")):
+        if get("delivery_method") not in (None, "pickup") and not (get("address") or get("latitude")):
             miss.append("manzil yo'q")
-        p["stage"] = p["stage"] or "karta bilan to'lov — chek kutilmoqda"
+        checkout_users.add(c["user_id"])
+        total = get("total")
+        p["stage"] = p["stage"] or ("karta bilan to'lov — chek kutilmoqda"
+                                    + (f" ({int(float(total)):,} so'm)".replace(",", " ") if total else ""))
         p["missing"] += miss
         p["next"] = p["next"] or "chekni so'rash yoki admin «📦 yaratish»"
     for c in await _carts():
-        if c["user_id"] in staff:
+        if c["user_id"] in staff or c["user_id"] in checkout_users:   # savati checkout nusxasida bor
             continue
         idle = now - c["at"] if isinstance(c.get("at"), datetime) else timedelta(0)
         if idle < CART_IDLE:
