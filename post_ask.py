@@ -87,6 +87,45 @@ def vary_shop_link(text: str | None) -> str | None:
     return text.replace(plain, world_line(channel_link.SHOP_URL), 1)
 
 
+# 😊 Every post — the channel's and every scheduled one to a buyer — reminds to eat
+# in a good mood and with a good intention (owner, 2026-12-04: "istemol qilayotganda
+# yaxshi kayfiyat va yaxshi niyatga etibor berishlarini har bir yerda xar bir postda
+# endi eslatib o'tgin kulgan smaylikda"). One line a day, rotating, so it does not read
+# the same every time; never twice; never past Telegram's limits.
+MOOD = {
+    "uz": ("😊 Tanovul qilayotganda yaxshi kayfiyat va yaxshi niyatni unutmang — dasturxon shunda yanada mazali.",
+           "😊 Har bir luqmani yaxshi kayfiyat va ezgu niyat bilan tanovul qiling.",
+           "😊 Ovqatlanayotganda shoshilmang: yaxshi kayfiyat va yaxshi niyat — eng yaxshi ziravor."),
+    "ru": ("😊 Ешьте с хорошим настроением и добрыми мыслями — так и еда вкуснее.",
+           "😊 Каждый кусочек — с хорошим настроением и добрым намерением.",
+           "😊 Не спешите за едой: хорошее настроение и добрые мысли — лучшая приправа."),
+}
+_MOOD_MARKS = ("yaxshi kayfiyat", "яхши кайфият", "хорошим настроением", "хорошее настроение")
+
+
+def mood_line(lang: str | None, day=None) -> str:
+    from datetime import date
+    variants = MOOD["ru"] if lang == "ru" else MOOD["uz"]
+    line = variants[(day or date.today()).toordinal() % len(variants)]
+    if lang == "uz_cyr":
+        from translit import lat_to_cyr
+        line = lat_to_cyr(line)
+    return line
+
+
+def with_mood(text: str | None, line: str, limit: int) -> str | None:
+    if not text or any(m in text.lower() for m in _MOOD_MARKS):
+        return text
+    import channel_link
+    line = html.escape(line, quote=False)
+    if channel_link.FOOTER_HEAD in text:        # a content post: above its ending
+        body, _, foot = text.rpartition(channel_link.FOOTER_HEAD)
+        out = f"{body.rstrip()}\n\n{line}\n\n{channel_link.FOOTER_HEAD}{foot}"
+    else:
+        out = f"{text.rstrip()}\n\n{line}"
+    return out if _visible_length(out) <= limit else text
+
+
 def mark(user_id: int) -> None:
     """push_cap.claim() said yes: the next post to this buyer is a scheduled one."""
     _pending.set(user_id)
@@ -133,12 +172,14 @@ async def add_line(method):
     text = getattr(method, field)
     if is_channel(method.chat_id):
         import channel_questions
-        if channel_questions.is_question(text):         # a question of its own — nothing to add
-            return method
-        new = with_line(vary_shop_link(text), channel_line(), limit)
+        if channel_questions.is_question(text):         # a question of its own — only the mood line
+            new = with_mood(text, mood_line("uz_cyr"), limit)
+        else:
+            new = with_line(with_mood(vary_shop_link(text), mood_line("uz_cyr"), limit), channel_line(), limit)
     elif _pending.get() is not None and method.chat_id == _pending.get():
         _pending.set(None)
-        new = with_line(text, dm_line(await _lang(method.chat_id)), limit)
+        lang = await _lang(method.chat_id)
+        new = with_line(with_mood(text, mood_line(lang), limit), dm_line(lang), limit)
     else:
         return method
     return method if new == text else method.model_copy(update={field: new})

@@ -25,6 +25,7 @@ from aiogram.exceptions import (
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 
 import database
+import kun_maslahati
 from broadcast_tips import TIPS
 from config import ADMIN_IDS, WEBAPP_URL
 
@@ -185,10 +186,51 @@ async def _broadcast_to_all(bot: Bot, text: str | dict) -> tuple[int, int]:
     return sent, failed
 
 
+KUN_KEY = "kun_maslahati_index"
+
+
+async def _kun_index() -> int:
+    """How many «💡 Kun maslahati» (kun_maslahati.py) went out. They go first
+    (owner, 2026-12-04), then the old tips go on where they stopped."""
+    try:
+        async with database.pool.acquire() as conn:
+            await conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            value = await conn.fetchval("SELECT value FROM app_settings WHERE key = $1", KUN_KEY)
+        return int(value or 0)
+    except Exception:
+        logger.warning("Kun maslahati index unavailable — old tips go", exc_info=True)
+        return len(kun_maslahati.TIPS)
+
+
+async def _set_kun_index(n: int) -> None:
+    async with database.pool.acquire() as conn:
+        await conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        await conn.execute("""INSERT INTO app_settings (key, value) VALUES ($1, $2)
+                              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value""", KUN_KEY, str(int(n)))
+
+
+async def _left(state: dict) -> int:
+    return max(0, len(kun_maslahati.TIPS) - await _kun_index()) + max(0, len(TIPS) - state["next_index"])
+
+
 async def send_next_tip(bot: Bot) -> tuple[int, int] | None:
     """Send the next queued tip to everyone. Returns (sent, failed) or None if
     there are no tips left to send."""
     state = await database.get_broadcast_state()
+    k = await _kun_index()
+    if k < len(kun_maslahati.TIPS):
+        raw = kun_maslahati.TIPS[k]
+        texts = {lang: await localized_tip(raw, lang) for lang in ("uz", "uz_cyr", "ru")}
+        sent, failed = await _broadcast_to_all(bot, texts)
+        await _set_kun_index(k + 1)
+        await database.advance_broadcast(state["next_index"])        # the clock moves, the old queue stays
+        await _notify_admins(
+            bot,
+            f"💡 Kun maslahati <b>#{k + 1}/{len(kun_maslahati.TIPS)}</b> ({html.escape(kun_maslahati.ITEMS[k][0])}) yuborildi.\n"
+            f"✅ {sent} ta yetkazildi, ⚠️ {failed} ta yetmadi.",
+        )
+        logger.info("Kun maslahati #%d sent: %d ok, %d failed", k + 1, sent, failed)
+        return sent, failed
     idx = state["next_index"]
     if idx >= len(TIPS):
         return None
@@ -213,7 +255,7 @@ async def send_next_tip(bot: Bot) -> tuple[int, int] | None:
 
 async def _maybe_warn_low_content(bot: Bot, state: dict):
     """Once a day, if content is nearly exhausted, nudge admins to add more."""
-    remaining = len(TIPS) - state["next_index"]
+    remaining = await _left(state)
     if remaining > WARN_REMAINING:
         return
     now_tk = _now_tk()
@@ -245,7 +287,7 @@ async def _tick(bot: Bot):
 
     await _maybe_warn_low_content(bot, state)
 
-    if state["next_index"] >= len(TIPS):
+    if await _left(state) <= 0:
         return  # nothing left to send
 
     last = state["last_sent_at"]

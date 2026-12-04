@@ -72,7 +72,8 @@ class EndingTest(unittest.TestCase):
     def test_ask_line_is_short_and_once_on_other_posts(self):
         self.assertLess(len(post_ask.channel_line()), 60)
         text = through_middlewares("Кето факт")
-        self.assertTrue(text.startswith("Кето факт\n\n💬 Саволингиз бўлса"))
+        self.assertTrue(text.startswith("Кето факт\n\n😊 "))                 # the mood line first (2026-12-04)
+        self.assertIn("\n\n💬 Саволингиз бўлса", text)
         self.assertTrue(text.endswith("Сизнинг Кето дўконингиз"))
 
 
