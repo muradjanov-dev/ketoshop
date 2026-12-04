@@ -260,6 +260,10 @@ def profile_text(user: dict | None, lang: str, orders: list[dict], all_notes: li
             lines.append(f"- {when} #{order.get('id')} ({status}): {goods or '—'}")
     else:
         lines.append("Buyurtmalari: hali yo'q — yangi mijoz.")
+    import order_history
+    remember = order_history.remember_line(real)
+    if remember:
+        lines.append(remember)
 
     if last_prefs and (last_prefs.get("address") or "").strip():
         phone = next((o.get("phone") for o in orders if (o.get("phone") or "").strip()), "")

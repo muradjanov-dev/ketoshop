@@ -1635,7 +1635,10 @@ def _sales_rules() -> str:
         "- Faqat shu mijozning buyurtmalari. Boshqa raqam yoki boshqa odam haqida ma'lumot berma. Telefon, "
         "sayt yoki admin orqali bergan buyurtmasi ham bazada bo'ladi: vosita topmasa, undagi ko'rsatma bo'yicha "
         "«📞 Raqamni yuborish» tugmasini taklif qil; 'buyurtmangiz yo'q' deb tugatma.\n"
-        "- Kechikkan, yetib bormagan yoki muammo bo'lsa — holatni ayt, uzr so'ra va raqamimizni ber.\n\n"
+        "- Kechikkan, yetib bormagan yoki muammo bo'lsa — holatni ayt, uzr so'ra va raqamimizni ber.\n"
+        "- Avvalgi buyurtmalari tarixi: qachon, necha marta, qancha pulga, nima olgani, qaysi oyda — "
+        "buyurtmalar_tarixi ni chaqir (davr aytsa — davr bilan). Sana, son va summani O'ZING HISOBLAMA, "
+        "vositadagi raqamni ayt (egasi, 2026-12-05).\n\n"
         "TO'LOV\n"
         "- Toshkent kuryeri va do'kondan olib ketishda: NAQD (qo'lma-qo'l) yoki KARTA orqali "
         "oldindan — mijoz kartada tanlaydi. Yandex va pochtada faqat KARTA.\n"
@@ -1918,6 +1921,20 @@ _TOOL_SPECS = [
             "properties": {"buyurtma_raqami": {"type": "integer",
                                                "description": "Mijoz aytgan raqam (#5001 → 5001); "
                                                               "aytmagan bo'lsa — berma"}},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "buyurtmalar_tarixi",
+        "description": "Mijozning O'Z avvalgi buyurtmalari tarixi va statistikasi, KOD hisoblagan: "
+                       "nechta buyurtma, birinchi va oxirgi sanasi, jami va o'rtacha summa, eng kattasi, "
+                       "oylar bo'yicha, eng ko'p olgan mahsulotlari va sanali ro'yxat. Mijoz avvalgi "
+                       "buyurtmalari, qachon / necha marta / qancha pulga / nima olgani haqida so'rasa chaqir.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"davr": {"type": "string",
+                                    "description": "Faqat mijoz davr aytsa: yil '2026' yoki oy '2026-11'. "
+                                                   "Aytmasa — berma (hammasi)"}},
             "additionalProperties": False,
         },
     },
@@ -3222,6 +3239,9 @@ async def _run_tool(bot: Bot, message: Message, name: str, args: dict) -> str:
         return await _tool_card(message, args)
     if name == "buyurtma_holati":
         return await _tool_order_status(user_id, args, bot, message)
+    if name == "buyurtmalar_tarixi":
+        import order_history
+        return order_history.history_text(await order_history.orders_for(user_id), args.get("davr"))
     if name == "javobsiz_savol":
         await database.log_ai_question(str(args.get("savol") or ""), user_id)
         return ("OK: savol adminlarga yozib qo'yildi. Endi mijozga uzr so'rab "
