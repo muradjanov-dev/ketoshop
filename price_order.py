@@ -84,7 +84,11 @@ async def loop() -> None:
 
 
 def _fix_sentence(s: str, pair: dict) -> str:
-    new = re.search(_num(pair["new"]), s)
+    # 2026-12-03: «Steviya 1000g - 150 000 → 105 000» dagi 150 000 — 1 kg ning asl narxi (2 kg ning yangisiga
+    # teng), u yerga «300 000 →» qo'shilib ketgan edi. Strelka yonidagi raqam — boshqa juftlik, tegilmaydi.
+    new = next((m for m in re.finditer(_num(pair["new"]), s)
+                if not re.match(r"\s*(?:so'm|so‘m|сўм|сум|UZS)?\s*(?:→|->|=>)", s[m.end():], re.IGNORECASE)
+                and not re.search(r"(?:→|->|=>)\s*(?:<[^>]+>)?\s*$", s[:m.start()])), None)
     if not new:
         return s
     old_re = _num(pair["old"])
@@ -96,7 +100,8 @@ def _fix_sentence(s: str, pair: dict) -> str:
         m = next((t for t in tail.finditer(s, new.end()) if re.search(old_re, t.group(0))), None)
         if m:
             s = s[:m.start()] + s[m.end():]
-        new = re.search(_num(pair["new"]), s)
+        new = next((m for m in re.finditer(_num(pair["new"]), s)
+                    if not re.match(r"\s*(?:so'm|so‘m|сўм|сум|UZS)?\s*(?:→|->|=>)", s[m.end():], re.IGNORECASE)), None)
         if not new:
             return s
     return f"{s[:new.start()]}{_fmt(pair['old'])} → {s[new.start():]}"

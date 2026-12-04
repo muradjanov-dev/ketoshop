@@ -1406,6 +1406,8 @@ def _sales_rules() -> str:
         "ber, taklif qo'shma. "
         "Boshqa tilda: kirill — 'Саватга қўшамизми? 🛒', rus — 'Добавим в корзину? 🛒', ingliz — "
         "'Shall we add it to your cart? 🛒'.\n"
+        "- 'Savatga o't', 'savatni ko'rsat', 'bo'ldi', 'rasmiylashtir' — savatni_korish ni chaqirib, savatdagini qisqa "
+        "ayt va darhol rasmiylashtirishga o't; 'qaysi mahsulot?' deb qayta so'rama.\n"
         "- Mahsulot savatga tushgach — BIR MARTA: 'Yana nima olamiz? 😊' deb so'ra va "
         "chegirmadagi (katalogda -%) yoki shu mahsulotga mos 1-2 mahsulotni taklif qil "
         "(masalan bodom uni -> eritritol yoki psillium). Bosimsiz.\n"
@@ -4923,6 +4925,14 @@ def _keep_fsm(message: Message, state: FSMContext | None) -> None:
         _session(message.from_user.id)["fsm"] = state
 
 
+_PIN_NO = re.compile(r"^\W*(?:yo'?q|йўқ|йук|нет)?\W*(?:noto'?g'?ri|нотўғри|нотугри|notugri|xato|хато|неправильно|"
+                     r"не\s+то|не\s+там|boshqa\s+joy|бошқа\s+жой|bu\s+emas|бу\s+эмас)", re.IGNORECASE)
+
+
+def pin_rejected(text: str | None) -> bool:
+    return bool(_PIN_NO.match((text or "").replace("ʻ", "'").replace("’", "'").replace("‘", "'")))
+
+
 def _heard(message: Message) -> None:
     """Mijozning o'z so'zlari — kartaga faqat shulardan manzil va izoh tushadi
     (from_customer)."""
@@ -4933,6 +4943,13 @@ def _heard(message: Message) -> None:
     spoken = customer_language(message.text)
     if spoken:
         session["cust_lang"] = spoken   # "кв 5", kontakt, lokatsiya — oldingisi qoladi
+    if session.get("location") and pin_rejected(message.text):
+        # 2026-12-03: mijoz «Noto'g'ri» deb manzilini yozdi, karta esa eski lokatsiya (Qibray, +24 000) bilan
+        # ochildi va mijoz uni bekor qildi. Rad etilgan lokatsiya kartaga tushmaydi.
+        session.pop("location", None)
+        session["note"] = ("[Mijoz yuborgan lokatsiya noto'g'ri ekan — u bekor qilindi. Yozgan manzili bilan "
+                           "buyurtma_kartasi ni och yoki yangi lokatsiya so'ra; eski lokatsiyadagi yetkazish narxini "
+                           "aytma.]")
 
 
 @router.message(_has_session, F.text & ~F.text.startswith("/"))
@@ -5668,7 +5685,7 @@ async def _group_answer(bot: Bot, message: Message, text: str, late_background: 
     reply = ai_tone.greet_back(reply, question)   # salom berganga salom qaytadi
     reply = ai_tone.drop_midchat_greeting(reply, question, bool(turns))   # yaqinda gaplashgan — salomsiz
     import soft_tone
-    reply = soft_tone.apply(reply, question)
+    reply = soft_tone.apply(reply, question, script=True)
     if ai_leak.reasons(reply, ADMIN_IDS):                 # ochiq guruhda ichki ma'lumot — hech qachon
         reply = ai_leak.strip(reply, ADMIN_IDS)
         if not reply:
