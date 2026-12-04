@@ -303,6 +303,11 @@ class MessagesTest(unittest.TestCase):
         self.assertIn("вернулись в продажу", cr.release_text(items, "ru"))
         self.assertIn("Кокосовые чипсы", cr.release_text(items, "ru"))
         self.assertIn("қайтарилди", cr.release_text(items, "uz_cyr"))
+        # Egasi, 2026-12-04: bron tugagani muloyim aytiladi, buyruq ohangisiz.
+        self.assertIn("bron muddati tugadi", cr.release_text(items, "uz"))
+        self.assertIn("Бронь вашей корзины закончилась", cr.release_text(items, "ru"))
+        for word in ("qo'shing", "yozing"):
+            self.assertNotIn(word, cr.release_text(items, "uz"))
 
     def test_hold_end_text(self):
         import cart_reservations as cr
