@@ -43,6 +43,7 @@ SEED = (
     ("bor13", "narx", "uz", "Nega qimmat", "To'g'ri, arzon emas. Juda oz ketadi, shuning uchun ancha vaqtga yetadi."),
     ("bor14", "narx", "uz", "Arzonrog'i bormi", "Bor, eritritol {narx}. Pishiriqqa bemalol bo'ladi."),
     ("bor15", "narx", "uz", "Optom olsam tushib berasizmi", "Ko'proqqa alohida narx bor. Qancha olmoqchisiz?"),
+    ("bor17", "narx", "uz", "Keto desertlar sotmoqchiman", "Zo'r! Ko'p ishlatsangiz katta qadoq qulay: Steviya 5 kg {narx}, bodom uni 1 kg {narx}. Yana nima kerak bo'ladi?"),
     ("bor16", "narx", "uz", "Rasmini ko'rsating", "Mana, rasmi bilan 👇"),
     ("aksiya4", "aksiya", "uz", "Do'konga borsam ham skidkami", "Bot yoki saytdan rasmiylashtirib, o'zingiz olib ketsangiz, shu narxda bo'ladi."),
 
