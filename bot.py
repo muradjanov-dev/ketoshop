@@ -429,6 +429,9 @@ async def main():
     from channel_features import router as channel_features_router
     dp.include_router(channel_features_router)
     dp.include_router(restock_notify_router)
+    # /chala — chala buyurtmalar: har birida nima yetishmaydi (order_gaps.py, 2026-12-04).
+    from order_gaps import router as order_gaps_router
+    dp.include_router(order_gaps_router)
     # Catch-all for free text that no state/handler above claimed — must stay
     # last so it never steals a message a real flow was waiting on.
     # AI sotuvchi support_relay dan oldin: hech kim ushlamagan matnni avval
