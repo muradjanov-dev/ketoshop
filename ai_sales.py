@@ -835,17 +835,71 @@ async def _allowed(user_id: int) -> bool:
 
 # ─────────────────────────── odam javob berganda ────────────────────────────
 
-def pause_for_human(user_id: int, seconds: int | None = None) -> None:
+def pause_for_human(user_id: int, seconds: int | None = None, why: str = "", by: str = "") -> None:
     """Admin mijozga o'zi javob berdi yoki "⏸" ni bosdi — AI shu mijoz uchun
     jim turadi, xabarlari support_relay orqali adminlarga boradi. Suhbat
     tarixi tashlanadi: unda adminning gapi yo'q, AI qaytganda xotira va
-    buyurtmalardan davom etadi."""
-    _paused[user_id] = time.time() + (HUMAN_PAUSE if seconds is None else seconds)
+    buyurtmalardan davom etadi.
+
+    2026-12-04 (egasi: "AI to'xtatilganini yozib boradigan qil"): kim va nima sababdan to'xtatgani eslab qolinadi —
+    mijozning keyingi xabari operatorlarga ketsa, suhbat yozuvida sababi ko'rinadi (why_not_ai)."""
+    until = time.time() + (HUMAN_PAUSE if seconds is None else seconds)
+    _paused[user_id] = until
+    _pause_info[user_id] = {"why": why or "sababi yozilmagan", "by": by, "at": time.time(), "until": until}
     _sessions.pop(user_id, None)
 
 
 def resume(user_id: int) -> None:
     _paused.pop(user_id, None)
+    _pause_info.pop(user_id, None)
+
+
+_pause_info: dict[int, dict] = {}
+
+
+def _tk_clock(ts: float) -> str:
+    return time.strftime("%d.%m %H:%M", time.gmtime(ts + 5 * 3600))
+
+
+def pause_line(user_id: int) -> str | None:
+    """"AI to'xtatilgan: «⏸ AI to'xtasin» bosildi (Ali), 04.12 18:51 dan 05.12 00:51 gacha" yoki None."""
+    if not _is_paused(user_id):
+        return None
+    info = _pause_info.get(user_id) or {}
+    who = f" ({info['by']})" if info.get("by") else ""
+    since = f"{_tk_clock(info['at'])} dan " if info.get("at") else ""
+    return f"AI to'xtatilgan: {info.get('why') or 'sababi yozilmagan'}{who}, {since}{_tk_clock(_paused[user_id])} gacha"
+
+
+async def why_not_ai(user_id: int) -> str:
+    """Mijoz xabari AI ga emas, operatorlarga ketdi — nega (suhbat yozuvi uchun)."""
+    line = pause_line(user_id)
+    if line:
+        return line
+    try:
+        if not await _ready():
+            return "AI o'chiq yoki ishlamayapti"
+        if user_id in _opted_out:
+            return "mijoz /ai_off bosgan — AI unga yozmaydi"
+        if not await _allowed(user_id):
+            return "AI bu mijoz uchun yoqilmagan (sozlama yoki xodim)"
+    except Exception:
+        return "AI holatini o'qib bo'lmadi"
+    return "botning boshqa formasi ochiq edi (masalan, checkout yoki admin formasi)"
+
+
+async def note_pause(bot: Bot | None, user_id: int) -> None:
+    """To'xtatilgan payt suhbat yozuviga bitta qator — keyin "nega AI javob bermadi" degan savol qolmasin."""
+    line = pause_line(user_id)
+    if bot is None or not line:
+        return
+    try:
+        user = await database.get_user(user_id)
+        who = type("U", (), {"id": user_id, "full_name": (user or {}).get("full_name") or "—",
+                             "username": (user or {}).get("username")})()
+        await log_conversation(bot, who, f"⏸ <i>{_esc(line)}</i>")
+    except Exception:
+        logger.warning("AI pause not logged for %s", user_id, exc_info=True)
 
 
 def _is_paused(user_id: int) -> bool:
@@ -3586,7 +3640,7 @@ async def _fallback_to_admins(bot: Bot | None, message: Message, user_text: str)
         logger.exception("missed bot question could not be stored")
     try:
         from handlers.support_relay import relay_text
-        await relay_text(message, bot, user_text)
+        await relay_text(message, bot, user_text, reason="AI javob bera olmadi (xato yoki AI puli)")
     except Exception:
         logger.exception("AI fallback relay failed for %s", message.from_user.id)
         await message.answer(_t("Xabaringiz qabul qilindi. Batafsil ma'lumot olish uchun: ",
@@ -3712,13 +3766,14 @@ async def log_admin_reply(bot: Bot | None, buyer_id: int, admin_name: str, text:
         logger.warning("AI chat log: admin reply for %s not logged", buyer_id, exc_info=True)
 
 
-async def log_customer_message(bot: Bot | None, user, text: str) -> None:
+async def log_customer_message(bot: Bot | None, user, text: str, reason: str | None = None) -> None:
     """AI javob bermagan mijoz xabari (AI to'xtatilgan, o'chiq yoki xato) — shu
-    suhbatga, adminlarga boradigan relay kartochkasidan tashqari."""
+    suhbatga, adminlarga boradigan relay kartochkasidan tashqari. Sababi ham (2026-12-04)."""
     _remember_question(user.id, text)
     try:
+        reason = reason or await why_not_ai(user.id)
         await log_conversation(bot, user, f"👤 {_esc(_short(text, 900))}\n"
-                                          "<i>↪️ operatorlarga yuborildi</i>")
+                                          f"<i>↪️ operatorlarga yuborildi — {_esc(reason)}</i>")
     except Exception:
         logger.warning("AI chat log: customer message not logged", exc_info=True)
 
@@ -3899,7 +3954,8 @@ async def cb_pause(callback: CallbackQuery):
         await callback.answer()
         return
     user_id = int(callback.data.split(":")[1])
-    pause_for_human(user_id)
+    pause_for_human(user_id, why="«⏸ AI to'xtasin» bosildi", by=callback.from_user.full_name or str(callback.from_user.id))
+    await note_pause(callback.bot, user_id)
     try:
         await callback.message.edit_reply_markup(reply_markup=_mirror_kb(user_id, paused=True))
     except Exception:
@@ -3915,6 +3971,13 @@ async def cb_resume(callback: CallbackQuery):
         return
     user_id = int(callback.data.split(":")[1])
     resume(user_id)
+    try:
+        user = await database.get_user(user_id)
+        who = type("U", (), {"id": user_id, "full_name": (user or {}).get("full_name") or "—",
+                             "username": (user or {}).get("username")})()
+        await log_conversation(callback.bot, who, f"▶️ <i>AI qaytdi — {_esc(callback.from_user.full_name or '')}</i>")
+    except Exception:
+        logger.warning("AI resume not logged for %s", user_id, exc_info=True)
     try:
         await callback.message.edit_reply_markup(reply_markup=_mirror_kb(user_id))
     except Exception:

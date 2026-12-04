@@ -65,7 +65,7 @@ class SweepTest(unittest.TestCase):
         with patch.object(ai_sales, "pause_for_human") as pause:
             sent, bot, due, claim, mark = self.sweep()
         # Her answer must reach the admins, not the AI seller.
-        pause.assert_called_once_with(555, rf.REPLY_WINDOW_DAYS * 86400)
+        pause.assert_called_once_with(555, rf.REPLY_WINDOW_DAYS * 86400, why="past baho qo'ygan — xodim gaplashadi")
         self.assertEqual(sent, 1)
         due.assert_awaited_once_with(rf.LOW_RATING, rf.LOOKBACK_DAYS, rf.MIN_AGE_MINUTES)
         claim.assert_awaited_once_with(7, 555)

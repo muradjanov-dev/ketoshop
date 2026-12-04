@@ -113,15 +113,25 @@ async def _rewrite_cards(bot: Bot, buyer_id: int, footer: str,
             logger.debug("Could not update support card for admin %s", copy["admin_id"])
 
 
-def _pause_ai(buyer_id: int) -> None:
+def _pause_ai(buyer_id: int, why: str = "admin mijozga yozmoqda", by: str = "") -> None:
     """A person has taken this conversation over, so the AI seller
     (ai_sales.py) steps back for this buyer instead of talking over them.
-    Best-effort: the reply itself must never fail because of it."""
+    Best-effort: the reply itself must never fail because of it. The reason and
+    who did it are kept for the conversation log (2026-12-04)."""
     try:
         import ai_sales
-        ai_sales.pause_for_human(buyer_id)
+        ai_sales.pause_for_human(buyer_id, why=why, by=by)
     except Exception:
         logger.exception("Could not pause the AI seller for %s", buyer_id)
+
+
+async def _pause_ai_logged(bot: Bot, buyer_id: int, why: str, by: str) -> None:
+    _pause_ai(buyer_id, why, by)
+    try:
+        import ai_sales
+        await ai_sales.note_pause(bot, buyer_id)
+    except Exception:
+        logger.exception("Could not log the AI pause for %s", buyer_id)
 
 
 async def announce_support_answer(bot: Bot, buyer_id: int, admin_id: int, reply_text: str) -> None:
@@ -132,7 +142,7 @@ async def announce_support_answer(bot: Bot, buyer_id: int, admin_id: int, reply_
     an answer sent from either place stops the other admins seeing a live
     reply button for something already handled. Purely bookkeeping: never
     raises, because the buyer's message has already gone out by this point."""
-    _pause_ai(buyer_id)
+    _pause_ai(buyer_id, "admin mijozga javob yozdi", await admin_display_name(admin_id))
     try:
         import ai_sales
         await ai_sales.log_admin_reply(bot, buyer_id, await admin_display_name(admin_id), reply_text)
@@ -186,7 +196,8 @@ async def start_freeform_reply(callback: CallbackQuery, state: FSMContext, bot: 
 
     await state.set_state(SupportReplyStates.waiting_text)
     await state.update_data(buyer_id=buyer_id, from_card=from_card)
-    _pause_ai(buyer_id)   # the admin is about to write — the AI must not answer meanwhile
+    # the admin is about to write — the AI must not answer meanwhile
+    await _pause_ai_logged(bot, buyer_id, "admin «↩️ Javob berish» ni bosdi", await admin_display_name(me))
 
     # Tell the other admins the question is taken before anything is typed —
     # that is the whole point of claiming it early rather than at send time.
@@ -321,7 +332,7 @@ async def relay_free_media(message: Message, bot: Bot):
     await message.answer(text)
 
 
-async def relay_text(message: Message, bot: Bot, text: str) -> None:
+async def relay_text(message: Message, bot: Bot, text: str, reason: str | None = None) -> None:
     """Acknowledge the buyer and put `text` in front of every admin.
 
     Split out of the handler so the AI seller (ai_sales.py) can fall back to
@@ -329,7 +340,7 @@ async def relay_text(message: Message, bot: Bot, text: str) -> None:
     the usual "operators will contact you", not an apology and a lost question."""
     try:
         import ai_sales   # the conversation log topic — every bot chat in one place
-        await ai_sales.log_customer_message(bot, message.from_user, text)
+        await ai_sales.log_customer_message(bot, message.from_user, text, reason)
     except Exception:
         logger.exception("Could not log the buyer message of %s", message.from_user.id)
     lang = await get_user_language(message.from_user.id)

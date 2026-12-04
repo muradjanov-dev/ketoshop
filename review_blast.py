@@ -349,7 +349,7 @@ async def _recent_send(user_id: int):
 def _pause_ai(user_id: int, seconds: int) -> None:
     try:
         import ai_sales
-        ai_sales.pause_for_human(user_id, max(1, int(seconds)))
+        ai_sales.pause_for_human(user_id, max(1, int(seconds)), why="«ma'qul keldimi?» so'rovi javobini kutyapti")
     except Exception:
         logger.exception("Could not pause the AI seller for %s", user_id)
 
