@@ -1495,6 +1495,15 @@ async def api_activity(request: web.Request):
 
 
 @require_auth
+async def api_order_gaps(request: web.Request):
+    """GET /admin/api/order-gaps — read-only: chala buyurtmalar (owner, 2026-12-04) — open orders with a missing
+    phone/address/payment/cheque/goods, cheques not sent, carts left without an order and AI chats in progress,
+    one row per customer with exactly what is missing. See order_gaps.py."""
+    import order_gaps
+    return _json(await order_gaps.report())
+
+
+@require_auth
 async def api_portraits(request: web.Request):
     """GET /admin/api/portraits?q=&page=&filter=all|portrait|no_portrait|orders —
     «🧑‍🤝‍🧑 Mijozlar» (owner, 2026-11-16: "botning AI si bilan gaplashgan har
@@ -2705,6 +2714,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/product-sales.xlsx", api_product_sales_xlsx)
     app.router.add_get("/admin/api/reviews", api_reviews)
     app.router.add_get("/admin/api/activity", api_activity)
+    app.router.add_get("/admin/api/order-gaps", api_order_gaps)
     app.router.add_get("/admin/api/ad-reanswer", api_ad_reanswer)
     app.router.add_get("/admin/api/game-reminder", api_game_reminder)
     app.router.add_get("/admin/api/site-analytics", api_site_analytics)
