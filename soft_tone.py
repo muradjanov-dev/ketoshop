@@ -122,11 +122,43 @@ def game_help(reply: str, customer_text: str | None) -> str:
     return (hello.group(0).strip(" ,.!") + "! " if hello else "") + _GAME_HELP[lang]
 
 
-def apply(reply: str, customer_text: str | None = None) -> str:
+def drop_fences(reply: str) -> str:
+    """Javob oxirida yolg'iz «```» qolgan (2026-12-03, saytdagi suhbat) — markdown belgisi mijozga chiqmasin."""
+    if not reply or "```" not in reply:
+        return reply
+    out = re.sub(r"(?m)^[ \t]*```[\w-]*[ \t]*\n?", "", reply).replace("```", "")
+    return re.sub(r"\n{3,}", "\n\n", out).strip()
+
+
+def same_script(reply: str, customer_text: str | None) -> str:
+    """Mijoz kirillda yozdi («200 мл», «Олма сиркаси» — tili aniqlanmaydigan qisqa gap), javob esa o'zbekcha
+    lotin bo'lsa — kirillga (2026-12-03: kirill suhbat o'rtasida «Savatga qo'shdik» chiqqan). Ruscha emas."""
+    text = re.sub(r"\[[^\]]*\]|https?://\S+|@[\w.]+", " ", customer_text or "")
+    cyr, lat = len(re.findall("[а-яёўқғҳ]", text, re.I)), len(re.findall("[a-z]", text, re.I))
+    if cyr < 2 or lat or not reply:
+        return reply
+    body = re.sub(r"https?://\S+|@[\w.]+|<[^>]+>", " ", reply)
+    r_lat, r_cyr = len(re.findall("[a-z]", body, re.I)), len(re.findall("[а-яёўқғҳ]", body, re.I))
+    if r_lat <= r_cyr * 2 or re.search("[ыщэ]", body, re.I):
+        return reply
+    try:
+        from ai_sales import customer_language
+        if customer_language(customer_text or "") == "ru":
+            return reply
+    except Exception:
+        pass
+    from translit import lat_to_cyr
+    return lat_to_cyr(reply)
+
+
+def apply(reply: str, customer_text: str | None = None, script: bool = False) -> str:
     import ai_examples
     import thanks_only
     import off_topic
     import price_order
     reply = price_order.fix(reply)                       # chegirma: avval asl narx (egasi, 2026-12-02)
+    reply = drop_fences(reply)
+    if script:                                           # bot, sayt, guruh (izoh va Direct o'z yozuvini o'zi qiladi)
+        reply = same_script(reply, customer_text)
     reply = off_topic.drop_wow(ai_examples.without_placeholders(reply))
     return soften(game_help(thanks_only.apply(reply), customer_text))

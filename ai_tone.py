@@ -287,4 +287,4 @@ def tidy(reply: str, customer_text: str | None, previous: str | None) -> str:
         if len(body) >= MIN_BODY:
             out = body
     import soft_tone                       # tashakkur, muloyim ohang, o'yin (egasi, 2026-11-30)
-    return soft_tone.apply(out, customer_text)
+    return soft_tone.apply(out, customer_text, script=True)
