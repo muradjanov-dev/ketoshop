@@ -70,6 +70,24 @@ SEND_DELAY = 0.05
 _NAME_FRAGMENT = "eritr"
 _SIZE_RE = re.compile(r"(?<!\d)100\s*(gr|g|г|гр)\b", re.IGNORECASE)
 
+# Owner, 2026-12-04: "100gr eritritol bonus o'rniga 100gr steviyaga almashtiramiz,
+# tozasiz emas, kgligisi, ... tan narxini chiqarib ayira olasanmi?" — the gift is
+# 100 g weighed out of «Steviya 1000g» (sold by the kg, not «Toza steviya»). The
+# line takes GIFT_KG off that product's stock, and the delivered gift is booked in
+# Chiqimlar at its cost_price × GIFT_KG (60 000 × 0.1 = 6 000 on 04.12).
+GIFT_FRAGMENT = "stevi"
+GIFT_RE = re.compile(r"^\s*steviya\s*1000\s*(g|gr|г)\b", re.IGNORECASE)
+GIFT_KG = 0.1
+GIFT_NAME = {"uz": "Steviya 100 gr", "ru": "Стевия 100 г"}
+
+
+def gift_name(lang: str = "uz") -> str:
+    return GIFT_NAME["ru"] if lang == "ru" else GIFT_NAME["uz"]
+
+
+def _in_stock(prod: dict | None) -> bool:
+    return bool(prod) and float(prod.get("quantity") or 0) >= GIFT_KG
+
 _state_cache: tuple[float, dict | None] = (0.0, None)
 _product_cache: tuple[float, dict | None] = (0.0, None)
 
@@ -144,15 +162,17 @@ def is_eligible_user(user_id: int | None) -> bool:
 
 
 async def gift_product(force: bool = False) -> dict | None:
-    """The live "Eritritol 100gr" product row, or None if it's not in the
-    catalogue (renamed, deactivated). Cached briefly — it's read on every cart
-    render."""
+    """The live «Steviya 1000g» product row the 100 g gift is weighed out of
+    (since 2026-12-04; Eritritol 100gr before), or None if it's not in the
+    catalogue (renamed, deactivated). Never «Toza steviya». Cached briefly —
+    it's read on every cart render."""
     global _product_cache
     ts, prod = _product_cache
     if force or time.monotonic() - ts > CACHE_TTL:
         prod = None
-        for cand in await database.find_products_by_name_fragment(_NAME_FRAGMENT):
-            if _SIZE_RE.search(cand["name"] or ""):
+        for cand in await database.find_products_by_name_fragment(GIFT_FRAGMENT):
+            name = cand["name"] or ""
+            if GIFT_RE.search(name) and "toza" not in name.lower():
                 prod = cand
                 break
         _product_cache = (time.monotonic(), prod)
@@ -196,7 +216,7 @@ async def gift_lines(user_id: int | None, items: list[dict]) -> list[dict]:
     if not campaign and not offer:
         return []
     prod = await gift_product()
-    if not prod or float(prod.get("quantity") or 0) < 1:
+    if not _in_stock(prod):
         return []
     line = _gift_line(prod)
     if offer:
@@ -213,17 +233,17 @@ def _gift_line(prod: dict) -> dict:
         "is_set": False,
         "is_bonus": True,
         "is_gift": True,
-        "name": prod["name"],
-        "name_ru": prod.get("name_ru"),
-        # One pre-packed 100 gr pack. Unit "dona" (not the product's kg/g
-        # stock unit) so the bonus renderers print "1 dona", never "1 kg".
+        "name": GIFT_NAME["uz"],
+        "name_ru": GIFT_NAME["ru"],
+        # One 100 g pack weighed out of the kilo product. Unit "dona" so the
+        # bonus renderers print "1 dona"; stock and cost go by GIFT_KG.
         "quantity": 1,
         "unit": "dona",
-        "stock_quantity": 1,
+        "stock_quantity": GIFT_KG,
         "price": 0,
         "original_price": 0,
         "discount_percent": 0,
-        "bonus_value": float(prod.get("price") or 0),
+        "bonus_value": round(float(prod.get("price") or 0) * GIFT_KG),
         "photo_id": prod.get("photo_id"),
         "promo_name": "Sovg'a",
         "promo_name_ru": "Подарок",
@@ -267,11 +287,9 @@ async def card_line(lang: str) -> str:
     if not await is_active():
         return ""
     prod = await gift_product()
-    if not prod or float(prod.get("quantity") or 0) < 1:
+    if not _in_stock(prod):
         return ""
-    from locales import localize_product_text
-    name = localize_product_text(prod["name"], prod.get("name_ru"),
-                                 "uz" if lang == "uz_cyr" else lang)
+    name = gift_name(lang)
     if MIN_ORDER > 0:
         return _loc(_CARD_MIN, lang, name=name, min=fmt_sum(MIN_ORDER))
     return _loc(_CARD, lang, name=name)
@@ -284,16 +302,17 @@ async def ai_line() -> str:
     if not await is_active():
         return ""
     prod = await gift_product()
-    if not prod or float(prod.get("quantity") or 0) < 1:
+    if not _in_stock(prod):
         return ""
     row = await _state()
     until = ((row["ends_at"] + TZ_OFFSET).strftime("%d.%m") if row and row.get("ends_at") else "")
     if MIN_ORDER > 0:
         head = (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan, mahsulotlari (yetkazishsiz, chegirmadan keyin) "
-                f"{fmt_sum(MIN_ORDER)} so'm va undan yuqori buyurtmaga {prod['name']} bepul qo'shiladi. "
+                f"{fmt_sum(MIN_ORDER)} so'm va undan yuqori buyurtmaga {gift_name()} (Steviya 1000g dan, shakar o'rnini "
+                "bosuvchi) bepul qo'shiladi. "
                 f"{fmt_sum(MIN_ORDER)} so'mdan kam buyurtmaga sovg'a YO'Q")
     else:
-        head = (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan HAR BIR buyurtmaga {prod['name']} "
+        head = (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan HAR BIR buyurtmaga {gift_name()} "
                 f"bepul qo'shiladi — summadan qat'i nazar")
     return (head
             + (f", {until} gacha" if until else "")
@@ -325,10 +344,9 @@ async def cart_hint(user_id: int | None, subtotal: float, lang: str) -> str:
     if not offer and not await is_active():
         return ""
     prod = await gift_product()
-    if not prod or float(prod.get("quantity") or 0) < 1:
+    if not _in_stock(prod):
         return ""
-    from locales import localize_product_text
-    name = localize_product_text(prod["name"], prod.get("name_ru"), "uz" if lang == "uz_cyr" else lang)
+    name = gift_name(lang)
     if offer:
         return _loc(_HINT["personal"], lang, name=name,
                     until=retention.offer_until_text(offer, lang))
@@ -724,6 +742,34 @@ _EXTEND_TAIL = {
 }
 
 
+STEVIA_POST_KEY = "gift-steviya-channel-2026-12-04"
+STEVIA_POST_WINDOW = (8, 22)       # urgent, but never at night
+
+_STEVIA_POST = (
+    "🎁 <b>Sovg'amiz yangilandi: endi 100 gr Steviya!</b>\n\n"
+    "{min} so'm va undan yuqori har bir buyurtmangizga <b>100 gr Steviya</b> sovg'a qo'shiladi 🌿\n\n"
+    "🍃 Steviya — shakar o'rnini bosuvchi shirinlik: choy, qahva, kompot va pishiriqlar uchun.\n"
+    "✅ Hech qanday kod kerak emas — sovg'a o'zi qo'shiladi.\n"
+    "⏳ Aksiya {until} gacha davom etadi."
+)
+
+
+def stevia_post_text(until: datetime) -> str:
+    """The channel's Cyrillic post; the shop link goes in after the transliteration."""
+    import channel_link
+    from translit import lat_to_cyr
+    body = lat_to_cyr(_STEVIA_POST.replace("{min}", fmt_sum(MIN_ORDER)).replace("{until}", until.strftime("%d.%m.%Y")))
+    return f"{body}\n\n{channel_link.FOOTER_HEAD}\n{channel_link.SHOP_URL}"
+
+
+async def post_stevia_to_channel(bot: Bot, until: datetime, photo: str | None, chat_id: int | None = None) -> bool:
+    from config import REQUIRED_CHANNEL_ID
+    target = chat_id or REQUIRED_CHANNEL_ID
+    if not target:
+        return False
+    return await _send_photo(bot, target, photo, stevia_post_text(until), None)
+
+
 def comeback_day(day) -> bool:
     """The morning the gift comes back and is announced to everyone. The 07:45
     feedback ask and the 08:00 tip skip it, so the announcement isn't cut by
@@ -808,7 +854,7 @@ async def book_delivered_gifts() -> tuple[int, float]:
                 unit_cost = float(it.get("bonus_value") or 0) / max(qty, 1)
                 note = " (tannarx kiritilmagan — sotuv narxi bo'yicha)"
             amount = round(unit_cost * qty)
-            name = f"🎁 Sovg'a: {it.get('name') or 'Eritritol 100gr'} — buyurtma #{o['id']}{note}"
+            name = f"🎁 Sovg'a: {it.get('name') or gift_name()} — buyurtma #{o['id']}{note}"
             if await database.book_gift_expense(int(o["id"]), name, amount):
                 booked += 1
                 total += amount
@@ -842,7 +888,7 @@ async def _tick(bot: Bot) -> None:
             if await database.claim_gift_stock_alert(CAMPAIGN_KEY, now_tk.date()):
                 await _notify_admins(bot, (
                     "⚠️ <b>Sovg'a kampaniyasi e'lon qilinmadi</b>\n"
-                    "Katalogda faol <b>Eritritol 100gr</b> mahsuloti topilmadi. "
+                    "Katalogda sovg'a mahsuloti (<b>Steviya 1000g</b>) topilmadi. "
                     "Mahsulotni faollashtiring — e'lon avtomatik ketadi."))
             return
         sent, failed = await announce(bot)
@@ -892,7 +938,7 @@ async def _tick(bot: Bot) -> None:
             if await database.claim_gift_stock_alert(CAMPAIGN_KEY, now_tk.date()):
                 await _notify_admins(bot, (
                     "⚠️ <b>Sovg'a aksiyasi uzaytirilmadi</b>\n"
-                    "Katalogda faol <b>Eritritol 100gr</b> mahsuloti topilmadi. "
+                    "Katalogda sovg'a mahsuloti (<b>Steviya 1000g</b>) topilmadi. "
                     "Mahsulotni faollashtiring — uzaytirish va e'lon avtomatik ketadi."))
         elif await database.claim_release_notes(EXTEND_KEY):
             await database.extend_gift_campaign(CAMPAIGN_KEY, EXTEND_DAYS)
@@ -911,10 +957,31 @@ async def _tick(bot: Bot) -> None:
     if _active_row(row) and await database.claim_release_notes(RESUME_KEY):
         prod = await gift_product(force=True)
         await _notify_admins(bot, (
-            "🎁 <b>Eritritol bonusi qayta yoqildi</b>\n"
+            f"🎁 <b>Sovg'a qayta yoqildi: {gift_name()}</b> (Steviya 1000g dan)\n"
             f"Endi faqat {fmt_sum(MIN_ORDER)} so'm va undan yuqori buyurtmalarga, bittadan.\n"
             f"📦 Ombordagi qoldiq: {fmt_sum(float((prod or {}).get('quantity') or 0))}\n"
             "Mijozlarga xabar yuborilmadi."))
+
+    # 1f. The Steviya gift in the channel (owner, 2026-12-04: "buni kanalda e'lon
+    # qilish kerak", "imtiyozli shoshilinch post qilib chiqaraver"): once, at the
+    # first daytime tick after the deploy, out of turn — channel_cap.privileged().
+    if (_active_row(row) and STEVIA_POST_WINDOW[0] <= now_tk.hour < STEVIA_POST_WINDOW[1]
+            and await database.claim_release_notes(STEVIA_POST_KEY)):
+        import channel_cap
+        prod = await gift_product(force=True)
+        if not prod:
+            await database.release_release_notes(STEVIA_POST_KEY)
+        else:
+            channel_cap.privileged()
+            until = row["ends_at"] + TZ_OFFSET
+            ok = await post_stevia_to_channel(bot, until, await _product_photo(prod))
+            if not ok:
+                await database.release_release_notes(STEVIA_POST_KEY)
+            await _notify_admins(bot, (
+                f"📢 <b>Kanalda e'lon {'chiqdi' if ok else 'CHIQMADI — keyinroq qayta urinadi'}:</b> "
+                f"sovg'a endi {gift_name()} ({fmt_sum(MIN_ORDER)} so'mdan, {until:%d.%m} gacha).\n\n"
+                "📦 Qadoqlashda: sovg'ali buyurtmaga <b>Steviya 1000g dan 100 g</b> ajratib qo'ying "
+                "(Eritritol emas). Ombordan 0,1 kg o'zi ayriladi, tannarxi chiqimga o'zi yoziladi."))
 
     # 2. Book every delivered gift into Chiqimlar.
     try:
@@ -953,7 +1020,7 @@ async def stats_text() -> str:
     else:
         window = f"⏳ hali boshlanmagan — {ANNOUNCE_HOUR:02d}:00 dagi e'lon bilan boshlanadi"
     return (
-        "🎁 <b>Sovg'a kampaniyasi — Eritritol 100gr</b>\n"
+        f"🎁 <b>Sovg'a kampaniyasi — {gift_name()}</b> (Steviya 1000g dan; 04.12 gacha Eritritol 100gr)\n"
         f"Holat: {window}\n"
         + (f"Shart: {fmt_sum(MIN_ORDER)} so'm va undan ortiq buyurtma\n\n" if MIN_ORDER > 0
            else "Shart: botdagi har qanday buyurtma (minimal summa yo'q)\n\n")
@@ -963,7 +1030,7 @@ async def stats_text() -> str:
         f"(qo'lida: {stats['buyers_delivered']} ta)\n"
         f"💰 Ularning summasi: <b>{fmt_sum(stats['revenue'])} so'm</b>\n"
         f"🎁 Chiqimlarga yozildi: <b>{fmt_sum(stats['cost'])} so'm</b>\n"
-        f"📦 Omborda: {fmt_sum(float(prod['quantity'])) + ' ta' if prod else 'mahsulot topilmadi'}"
+        f"📦 Omborda: {fmt_sum(float(prod['quantity'])) + ' kg Steviya 1000g' if prod else 'mahsulot topilmadi'}"
     )
 
 

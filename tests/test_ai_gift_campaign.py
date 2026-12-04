@@ -35,7 +35,7 @@ def _run(coro, patches):
 class AiLineTest(unittest.TestCase):
     def test_active_campaign_is_described(self):
         line = _run(gift_campaign.ai_line(), _live())
-        self.assertIn("200 000 so'm va undan yuqori buyurtmaga Eritritol 100gr", line)       # 2026-12-01
+        self.assertIn("200 000 so'm va undan yuqori buyurtmaga Steviya 100 gr", line)       # 2026-12-04: Steviya
         self.assertIn("30.12 gacha", line)
         self.assertIn("ikki sovg'a", line)
 

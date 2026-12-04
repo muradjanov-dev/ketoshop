@@ -1465,7 +1465,7 @@ def _sales_rules() -> str:
         "qaytargan 'AKSIYA:' qatoridagi aniq ma'lumotni ayt — o'zingdan shart, "
         "sovg'a yoki muddat to'qima.\n"
         "- Savat vositasi 'yana N ta olsa sovg'a' desa, taklif qil, lekin tanlovni "
-        "mijozga qoldir. Masalan: 'Aytgancha, yana bitta olsangiz 100 gr eritritol "
+        "mijozga qoldir. Masalan: 'Aytgancha, yana bitta olsangiz 100 gr steviya "
         "sovg'a qo'shilarkan — hozir qo'shaymi yoki keyingi safarga qoldiramizmi?'\n"
         "- MAJBURLAMA va MANIPULYATSIYA QILMA: 'shoshiling', 'faqat bugun', 'boy "
         "berasiz', 'oxirgi imkoniyat' kabi gaplar yo'q. Aksiya tugashiga kun kam "

@@ -66,6 +66,13 @@ def planned(kind: str, day: date) -> bool:
     return kind == EVENING or DAYTIME.get(day) == kind
 
 
+def privileged() -> None:
+    """The next post is one the owner asked for out of turn (2026-12-04: "buni
+    imtiyozli shoshilinch post qilib chiqaraver" — the Steviya gift): it goes
+    whatever today's count, and it does not take a place of the planned posts."""
+    _claimed_at.set(time.monotonic())
+
+
 async def _ensure(conn) -> None:
     global _table_ready
     if _table_ready:
