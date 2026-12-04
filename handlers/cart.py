@@ -410,6 +410,13 @@ async def _after_add(user_id: int, lang: str) -> tuple[InlineKeyboardMarkup, str
 _LAST_ADDED_MSG: dict[int, int] = {}
 
 
+def hold_note(lang: str) -> str:
+    """"🔒 Savatdagi mahsulotlar 6 soat siz uchun saqlanadi…" — the hold length is told the moment something is
+    added, not only when it runs out (owner, 2026-12-04)."""
+    from database import RESERVE_HOURS
+    return get_text("cart_hold_note", lang, hours=RESERVE_HOURS)
+
+
 async def send_added_to_cart(bot: Bot, user_id: int, name: str, lang: str | None = None) -> None:
     """"✅ X savatingizga qo'shildi" + live cart total + one-tap checkout/cart
     buttons, as its own chat message (owner, 2026-09-17: every product added
@@ -427,6 +434,7 @@ async def send_added_to_cart(bot: Bot, user_id: int, name: str, lang: str | None
             if lang == "uz_cyr":
                 from translit import lat_to_cyr
                 text = lat_to_cyr(text)
+        text += "\n" + hold_note(lang)
         hint = await gift_campaign.cart_hint(user_id, total, lang)
         if hint:
             text += "\n\n" + hint
@@ -540,7 +548,7 @@ async def add_item_to_cart(callback: CallbackQuery):
             name=product["name"],
             quantity=_fmt_qty(added),
             unit=get_display_unit(product["unit"], lang)
-        ),
+        ) + "\n\n" + hold_note(lang),
         reply_markup=keyboard,
         parse_mode="HTML"
     )
@@ -626,7 +634,7 @@ async def process_custom_quantity(message: Message, state: FSMContext):
             name=product["name"],
             quantity=_fmt_qty(added),
             unit=get_display_unit(product["unit"], lang)
-        ),
+        ) + "\n\n" + hold_note(lang),
         reply_markup=keyboard,
         parse_mode="HTML"
     )
@@ -850,6 +858,7 @@ async def build_cart_view(user_id: int, lang: str):
     delivery_hint = free_delivery_hint(total, lang)
     if delivery_hint:
         text += "\n" + delivery_hint + "\n"
+    text += "\n" + hold_note(lang)
     return text, cart_keyboard(lang, cart_items, quick_order=await _quick_order_ready(user_id))
 
 
