@@ -225,8 +225,8 @@ TEXTS = {
     # Egasi, 2026-12-04: "savat broni necha soatga ushlab turilishini ham avval ogohlantir" —
     # bron tugashidan oldin emas, savatga qo'shilgan zahoti aytiladi (database.RESERVE_HOURS).
     "cart_hold_note": {
-        "uz": "🔒 Savatdagi mahsulotlar {hours} soat siz uchun saqlanadi, keyin sotuvga qaytadi.",
-        "ru": "🔒 Товары в корзине закреплены за вами на {hours} ч, потом вернутся в продажу.",
+        "uz": "😊 Savatdagi mahsulotlar {hours} soat siz uchun saqlanadi, keyin sotuvga qaytadi.",
+        "ru": "😊 Товары в корзине закреплены за вами на {hours} ч, потом вернутся в продажу.",
     },
     "added_to_cart_toast": {
         "uz": "✅ Savatda: {n} ta · {total} so'm",
@@ -767,7 +767,14 @@ TEXTS = {
     },
     # "Qadam 2/4" — a buyer who can see the flow ends in four steps finishes
     # it; one who can't assumes it goes on forever and drops out.
-    "checkout_step": {"uz": "<i>Qadam {n}/{total}</i>\n\n", "ru": "<i>Шаг {n}/{total}</i>\n\n"},
+    # Egasi, 2026-12-05: "buyurtma qilish jarayonida ham savat bron qilish vaqti bor ekanini ko'rsat
+    # tabassum smaylik bilan" — checkout boshida bron yangilanadi, shuning uchun {hours} soat to'g'ri.
+    "checkout_step": {"uz": "<i>Qadam {n}/{total}</i> · 😊 <i>savatingiz {hours} soat siz uchun band</i>\n\n",
+                      "ru": "<i>Шаг {n}/{total}</i> · 😊 <i>корзина закреплена за вами на {hours} ч</i>\n\n"},
+    "checkout_hold_until": {
+        "uz": "😊 Savatingiz <b>{until}</b> gacha siz uchun band — shoshilmasdan rasmiylashtirsangiz bo'ladi.",
+        "ru": "😊 Ваша корзина закреплена за вами до <b>{until}</b> — можно оформить без спешки.",
+    },
     "btn_remove_item": {"uz": "❌ O'chirish", "ru": "❌ Удалить"},
     "cart_cleared": {
         "uz": "🗑 Savat tozalandi",

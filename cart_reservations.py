@@ -19,8 +19,8 @@ How it works now:
   * before the end the buyer is warned with the end time, the cart and the
     checkout buttons — abandoned_cart.py's warning stage (3 h into a 6 h hold);
   * here: every few minutes expired lines leave the carts (back on sale) and
-    the buyer is told which ones, in their language. A release at night is
-    told in the morning (09:00–21:00 only, like every buyer push);
+    the buyer is told which ones, in their language, right away — at night
+    silently (owner, 2026-12-05);
   * whoever was refused a held product — or tapped "🔔 Bo'shasa xabar bering"
     on its "⏳ band" card — is on its waitlist and hears "siz so'ragan mahsulot
     sotuvga qaytdi" right after the release (restock_notify.py);
@@ -168,11 +168,11 @@ async def wait_for_hold(user_id: int, product_id: int, lang: str, source: str) -
 
 # ───────────────────────────── release loop ─────────────────────────────
 
-async def _send(bot: Bot, user_id: int, text: str, markup) -> bool:
+async def _send(bot: Bot, user_id: int, text: str, markup, silent: bool = False) -> bool:
     for attempt in range(2):
         try:
-            await bot.send_message(user_id, text, parse_mode=ParseMode.HTML,
-                                   reply_markup=markup, disable_web_page_preview=True)
+            await bot.send_message(user_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
+                                   disable_web_page_preview=True, disable_notification=silent)
             return True
         except TelegramRetryAfter as exc:
             if attempt:
@@ -241,16 +241,17 @@ async def _tell_admins_paying(bot: Bot, notice: dict) -> None:
 
 
 async def run_once(bot: Bot) -> dict:
-    """Release what expired (any hour — stock must not stay locked overnight),
-    then tell buyers (daytime only). Returns counters."""
+    """Release what expired (any hour — stock must not stay locked overnight) and tell the buyer right
+    away. Egasi, 2026-12-05: "savat broni tugagan barcha mijozlarga bron vaqti tugashi bilan xabar yubor" —
+    at night (21:00–09:00) the message still goes at once, but silently (no sound), so nobody is woken.
+    Returns counters."""
     stats = {"released": 0, "sent": 0, "failed": 0}
     released = await database.release_expired_holds()
     stats["released"] = sum(len(n["items"]) for n in released)
     if released:
         logger.info("Cart holds released: %d lines for %d buyers", stats["released"], len(released))
-    if _quiet():
-        return stats
-    if released:
+    night = _quiet()
+    if released and not night:
         # Whoever waited for these products hears now, not at the next
         # restock sweep (restock_notify claims each wait, so no double send).
         try:
@@ -273,7 +274,7 @@ async def run_once(bot: Bot) -> dict:
             await _tell_admins_paying(bot, n)
             continue
         lang = langs.get(n["user_id"], "uz")
-        if await _send(bot, n["user_id"], release_text(n["items"], lang), release_keyboard(lang)):
+        if await _send(bot, n["user_id"], release_text(n["items"], lang), release_keyboard(lang), silent=night):
             stats["sent"] += 1
         else:
             stats["failed"] += 1
