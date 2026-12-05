@@ -5616,7 +5616,7 @@ const L = {
     searchMissBtn: '💬 Bizga yozing',
     addToCart: "Savatga qo'shish",
     cart: 'Savat',
-    cartHold: "😊 Savatdagi mahsulotlar 6 soat siz uchun saqlanadi, keyin sotuvga qaytadi.",
+    cartHold: "😊 Savatdagi mahsulotlar 12 soat siz uchun saqlanadi, keyin sotuvga qaytadi.",
     total: 'Jami',
     subtotal: 'Mahsulotlar summasi',
     deliveryFeeLabel: 'Yetkazib berish narxi',
@@ -5872,7 +5872,7 @@ const L = {
     searchMissBtn: '💬 Написать нам',
     addToCart: 'В корзину',
     cart: 'Корзина',
-    cartHold: '😊 Товары в корзине закреплены за вами на 6 ч, потом вернутся в продажу.',
+    cartHold: '😊 Товары в корзине закреплены за вами на 12 ч, потом вернутся в продажу.',
     total: 'Итого',
     subtotal: 'Сумма товаров',
     deliveryFeeLabel: 'Стоимость доставки',
@@ -6302,7 +6302,7 @@ function applyLanguage() {
   // Other labels
   document.getElementById('catalog-search').placeholder = t.search;
   document.getElementById('cart-page-title').textContent = t.cart;
-  // Egasi, 2026-12-04: bron necha soat turishi oldindan aytiladi (database.RESERVE_HOURS = 6).
+  // Egasi, 2026-12-04: bron necha soat turishi oldindan aytiladi (database.RESERVE_HOURS = 12).
   const holdNoteEl = document.getElementById('cart-hold-note');
   if (holdNoteEl) holdNoteEl.textContent = t.cartHold || '';
   // Egasi, 2026-12-05: buyurtma berish jarayonida ham bron vaqti, tabassum bilan.

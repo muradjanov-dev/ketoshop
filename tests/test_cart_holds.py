@@ -405,7 +405,7 @@ class BotCardTest(unittest.TestCase):
         card = "📦 Kokos chips\n\n" + get_text("product_out_of_stock_0", "uz")
         out = product_card.mark_held(card, {"held_out": True}, "uz")
         self.assertIn(get_text("product_held_out", "uz", hours=database.RESERVE_HOURS), out)
-        self.assertIn("6 soat", out)
+        self.assertIn(f"{database.RESERVE_HOURS} soat", out)
         self.assertNotIn(get_text("product_out_of_stock_0", "uz"), out)
         self.assertEqual(product_card.mark_held(card, {"held_out": False}, "uz"), card)
 
@@ -442,14 +442,14 @@ class MiniAppTest(_Base):
 
 
 class WarningTimingTest(unittest.TestCase):
-    """6 h hold (owner, 2026-10-16): one message at 3 h — the warning with the
-    end time — then the release at 6 h."""
+    """12 h hold (owner, 2026-12-05: "12 soat band qil, har 4 soatda eslatib tur"): a reminder at 4 h,
+    the warning with the end time at 8 h, the release at 12 h."""
 
-    def test_six_hour_hold_has_one_warning_at_three_hours(self):
+    def test_twelve_hour_hold_reminds_every_four_hours(self):
         import abandoned_cart as ac
-        self.assertEqual(database.RESERVE_HOURS, 6)
-        self.assertEqual(ac.STAGES, ((1, 3 * 60, 6 * 60),))
-        self.assertEqual(ac.WARN_STAGE, 1)
+        self.assertEqual(database.RESERVE_HOURS, 12)
+        self.assertEqual(ac.STAGES, ((1, 4 * 60, 8 * 60), (2, 8 * 60, 12 * 60)))
+        self.assertEqual(ac.WARN_STAGE, 2)
 
     def test_daytime_uses_the_normal_window(self):
         import abandoned_cart as ac
@@ -475,9 +475,12 @@ class WarningTimingTest(unittest.TestCase):
              patch("bot_discount.cart_saving", AsyncMock(return_value=0)), \
              patch("gift_campaign.cart_hint", AsyncMock(return_value="")), \
              patch("handlers.cart._quick_order_ready", AsyncMock(return_value=False)):
-            text, _, _ = run(ac.build_reminder(ALI, 1, "uz"))
+            text, _, _ = run(ac.build_reminder(ALI, ac.WARN_STAGE, "uz"))
+            first, _, _ = run(ac.build_reminder(ALI, 1, "uz"))
         self.assertIn("gacha siz uchun band", text)
         self.assertIn("sotuvga qaytadi", text)
+        self.assertIn("😊 <i>", first)                       # the 4 h reminder also says until when
+        self.assertIn("gacha siz uchun band", first)
 
 
 class HeldWaitlistTest(unittest.TestCase):
@@ -492,7 +495,7 @@ class HeldWaitlistTest(unittest.TestCase):
              patch.object(restock_notify, "subscribe", AsyncMock(return_value="added")) as sub:
             text = run(cr.limit_text(ALI, "uz", 5))
         sub.assert_awaited_once_with(ALI, 5, "uz", "held")
-        self.assertIn("6 soat ichida", text)
+        self.assertIn(f"{database.RESERVE_HOURS} soat ichida", text)
         self.assertIn("xabar beramiz", text)
 
     def test_a_set_or_a_really_empty_shelf_makes_no_promise(self):
@@ -512,7 +515,7 @@ class HeldWaitlistTest(unittest.TestCase):
              patch.object(restock_notify, "subscribe", AsyncMock()) as sub:
             text = run(cr.limit_text(ALI, "uz", set_id=9))
         sub.assert_not_awaited()
-        self.assertIn("6 soat", text)
+        self.assertIn(f"{database.RESERVE_HOURS} soat", text)
 
     def test_waiters_hear_right_after_a_release_in_daytime(self):
         import cart_reservations as cr
@@ -576,7 +579,7 @@ class HeldWaitlistTest(unittest.TestCase):
         wait.assert_awaited_once_with(ALI, 5, "uz", "held")
         self.assertTrue(out.startswith("Xato:"))
         self.assertIn("kutish ro'yxatiga", out)
-        self.assertIn("6 soat", out)
+        self.assertIn(f"{database.RESERVE_HOURS} soat", out)
 
 
 if __name__ == "__main__":

@@ -1961,11 +1961,10 @@ async def reduce_product_quantity(product_id: int, amount: float):
 # Lines already in carts when this shipped have reserved_until NULL: they
 # hold nothing until their owner touches the cart.
 #
-# 6 h, not 24 (owner, 2026-10-16: "mijoz savatida 24 soat emas 6 soat
-# saqlansin keyin ogohlantirish bilan do'konga qaytarilsin"). CART_HOLD_HOURS
-# changes it without a code change; abandoned_cart.py and every buyer text
-# follow this number.
-RESERVE_HOURS = max(1, int(os.getenv("CART_HOLD_HOURS", "6")))
+# 12 h (owner, 2026-12-05: "12 soat band qil 6 soat emas, va har 4 soatda eslatib tur"; before that
+# 6 h from 2026-10-16). CART_HOLD_HOURS changes it without a code change; abandoned_cart.py and
+# every buyer text follow this number.
+RESERVE_HOURS = max(1, int(os.getenv("CART_HOLD_HOURS", "12")))
 _NOW_UTC = "(NOW() AT TIME ZONE 'UTC')"
 _HOLD_UNTIL = f"({_NOW_UTC} + interval '{RESERVE_HOURS} hours')"
 SET_WITHOUT_ITEMS_STOCK = 999.0   # an empty set never ran out (get_cart's old 999)

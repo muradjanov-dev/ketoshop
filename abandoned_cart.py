@@ -5,11 +5,10 @@ A buyer puts products in the cart and leaves without ordering. A touch
 brings them back — and warns before the cart hold ends (Savat broni,
 cart_reservations.py; database.RESERVE_HOURS):
 
-    6 h hold (owner, 2026-10-16) — ONE message, cart idle 3 h:
-        "⏳ Savatingiz bugun 18:40 gacha siz uchun band" + one-tap checkout;
-        after 6 h the products go back on sale with a release notice.
-    12 h+ hold — stage 1 at 3 h "Savatingiz sizni kutyapti", stage 2 (the
-        warning) 4 h before the hold ends.
+    12 h hold (owner, 2026-12-05: "12 soat band qil, har 4 soatda eslatib tur") — every 4 h:
+        stage 1 at 4 h "Savatingiz sizni kutyapti · 😊 HH:MM gacha band", stage 2 (the warning) at
+        8 h "⏳ Savatingiz HH:MM gacha siz uchun band", at 12 h the release notice.
+    A short hold (under 12 h) — ONE warning halfway (max 3 h), then the release.
     If the warning falls at night, it goes at 20:30 to everyone whose hold
     ends before the morning (idle at least an hour).
 
@@ -68,8 +67,9 @@ MAX_LINES = 8                     # cart lines listed before "… va yana N ta"
 #   * a long hold (12 h+): the gentle touch at 3 h, the warning 4 h before
 #     the end.
 HOLD_MINUTES = database.RESERVE_HOURS * 60
+REMIND_EVERY = 4 * 60             # egasi, 2026-12-05: "har 4 soatda eslatib tur"
 if HOLD_MINUTES >= 12 * 60:
-    STAGES = ((1, 3 * 60, HOLD_MINUTES - 4 * 60), (2, HOLD_MINUTES - 4 * 60, HOLD_MINUTES))
+    STAGES = ((1, REMIND_EVERY, HOLD_MINUTES - REMIND_EVERY), (2, HOLD_MINUTES - REMIND_EVERY, HOLD_MINUTES))
     WARN_STAGE = 2
 else:
     STAGES = ((1, min(3 * 60, HOLD_MINUTES // 2), HOLD_MINUTES),)
@@ -148,6 +148,11 @@ async def build_reminder(user_id: int, stage: int, lang: str) -> tuple[str, Inli
                    "Мы сохранили выбранные вами товары:", lang)
         push = _t("Buyurtma 1 daqiqada rasmiylashtiriladi 👇",
                   "Заказ оформляется за 1 минуту 👇", lang)
+        until = await database.cart_hold_until(user_id)
+        if until:
+            import cart_reservations
+            when = cart_reservations.hold_end_text(until, "ru" if lang == "ru" else "uz")
+            head += "\n" + _t(f"😊 <i>{when} gacha siz uchun band</i>", f"😊 <i>закреплена за вами до {when}</i>", lang)
     else:
         until = await database.cart_hold_until(user_id)
         if until:
@@ -254,10 +259,10 @@ async def run_once(bot: Bot) -> dict:
                 continue
             text, markup, total = built
 
+            # Egasi, 2026-12-05: "har 4 soatda eslatib tur" — the buyer's own cart, so the daily/weekly
+            # push cap (push_cap.py) does not hold it back; it is still counted there for other pushes.
             import push_cap
-            if not await push_cap.claim(uid, "savat"):
-                stats["skipped"] += 1
-                continue
+            await push_cap.claim(uid, "savat")
             if not await database.record_cart_reminder(uid, stage, touched, total):
                 stats["skipped"] += 1            # another pass got here first
                 continue
