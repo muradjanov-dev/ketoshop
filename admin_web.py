@@ -1511,6 +1511,8 @@ async def api_forecast_history(request: web.Request):
     data["stock_now"] = await forecast_data.stock_now(product_rev)
     data["margin"] = await forecast_data.margin()
     data["campaigns"] = await forecast_data.campaigns()
+    import channel_discovery
+    data["channels"] = await channel_discovery.for_panel()
     data["config"] = json.loads(FORECAST_CONFIG.read_text(encoding="utf-8"))
     data["signals"] = await market_signals.for_forecast()
     import forecast_engine
@@ -1549,6 +1551,31 @@ async def api_market_signal_status(request: web.Request):
     if not await market_signals.set_status(int(request.match_info["id"]), status):
         return _json({"error": "Signal topilmadi"}, status=404)
     return _json({"ok": True, "status": status})
+
+
+@require_auth
+async def api_channels_run(request: web.Request):
+    """POST /admin/api/channels/run — kanal va raqobatchi qidiruvini hozir, fonda (channel_discovery.py)."""
+    import channel_discovery
+    started = channel_discovery.start_background()
+    return _json({"ok": True, "started": started, "busy": not started})
+
+
+@require_auth
+async def api_channel_set(request: web.Request):
+    """POST /admin/api/channels/{username} {"status": "active"|"rejected"} and/or {"competitor": true|false} —
+    the admin's decision overrides the AI's."""
+    import channel_discovery
+    if not 4 <= len(request.match_info["username"]) <= 32:
+        return _json({"error": "Kanal nomi noto'g'ri"}, status=400)
+    b = await _body(request)
+    status = b.get("status")
+    competitor = b.get("competitor")
+    if status not in (None, "active", "rejected") or competitor not in (None, True, False) or (status is None and competitor is None):
+        return _json({"error": "Holat noto'g'ri"}, status=400)
+    if not await channel_discovery.set_channel(request.match_info["username"], status, competitor):
+        return _json({"error": "Kanal topilmadi"}, status=404)
+    return _json({"ok": True})
 
 
 @require_auth
@@ -2820,6 +2847,8 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/order-gaps", api_order_gaps)
     app.router.add_get("/admin/api/forecast-history", api_forecast_history)
     app.router.add_post("/admin/api/forecast/daily-run", api_forecast_daily_run)
+    app.router.add_post("/admin/api/channels/run", api_channels_run)
+    app.router.add_post(r"/admin/api/channels/{username:[A-Za-z0-9_]+}", api_channel_set)
     app.router.add_post("/admin/api/market-signals/run", api_market_signals_run)
     app.router.add_post("/admin/api/market-signals/sources", api_market_source_add)
     app.router.add_post(r"/admin/api/market-signals/sources/{id:\d+}/delete", api_market_source_delete)

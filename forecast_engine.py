@@ -38,9 +38,9 @@ CONFIG = Path(__file__).parent / "forecast_config.json"
 VERSION = "2026-12-06.1"
 M32 = 0xFFFFFFFF
 # Kunlik surat uchun "standart" ssenariy — prognoz.js dagi SL standart qiymatlari.
-DEFAULT_P = {"mode": "all", "rad": None, "H": 26, "fx": 5, "inf": 0, "price": 0, "ads": 0, "comp": 1, "dem": 0,
+DEFAULT_P = {"mode": "all", "rad": None, "H": 26, "fx": 0, "inf": 0, "price": 0, "ads": 0, "comp": 0, "dem": 0,
              "promo": 0, "news": 100, "shock": 10}
-DRV_KEYS = ["users", "blog", "adu", "spend", "news", "gift", "oos", "meta", "mspend"]
+DRV_KEYS = ["users", "blog", "adu", "spend", "news", "compx", "gift", "oos", "meta", "mspend", "fxusd", "fxrub", "fxcny", "fxkzt"]
 NM_KEYS = ["fx", "inf", "price", "ads", "comp", "dem", "promo", "news"]
 
 
@@ -192,9 +192,13 @@ def series(data, mode, sig=None):
     ram, pro = ranges(cfg.get("ramadan")), ranges(cfg.get("promos"))
     sig = sig if sig is not None else active_signals(data)
     S = []
-    for w in data.get("weeks") or []:
-        if w.get("partial"):
-            continue
+    W = [w for w in (data.get("weeks") or []) if not w.get("partial")]
+
+    def fxc(i, k):
+        c, p = W[i].get(k), W[max(0, i - 8)].get(k)
+        return math.log(c / p) if c and p and c > 0 and p > 0 else 0
+
+    for i, w in enumerate(W):
         v = w["value"]
         if mode != "all":
             v -= w.get("b2b_value", 0)
@@ -209,7 +213,9 @@ def series(data, mode, sig=None):
                   "x": {"users": math.log1p(w.get("new_users") or 0), "blog": math.log1p(w.get("blogger_users") or 0),
                         "adu": math.log1p(w.get("ad_users") or 0), "spend": math.log1p((w.get("ad_spend") or 0) / 1e5),
                         "news": sig_index(sig, t), "gift": w.get("gift_share") or 0, "oos": w.get("oos_share") or 0,
-                        "meta": math.log1p((w.get("meta_impr") or 0) / 1000), "mspend": math.log1p(w.get("meta_spend_usd") or 0)}})
+                        "meta": math.log1p((w.get("meta_impr") or 0) / 1000), "mspend": math.log1p(w.get("meta_spend_usd") or 0),
+                        "compx": math.log1p(w.get("comp_index") or 0),
+                        "fxusd": fxc(i, "fx_usd"), "fxrub": fxc(i, "fx_rub"), "fxcny": fxc(i, "fx_cny"), "fxkzt": fxc(i, "fx_kzt")}})
     while S and S[0]["v"] <= 0:
         S.pop(0)
     pos = [p["v"] for p in S if p["v"] > 0]
@@ -519,7 +525,16 @@ def run(data, P, seed=1, paths=None):
     fut = future(S, cfg, P, H, ex, sig)
     sim = simulate(S, f, cfg, P, fut, paths or cfg["model"]["paths"], seed, k, wA, shift)
     q = [qset([p[h] for p in sim]) for h in range(H)]
-    return {"S": S, "fut": fut, "q": q, "bt": bt, "sel": sel, "k": k, "wA": wA, "shift": shift, "cfg": cfg}
+    totals = {}
+    for T in (4, 13):  # AI xulosa uchun: 4 hafta va 3 oy jami, o'sish va pasayish ehtimoli
+        if T <= H:
+            sums = [_js_sum(p[:T]) for p in sim]
+            last = S[-T:]
+            hist = _js_sum([p["raw"] for p in last]) * T / len(last)
+            totals[T] = {**qset(sums), "hist": hist, "p_up": sum(1 for x in sums if x > hist) / len(sums),
+                         "p_down10": sum(1 for x in sums if x < .9 * hist) / len(sums)}
+    return {"S": S, "fut": fut, "q": q, "bt": bt, "sel": sel, "k": k, "wA": wA, "shift": shift, "cfg": cfg, "f": f,
+            "totals": totals}
 
 
 # ───────────────────────── o'zini sozlash ─────────────────────────
@@ -687,13 +702,13 @@ async def daily_run(today: date | None = None) -> dict:
     import market_signals
     await ensure_tables()
     import forecast_data
-    for step in (forecast_data.snapshot_stock, forecast_data.fetch_meta_daily):
+    for step in (forecast_data.snapshot_stock, forecast_data.fetch_meta_daily, forecast_data.fetch_fx):
         try:
             await step()
         except Exception:
             logger.warning("forecast daily: %s failed", step.__name__, exc_info=True)
     weekly = await database.get_weekly_sales()
-    weekly.pop("product_rev", None)
+    product_rev = weekly.pop("product_rev", None) or {}
     data = {**weekly, "config": json.loads(CONFIG.read_text(encoding="utf-8")),
             "signals": await market_signals.for_forecast()}
     prev = await load_tuning()
@@ -724,6 +739,15 @@ async def daily_run(today: date | None = None) -> dict:
         tuning["selected_drivers"] = res["sel"]["ex"]
         tuning["bt_mape"] = res["bt"] and res["bt"]["mape"]
     tuning["snapshot_rows"] = snap
+    if not res.get("error"):
+        try:  # 🤖 AI xulosa — forecast_summary.py (raqamlar kod bilan tekshiriladi)
+            import channel_discovery
+            import forecast_summary
+            extra = {"stock_now": await forecast_data.stock_now(product_rev), "margin": await forecast_data.margin(),
+                     "channels": await channel_discovery.for_panel()}
+            tuning["summary"] = await forecast_summary.make(res, data, tuning, extra)
+        except Exception:
+            logger.warning("forecast summary failed", exc_info=True)
     async with database.pool.acquire() as conn:
         await conn.execute(
             """INSERT INTO forecast_tuning (id, data, updated_at) VALUES (1, $1, NOW() AT TIME ZONE 'UTC')
