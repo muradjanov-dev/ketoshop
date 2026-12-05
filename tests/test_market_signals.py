@@ -51,14 +51,31 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(items[0]["body"], "Keto non retsepti")
         self.assertEqual(items[0]["published_at"], datetime(2026, 12, 5, 19, 39, 48))
 
-    def test_prefilter_keywords_new_alphabet_and_laws(self):
+    def test_prefilter_only_our_topics(self):
         cfg = ms.settings()
-        items = [{"title": "Şakar narxi kötarildi", "body": "", "law": False},     # new alphabet → shakar
-                 {"title": "Fenerbahçe o'yini", "body": "", "law": False},
-                 {"title": "Soliq kodeksiga o'zgartish", "body": "", "law": True},
-                 {"title": "Mudofaa vazirligi buyrug'i", "body": "", "law": True}]
+        items = [{"title": "Şakar narxi kötarildi", "body": "", "law": False},                       # new alphabet → shakar
+                 {"title": "Кето-диета помогла уменьшить жир в печени", "body": "", "law": False},
+                 {"title": "Olimlar: shakar va fastfud diabet xavfini oshiradi", "body": "", "law": False},
+                 {"title": "Dunyoga mashhur bloger Toshkentga keldi", "body": "", "law": False},        # owner's example
+                 {"title": "Uylarni isitish mavsumi boshlandi", "body": "Qanday tayyorlanish kerak", "law": False},
+                 {"title": "Benzin narxi oshdi", "body": "shakar ham", "law": False},                   # excluded topic in title
+                 {"title": "Qanday qilib yaxshi dam olish mumkin", "body": "", "law": False},           # "qand" ≠ "qanday"
+                 {"title": "Жаникулова Лобар Шакарбаевна диссертацияси", "body": "", "law": False},     # surname ≠ shakar
+                 {"title": "Instagram ИИ-контент без маркировки", "body": "", "law": False},
+                 {"title": "“Reklama toʻgʻrisida”gi qonunga oʻzgartirish", "body": "", "law": True},
+                 {"title": "Soliq kodeksiga o'zgartish", "body": "", "law": True}]
         kept = [i["title"] for i in ms.prefilter(items, cfg)]
-        self.assertEqual(kept, ["Şakar narxi kötarildi", "Soliq kodeksiga o'zgartish"])
+        self.assertEqual(kept, ["Şakar narxi kötarildi", "Кето-диета помогла уменьшить жир в печени",
+                                "Olimlar: shakar va fastfud diabet xavfini oshiradi", "“Reklama toʻgʻrisida”gi qonunga oʻzgartirish"])
+
+    def test_two_topic_words_in_body_are_enough(self):
+        cfg = ms.settings()
+        self.assertTrue(ms.is_on_topic("Yangi tadqiqot", "Shakarsiz ovqat va diabet bo'yicha", cfg))
+        self.assertFalse(ms.is_on_topic("Yangi tadqiqot", "diabet haqida", cfg))
+
+    def test_rules_name_irrelevant_examples(self):
+        for w in ("benzin", "isitish", "bloger", "ZARARLARI", "relevant = false"):
+            self.assertIn(w, ms.RULES)
 
     def test_every_configured_rss_and_query_is_sane(self):
         cfg = ms.settings()

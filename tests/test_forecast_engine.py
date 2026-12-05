@@ -37,7 +37,10 @@ def synth(weeks=34, seed=5, users=True, signals=True):
                     # tizimdan: chegirma ulushi (aksiya), sovg'a, tovar tugashi, Meta
                     "disc_share": (0.09 if promo else 0.01 + 0.02 * r()) if users else 0, "gift_share": round(r() * .3, 3),
                     "oos_share": (0.25 if i in (14, 15, 27) else 0.02 * r()) if users else 0,
-                    "meta_impr": int(20000 * r()) if i > 10 else 0, "meta_spend_usd": round(30 * r(), 2) if i > 10 else 0})
+                    "meta_impr": int(20000 * r()) if i > 10 else 0, "meta_spend_usd": round(30 * r(), 2) if i > 10 else 0,
+                    "comp_index": round(20 * r(), 3) if i % 3 else 0,
+                    "fx_usd": 11950 * (1 + 0.004 * i + 0.01 * r()), "fx_rub": 159 * (1 + 0.03 * fe.gauss(r)),
+                    "fx_cny": 1750 + 5 * i, "fx_kzt": 25.8 if i % 4 else None})
     sig = []
     if signals:
         for j, (d, conf, st) in enumerate([("2026-11-20T10:00:00", .9, "new"), ("2026-11-28T08:30:00", .8, "accepted"),

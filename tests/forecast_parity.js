@@ -5,7 +5,7 @@ const Z = require('../webapp/prognoz.js');
 const data = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const paths = +process.argv[3] || 300;
 data.config.model.paths = paths;
-const P = {mode: 'all', rad: data.config.default_radius, H: 26, fx: 5, inf: 0, price: 0, ads: 0, comp: 1, dem: 0, promo: 0, news: 100, shock: 10};
+const P = {mode: 'all', rad: data.config.default_radius, H: 26, fx: 0, inf: 0, price: 0, ads: 0, comp: 0, dem: 0, promo: 0, news: 100, shock: 10};
 const R = Z.run(data, P, 1);
 const r = Z.rng(42), first = [r(), r(), r()];
 process.stdout.write(JSON.stringify({

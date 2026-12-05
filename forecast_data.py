@@ -64,6 +64,13 @@ async def ensure_tables() -> None:
                 PRIMARY KEY (day, product_id)
             )""")
         await conn.execute("""
+            CREATE TABLE IF NOT EXISTS fx_weekly (
+                week DATE NOT NULL,
+                ccy TEXT NOT NULL,
+                rate DOUBLE PRECISION NOT NULL,
+                PRIMARY KEY (week, ccy)
+            )""")
+        await conn.execute("""
             CREATE TABLE IF NOT EXISTS meta_insights_daily (
                 day DATE PRIMARY KEY,
                 spend_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -160,6 +167,53 @@ async def fetch_meta_daily(since: date | None = None) -> dict:
                                                   fetched_at = NOW() AT TIME ZONE 'UTC'""",
                 d, r["spend"], r["impressions"], r["reach"], r["clicks"])
     return {"ok": True, "days": len(per_day), "since": start.isoformat()}
+
+
+# ───────────────────────── valyuta kurslari ─────────────────────────
+
+FX_CCY = ("USD", "RUB", "CNY", "KZT")  # dollar; Rossiya va Qozog'iston bozori; Xitoy — steviya/eritritol xom ashyosi
+
+
+async def fetch_fx(first_week: date | None = None) -> dict:
+    """Markaziy bank (cbu.uz) arxivi: har haftaning dushanbasidagi kurs, bitta so'rovda hamma valyuta.
+    Yo'q haftalarnigina so'raydi; joriy hafta har kuni yangilanadi."""
+    import aiohttp
+    await ensure_tables()
+    today = (_now_utc() + TK).date()
+    this_week = today - timedelta(days=today.weekday())
+    async with database.pool.acquire() as conn:
+        if first_week is None:
+            first = await conn.fetchval(f"SELECT MIN(created_at) FROM orders WHERE {database.SALE_SQL}")
+            if not first:
+                return {"ok": False, "reason": "buyurtma yo'q"}
+            d = (first + TK).date()
+            first_week = d - timedelta(days=d.weekday())
+        have = {r["week"] for r in await conn.fetch("SELECT DISTINCT week FROM fx_weekly WHERE ccy = 'USD'")}
+    weeks, w = [], first_week
+    while w <= this_week:
+        if w not in have or w == this_week:
+            weeks.append(w)
+        w += timedelta(days=7)
+    got = 0
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as session:
+        for wk in weeks:
+            try:
+                async with session.get(f"https://cbu.uz/uz/arkhiv-kursov-valyut/json/all/{wk.isoformat()}/",
+                                       headers={"User-Agent": "ketoshop-forecast/1.0"}) as resp:
+                    rows = await resp.json(content_type=None)
+            except Exception as exc:
+                logger.warning("cbu fx %s failed: %s", wk, exc)
+                continue
+            async with database.pool.acquire() as conn:
+                for r in rows if isinstance(rows, list) else []:
+                    if r.get("Ccy") in FX_CCY:
+                        rate = _num(r.get("Rate")) / max(1.0, _num(r.get("Nominal")) or 1.0)
+                        if rate > 0:
+                            await conn.execute("""INSERT INTO fx_weekly (week, ccy, rate) VALUES ($1, $2, $3)
+                                                  ON CONFLICT (week, ccy) DO UPDATE SET rate = $3""", wk, r["Ccy"], rate)
+                            got += 1
+            await asyncio.sleep(0.2)
+    return {"ok": True, "weeks": len(weeks), "rates": got}
 
 
 # ───────────────────────── haftalik qo'shimchalar ─────────────────────────
@@ -267,6 +321,21 @@ async def weekly_extras(conn, first_week: date, this_week: date) -> dict:
             out[wk]["oos_share"] = round(s, 5)
     except Exception:
         logger.warning("forecast extras: stock-outs unavailable", exc_info=True)
+    try:
+        await ensure_tables()
+        for r in await conn.fetch("SELECT week, ccy, rate FROM fx_weekly"):
+            if r["week"] in out:
+                out[r["week"]]["fx_" + r["ccy"].lower()] = round(float(r["rate"]), 4)
+    except Exception:
+        logger.warning("forecast extras: fx unavailable", exc_info=True)
+    try:
+        import channel_discovery
+        await channel_discovery.ensure_tables()
+        for wk, v in (await channel_discovery.competitor_weekly(conn, tz)).items():
+            if wk in out:
+                out[wk]["comp_index"] = round(v, 4)
+    except Exception:
+        logger.warning("forecast extras: competitors unavailable", exc_info=True)
     try:
         await ensure_tables()
         for r in await conn.fetch("SELECT day, spend_usd, impressions FROM meta_insights_daily"):

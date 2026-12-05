@@ -541,6 +541,9 @@ async def main():
     from forecast_engine import scheduler_loop as forecast_daily_loop
     # 📦 Ombor tarixi har 30 daqiqada (forecast_data.py) — tovar tugashi prognozga kiradi.
     from forecast_data import stock_loop as stock_history_loop
+    # 🔎 Kanallar va raqobatchilar: o'zi topadi, saralaydi, kuzatadi (channel_discovery.py).
+    from channel_discovery import scheduler_loop as channel_discovery_loop
+    asyncio.create_task(channel_discovery_loop(bot))
     asyncio.create_task(stock_history_loop(bot))
     asyncio.create_task(forecast_daily_loop(bot))
     from game_reminder import scheduler_loop as game_reminder_loop
