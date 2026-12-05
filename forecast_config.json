@@ -1,0 +1,45 @@
+{
+  "about": "«🔮 Prognoz» tabining boshlang'ich taxminlari. Kod ichida emas, shu yerda o'zgartiriladi. Elastikliklar MVP simulyatoridagi oziq-ovqat sohasi taxmini; o'z ma'lumot ko'paygan sari aniqlashtiriladi.",
+  "industry": {
+    "name": "Sog'lom / keto oziq-ovqat",
+    "fx": -0.4,
+    "inf": 0.6,
+    "pe": -0.8,
+    "ad": 0.12,
+    "ram": 0.14,
+    "source": "MVP simulyatori, «Oziq-ovqat / sog'lom ovqat» boshlang'ich taxmini"
+  },
+  "radius": {
+    "city": {"name": "Toshkent shahri", "c": 1.0},
+    "region": {"name": "Toshkent viloyati", "c": 0.7},
+    "uz": {"name": "O'zbekiston", "c": 0.4},
+    "ca": {"name": "Markaziy Osiyo", "c": 0.25}
+  },
+  "default_radius": "uz",
+  "model": {
+    "half_life_weeks": 13,
+    "trend_damping": 0.97,
+    "ridge": 0.05,
+    "paths": 1000,
+    "backtest_horizon": 4,
+    "backtest_origins": 12,
+    "min_train_weeks": 12
+  },
+  "ramadan": [
+    {"from": "2026-02-18", "to": "2026-03-19"},
+    {"from": "2027-02-08", "to": "2027-03-09"},
+    {"from": "2028-01-28", "to": "2028-02-25"}
+  ],
+  "ramadan_note": "Sanalar taxminiy (astronomik hisob); rasmiy e'lon bir kunga farq qilishi mumkin.",
+  "holidays": [
+    {"date": "2026-12-31", "name": "Yangi yil"},
+    {"date": "2027-03-10", "name": "Ramazon hayiti"},
+    {"date": "2027-03-21", "name": "Navro'z"},
+    {"date": "2027-05-16", "name": "Qurbon hayiti"},
+    {"date": "2027-09-01", "name": "Mustaqillik kuni"},
+    {"date": "2027-12-31", "name": "Yangi yil"}
+  ],
+  "promos": [
+    {"from": "2026-10-08", "to": "2026-10-14", "name": "10% chegirma (botda)"}
+  ]
+}
