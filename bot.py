@@ -537,6 +537,9 @@ async def main():
     # 🌍 Prognoz uchun tashqi signallar: yangilik, qonun, Telegram, Google News (market_signals.py).
     from market_signals import scheduler_loop as market_signals_loop
     asyncio.create_task(market_signals_loop(bot))
+    # 🔁 Prognoz har kuni 07:00: o'tgan prognozlarni tekshiradi, o'zini sozlaydi, yangi surat (forecast_engine.py).
+    from forecast_engine import scheduler_loop as forecast_daily_loop
+    asyncio.create_task(forecast_daily_loop(bot))
     from game_reminder import scheduler_loop as game_reminder_loop
     asyncio.create_task(game_reminder_loop(bot))
     # 💬 Every 2 days the best customer quote goes to the admins for ✅ (mijozlar_fikri.py).
