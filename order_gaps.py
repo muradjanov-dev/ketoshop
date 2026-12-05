@@ -287,7 +287,7 @@ async def report(now: datetime | None = None) -> dict:
     counts = {"people": len(rows), "orders": sum(len(p["orders"]) for p in rows),
               "carts": sum(1 for p in rows if p.get("cart")),
               "cheques": sum(1 for p in rows if any("chek" in m for m in p["missing"]))}
-    return {"at": now.isoformat(), "counts": counts, "people": rows}
+    return {"at": now.isoformat(), "hold_hours": database.RESERVE_HOURS, "counts": counts, "people": rows}
 
 
 def report_text(r: dict, limit: int = 40) -> str:
