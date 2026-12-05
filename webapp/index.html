@@ -4457,6 +4457,7 @@ window.__ksReturning = (function () {
 <div class="page" id="page-checkout">
   <div class="checkout-content">
     <div class="checkout-header" id="checkout-title"></div>
+    <div class="cart-hold-note" id="checkout-hold-note" style="font-size:12px;opacity:.75;margin:0 0 8px"></div>
 
     <div class="checkout-summary" id="checkout-summary"></div>
 
@@ -5615,7 +5616,7 @@ const L = {
     searchMissBtn: '💬 Bizga yozing',
     addToCart: "Savatga qo'shish",
     cart: 'Savat',
-    cartHold: "🔒 Savatdagi mahsulotlar 6 soat siz uchun saqlanadi, keyin sotuvga qaytadi.",
+    cartHold: "😊 Savatdagi mahsulotlar 6 soat siz uchun saqlanadi, keyin sotuvga qaytadi.",
     total: 'Jami',
     subtotal: 'Mahsulotlar summasi',
     deliveryFeeLabel: 'Yetkazib berish narxi',
@@ -5871,7 +5872,7 @@ const L = {
     searchMissBtn: '💬 Написать нам',
     addToCart: 'В корзину',
     cart: 'Корзина',
-    cartHold: '🔒 Товары в корзине закреплены за вами на 6 ч, потом вернутся в продажу.',
+    cartHold: '😊 Товары в корзине закреплены за вами на 6 ч, потом вернутся в продажу.',
     total: 'Итого',
     subtotal: 'Сумма товаров',
     deliveryFeeLabel: 'Стоимость доставки',
@@ -6304,6 +6305,9 @@ function applyLanguage() {
   // Egasi, 2026-12-04: bron necha soat turishi oldindan aytiladi (database.RESERVE_HOURS = 6).
   const holdNoteEl = document.getElementById('cart-hold-note');
   if (holdNoteEl) holdNoteEl.textContent = t.cartHold || '';
+  // Egasi, 2026-12-05: buyurtma berish jarayonida ham bron vaqti, tabassum bilan.
+  const checkoutHoldEl = document.getElementById('checkout-hold-note');
+  if (checkoutHoldEl) checkoutHoldEl.textContent = t.cartHold || '';
   document.getElementById('cart-total-label').textContent = t.total;
   document.getElementById('btn-clear-cart').textContent = t.clear;
   document.getElementById('btn-checkout').textContent = t.checkout;

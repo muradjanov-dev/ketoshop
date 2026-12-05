@@ -1005,7 +1005,24 @@ CHECKOUT_STEPS = 6
 def _step(lang: str, n: int) -> str:
     """"Qadam n/6" prefix. Without it buyers had no idea the flow was finite
     and abandoned it midway (owner report, 2026-09-17)."""
-    return get_text("checkout_step", lang, n=n, total=CHECKOUT_STEPS)
+    from database import RESERVE_HOURS
+    return get_text("checkout_step", lang, n=n, total=CHECKOUT_STEPS, hours=RESERVE_HOURS)
+
+
+async def checkout_hold_line(user_id: int, lang: str) -> str:
+    """"😊 Savatingiz bugun 18:40 gacha siz uchun band" — the real end of this buyer's hold (owner, 2026-12-05).
+    Empty when nothing is held (sold-out lines, or the hold could not be read)."""
+    try:
+        from database import cart_hold_until
+        import cart_reservations
+        until = await cart_hold_until(user_id)
+        if not until:
+            return ""
+        return get_text("checkout_hold_until", lang, until=cart_reservations.hold_end_text(until, lang))
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning("checkout hold line failed for %s", user_id, exc_info=True)
+        return ""
 
 
 async def _ask_phone(target, lang: str) -> None:
@@ -1039,6 +1056,9 @@ async def start_checkout(callback: CallbackQuery, state: FSMContext):
         return
 
     await state.set_data({"lang": lang})
+    # The hold restarts when checkout starts, so "6 soat siz uchun band" on every step is true.
+    from database import extend_cart_hold
+    await extend_cart_hold(callback.from_user.id)
 
     import pickup
     pickup_cfg = pickup.public_config(await get_pickup_settings())
@@ -1990,6 +2010,9 @@ async def _render_confirmation(user_id: int, state: FSMContext, lang: str):
 
     rows.append([InlineKeyboardButton(text=get_text("btn_add_more_before_order", lang), callback_data="order_confirm:add_more")])
     rows.append([InlineKeyboardButton(text=get_text("btn_cancel", lang), callback_data="cancel_order")])
+    hold = await checkout_hold_line(user_id, lang)
+    if hold:
+        text = text.rstrip("\n") + "\n\n" + hold
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
 

@@ -320,6 +320,26 @@ class MessagesTest(unittest.TestCase):
                     encoding="utf-8").read()
         self.assertIn(f"{hours} soat siz uchun saqlanadi", page)    # the Mini App says the same number
         self.assertIn('id="cart-hold-note"', page)
+        self.assertIn('id="checkout-hold-note"', page)
+        self.assertTrue(hold_note("uz").startswith("😊"))
+
+    def test_checkout_shows_the_hold_with_a_smile(self):
+        # Egasi, 2026-12-05: "buyurtma qilish jarayonida ham savat bron qilish vaqti bor ekanini ko'rsat
+        # tabassum smaylik bilan".
+        from handlers import cart
+        step = cart._step("uz", 2)
+        self.assertIn("Qadam 2/6", step)
+        self.assertIn(f"😊 <i>savatingiz {database.RESERVE_HOURS} soat siz uchun band</i>", step)
+        until = datetime.utcnow() + timedelta(hours=2)
+        with patch.object(database, "cart_hold_until", AsyncMock(return_value=until)):
+            line = run(cart.checkout_hold_line(ALI, "uz"))
+        self.assertTrue(line.startswith("😊 Savatingiz <b>"))
+        self.assertIn("gacha siz uchun band", line)
+        self.assertNotIn("rasmiylashtiring", line)                 # soft, not a command
+        with patch.object(database, "cart_hold_until", AsyncMock(return_value=None)):
+            self.assertEqual(run(cart.checkout_hold_line(ALI, "uz")), "")
+        with patch.object(database, "cart_hold_until", AsyncMock(side_effect=RuntimeError)):
+            self.assertEqual(run(cart.checkout_hold_line(ALI, "ru")), "")
 
     def test_hold_end_text(self):
         import cart_reservations as cr
@@ -328,24 +348,24 @@ class MessagesTest(unittest.TestCase):
         self.assertEqual(cr.hold_end_text(datetime(2026, 10, 14, 21, 0), "uz", now), "ertaga 02:00")
         self.assertEqual(cr.hold_end_text(datetime(2026, 10, 14, 21, 0), "ru", now), "завтра 02:00")
 
-    def test_release_loop_waits_for_daytime_to_tell(self):
+    def test_release_is_told_at_once_silently_at_night(self):
+        # Egasi, 2026-12-05: "bron vaqti tugashi bilan xabar yubor" — kechasi ham, faqat ovozsiz.
         import cart_reservations as cr
-        bot = AsyncMock()
         notice = {"id": 5, "user_id": ALI, "items": [{"name": "Kokos", "quantity": 1, "unit": "piece"}]}
-        with patch.object(database, "release_expired_holds", AsyncMock(return_value=[notice])), \
-             patch.object(database, "pending_release_notices", AsyncMock(return_value=[notice])), \
-             patch.object(database, "mark_release_notice_sent", AsyncMock(return_value=True)), \
-             patch.object(database, "get_user_languages", AsyncMock(return_value={ALI: "uz"})), \
-             patch.object(cr, "recently_paying", AsyncMock(return_value=False)):
-            with patch.object(cr, "_quiet", return_value=True):
+        for night in (True, False):
+            bot = AsyncMock()
+            with patch.object(database, "release_expired_holds", AsyncMock(return_value=[notice])), \
+                 patch.object(database, "pending_release_notices", AsyncMock(return_value=[notice])), \
+                 patch.object(database, "mark_release_notice_sent", AsyncMock(return_value=True)), \
+                 patch.object(database, "get_user_languages", AsyncMock(return_value={ALI: "uz"})), \
+                 patch.object(cr, "recently_paying", AsyncMock(return_value=False)), \
+                 patch.object(cr, "_quiet", return_value=night), patch.object(cr, "SEND_DELAY", 0):
                 stats = run(cr.run_once(bot))
-            self.assertEqual((stats["released"], stats["sent"]), (1, 0))   # released at night, told later
-            bot.send_message.assert_not_called()
-            with patch.object(cr, "_quiet", return_value=False), patch.object(cr, "SEND_DELAY", 0):
-                stats = run(cr.run_once(bot))
-            self.assertEqual(stats["sent"], 1)
-            self.assertIn("sotuvga qaytarildi", bot.send_message.call_args.args[1])
-            self.assertIn("xavotir olmang", bot.send_message.call_args.args[1])
+            self.assertEqual((stats["released"], stats["sent"]), (1, 1), night)
+            call = bot.send_message.call_args
+            self.assertEqual(call.kwargs["disable_notification"], night)
+            self.assertIn("bron muddati tugadi", call.args[1])
+            self.assertIn("xavotir olmang", call.args[1])
 
     def test_buyer_who_just_paid_is_not_told_admins_are(self):
         # Egasi, 2026-11-27: "men to'lov qilgan edim-ku, nega savatimdagi mahsulotlar sotuvga qaytarildi".
