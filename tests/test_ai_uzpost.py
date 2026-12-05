@@ -63,7 +63,9 @@ class KnowledgeTest(unittest.TestCase):
     def test_uzpost_is_offered_first_for_regions_with_approximate_prices(self):
         text = ai_sales._shop_knowledge()
         self.assertIn("UzPost «Bir Qadam»", text)
-        self.assertIn("posilka 1 kg gacha ~18 000 so'm", text)       # 15 000 tarif + 3 000
+        self.assertIn("posilka 1 kg gacha ~25 000 so'm", text)       # owner, 2026-12-05
+        self.assertIn("birinchi kg ~30 000 so'm", text)
+        self.assertIn("samolyotda", text)
         self.assertIn("har keyingi kg +3 000 so'm", text)
         self.assertIn("+7 000 so'm", text)                           # Qoraqalpog'iston, Xorazm, Surxondaryo
         self.assertLess(text.index("📮 UzPost (har qayerga)"), text.index("📦 BTS pochtasi (har qayerga)"))
@@ -85,9 +87,9 @@ class QuoteTest(unittest.TestCase):
         line = ai_sales._uzpost_line(items, 343000)
         fee = cart.delivery_fee_for(uzpost.METHOD, 343000, items, False)
         far = cart.delivery_fee_for(uzpost.METHOD, 343000, items, True)
-        self.assertEqual((fee, far), (24000, 32000))                 # 2,2 kg → 3 kg
-        self.assertIn(f"yetkazish ~24 000 so'm (posilka ~2,2 kg) -> JAMI ~367 000 so'm", line)
-        self.assertIn("Surxondaryoga yetkazish ~32 000 so'm -> JAMI ~375 000 so'm", line)
+        self.assertEqual((fee, far), (31000, 44000))                 # 2,2 kg → 3 kg
+        self.assertIn(f"yetkazish ~31 000 so'm (posilka ~2,2 kg) -> JAMI ~374 000 so'm", line)
+        self.assertIn("Surxondaryoga (posilka samolyotda boradi) yetkazish ~44 000 so'm -> JAMI ~387 000 so'm", line)
         self.assertIn("(har qayerga)", line)                  # 2026-12-02: the post everywhere
 
     def test_hisob_carries_the_uzpost_line(self):
@@ -95,7 +97,7 @@ class QuoteTest(unittest.TestCase):
             out = run(ai_sales._tool_quote(1, {"mahsulotlar": [{"mahsulot_id": 12, "miqdor": 1}]}))
         self.assertIn("Jami (mahsulotlar): 87 000 so'm", out)
         self.assertIn("UzPost «Bir Qadam» bilan", out)
-        self.assertIn("yetkazish ~18 000 so'm (posilka ~0,7 kg) -> JAMI ~105 000 so'm", out)
+        self.assertIn("yetkazish ~25 000 so'm (posilka ~0,7 kg) -> JAMI ~112 000 so'm", out)
 
 
 class CardTest(unittest.TestCase):

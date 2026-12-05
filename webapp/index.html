@@ -12044,6 +12044,7 @@ function renderUzpostOffice() {
       '<br><a href="' + escapeHtml(o.map_url) + '" target="_blank" rel="noopener">' + escapeHtml(t.openOnMap) + '</a>'
     : '📮 ' + escapeHtml(t.uzpostNoOffice);
   html += '<br>⚖️ ' + escapeHtml(t.uzpostWeight) + ': ~' + escapeHtml(q.kg_text) + ' kg — ' + escapeHtml(t.uzpostNote);
+  if (q.far_note) html += '<br>' + escapeHtml(q.far_note);     // by air (2026-12-05)
   box.innerHTML = html;
 }
 
