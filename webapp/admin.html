@@ -4419,7 +4419,10 @@ async function loadPrognoz(){
         s.onload=ok;s.onerror=()=>no(new Error('prognoz.js yuklanmadi'));document.head.appendChild(s);});
     }
     const d=await api('/admin/api/forecast-history');
-    window.Prognoz.mount(box,d);
+    // 🌍 Tashqi signallar shu tabning o'zida: ✅/❌, manba qo'shish, «Hozir yangilash».
+    window.Prognoz.mount(box,d,{
+      post:(path,body)=>api(path,{method:'POST',body:JSON.stringify(body||{})}),
+      reload:()=>api('/admin/api/forecast-history')});
     prognozMounted=true;
   }catch(err){box.innerHTML=`<div class="empty" style="padding:18px">${esc(err.message)}</div>`;}
 }

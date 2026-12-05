@@ -1504,9 +1504,61 @@ async def api_forecast_history(request: web.Request):
     elasticities, radius, Ramazon/holiday dates, past promo weeks). The
     «🔮 Prognoz» tab runs the simulation in the browser (webapp/prognoz.js);
     nothing here writes or sends anything."""
+    import market_signals
     data = await database.get_weekly_sales()
     data["config"] = json.loads(FORECAST_CONFIG.read_text(encoding="utf-8"))
+    data["signals"] = await market_signals.for_forecast()
     return _json(data)
+
+
+async def _body(request: web.Request) -> dict:
+    try:
+        body = await request.json()
+    except Exception:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+@require_auth
+async def api_market_signal_status(request: web.Request):
+    """POST /admin/api/market-signals/{id} {"status": "accepted"|"rejected"|"new"} — the admin
+    confirms or rejects one external signal for the forecast (market_signals.py)."""
+    import market_signals
+    status = str((await _body(request)).get("status") or "")
+    if status not in ("accepted", "rejected", "new"):
+        return _json({"error": "Holat noto'g'ri"}, status=400)
+    if not await market_signals.set_status(int(request.match_info["id"]), status):
+        return _json({"error": "Signal topilmadi"}, status=404)
+    return _json({"ok": True, "status": status})
+
+
+@require_auth
+async def api_market_signals_run(request: web.Request):
+    """POST /admin/api/market-signals/run — fetch and score now, in the background."""
+    import market_signals
+    started = market_signals.start_background()
+    return _json({"ok": True, "started": started, "busy": not started})
+
+
+@require_auth
+async def api_market_source_add(request: web.Request):
+    """POST /admin/api/market-signals/sources {"kind": rss|telegram|google|youtube, "value": ...}."""
+    import market_signals
+    b = await _body(request)
+    try:
+        row = await market_signals.add_source(str(b.get("kind") or ""), str(b.get("value") or ""))
+    except ValueError as exc:
+        return _json({"error": str(exc)}, status=400)
+    return _json({"ok": True, "source": row})
+
+
+@require_auth
+async def api_market_source_delete(request: web.Request):
+    """POST /admin/api/market-signals/sources/{id}/delete — only admin-added sources."""
+    import market_signals
+    if not await market_signals.delete_source(int(request.match_info["id"])):
+        return _json({"error": "Manba topilmadi"}, status=404)
+    return _json({"ok": True})
 
 
 @require_auth
@@ -2748,6 +2800,10 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/activity", api_activity)
     app.router.add_get("/admin/api/order-gaps", api_order_gaps)
     app.router.add_get("/admin/api/forecast-history", api_forecast_history)
+    app.router.add_post("/admin/api/market-signals/run", api_market_signals_run)
+    app.router.add_post("/admin/api/market-signals/sources", api_market_source_add)
+    app.router.add_post(r"/admin/api/market-signals/sources/{id:\d+}/delete", api_market_source_delete)
+    app.router.add_post(r"/admin/api/market-signals/{id:\d+}", api_market_signal_status)
     app.router.add_get("/admin/api/ad-reanswer", api_ad_reanswer)
     app.router.add_get("/admin/api/game-reminder", api_game_reminder)
     app.router.add_get("/admin/api/site-analytics", api_site_analytics)

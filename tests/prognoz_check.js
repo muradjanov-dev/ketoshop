@@ -83,4 +83,46 @@ const P = {mode: 'all', rad: 'uz', H: 26, fx: 5, inf: 0, price: 0, ads: 0, comp:
   const d = synth({weeks: 6});
   assert.match(Z.run(d, P, 1).error, /kamida 8/);
 }
+// internal drivers: blogger-post style spikes in new users that drive sales are picked by the backtest,
+// a driver that never moves (ad_spend 0) is not even tried
+{
+  const r = Z.rng(4), g = () => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); };
+  const weeks = [], t0 = Date.UTC(2026, 2, 2);
+  for (let i = 0; i <= 40; i++) {
+    const u = r() < 0.2 ? 150 + Math.round(100 * r()) : 35 + Math.round(10 * r());
+    weeks.push({week: new Date(t0 + i * 7 * DAY).toISOString().slice(0, 10), orders: 10, value: Math.round(5e6 * Math.pow(u / 40, 0.8) * Math.exp(0.06 * g())),
+      b2b_value: 0, internal_value: 0, new_users: u, ad_spend: 0, partial: i === 40});
+  }
+  const R = Z.run({weeks, config: cfg}, {...P, H: 13}, 1);
+  assert.ok(R.sel.cands.includes('users') && !R.sel.cands.includes('spend'), JSON.stringify(R.sel.cands));
+  assert.ok(R.sel.ex.includes('users') && R.sel.best < R.sel.base * 0.9, `users driver should be selected: ${JSON.stringify(R.sel)}`);
+  R.q.forEach(q => assert.ok(q.p10 <= q.p50 && q.p50 <= q.p90));
+}
+
+// external signals: accepted/auto raise or lower the forecast, rejected and low-confidence ones do nothing
+{
+  const base = synth(), now = Date.parse('2026-12-05T10:00:00Z');
+  const mk = (id, dir, status, conf = 0.9) => ({id, url: 'u' + id, title: 't', source: 's', status, direction: dir, strength: 1,
+    confidence: conf, horizon_weeks: 12, published_at: new Date(now).toISOString().slice(0, 19)});
+  const withSig = list => ({...base, signals: {signals: list}});
+  const p0 = Z.run(withSig([]), P, 4).tq.p50;
+  const up = Z.run(withSig([mk(1, 1, 'accepted'), mk(2, 1, 'new')]), P, 4).tq.p50;
+  const dn = Z.run(withSig([mk(3, -1, 'accepted')]), P, 4).tq.p50;
+  const rej = Z.run(withSig([mk(4, 1, 'rejected'), mk(5, 1, 'new', 0.3)]), P, 4).tq.p50;
+  assert.ok(up > p0 * 1.005, `positive signals raise: ${up} vs ${p0}`);
+  assert.ok(dn < p0, `negative signal lowers: ${dn} vs ${p0}`);
+  assert.equal(rej, p0, 'rejected and low-confidence signals are ignored');
+  const off = Z.run(withSig([mk(1, 1, 'accepted')]), {...P, news: 0}, 4).tq.p50;
+  assert.equal(off, p0, 'slider at 0% switches signals off');
+  // cap: 50 strong signals cannot move more than effect_cap
+  const many = Array.from({length: 50}, (_, i) => mk(100 + i, 1, 'accepted'));
+  const capped = Z.run(withSig(many), {...P, H: 8}, 4), plain = Z.run(withSig([]), {...P, H: 8}, 4);
+  assert.ok(capped.tq.p50 / plain.tq.p50 < Math.exp(cfg.signals.effect_cap) * 1.1, 'effect is capped');
+  // the index fades: a signal is worth less every week after it was published
+  const sig = Z.activeSignals(withSig([mk(1, 1, 'accepted')]));
+  const w1 = Z.sigIndex(sig, Date.parse('2026-12-07T00:00:00Z')), w8 = Z.sigIndex(sig, Date.parse('2027-01-25T00:00:00Z'));
+  assert.ok(w1 > w8 && w8 > 0, `${w1} > ${w8} > 0`);
+  // no look-ahead: signals published after a backtest origin are not visible to it
+  assert.equal(Z.sigIndex(sig, Date.parse('2026-12-07T00:00:00Z'), Date.parse('2026-11-30T00:00:00Z')), 0);
+}
 console.log('prognoz_check: ok');

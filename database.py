@@ -4092,6 +4092,7 @@ async def get_weekly_sales() -> dict:
                  WHERE {SALE_SQL} AND COALESCE(source, '') <> 'test'
                  GROUP BY 1 ORDER BY 1""",
             DISPLAY_TZ_OFFSET_HOURS, list(LEADERBOARD_EXCLUDED_USER_IDS))
+        drivers = await _weekly_drivers(conn)
     this_week = (now_local - timedelta(days=now_local.weekday())).date()
     by_week = {r["week"]: r for r in rows}
     out = []
@@ -4107,10 +4108,48 @@ async def get_weekly_sales() -> dict:
                 "b2b_orders": int(r["b2b_orders"]) if r else 0,
                 "internal_value": int(r["internal_value"] or 0) if r else 0,
                 "partial": week == this_week,
+                **{k: v.get(week, 0) for k, v in drivers.items()},
             })
             week += timedelta(days=7)
     return {"weeks": out, "today": now_local.date().isoformat(),
             "days_into_week": now_local.weekday() + 1}
+
+
+# Words that mark a «Chiqimlar» row as advertising — in the row's own name or
+# its category's (categories are typed by hand, so several spellings).
+AD_SPEND_PATTERNS = ["%reklam%", "%реклам%", "%target%", "%таргет%", "%bloger%", "%блогер%",
+                     "%instagram%", "%инстаграм%", "%facebook%", "%smm%"]
+
+
+async def _weekly_drivers(conn) -> dict[str, dict]:
+    """What the shop itself did each Tashkent week — the «🔮 Prognoz» model
+    tries each as a regressor and keeps it only when the backtest improves
+    (prognoz.js). new_users: users who joined; blogger_users / ad_users: of
+    them, via a blogger's or a Facebook/Instagram ad link; ad_spend: so'm in
+    «Chiqimlar» rows whose name or category reads as advertising. Read-only."""
+    week = "date_trunc('week', {col} + make_interval(hours => $1))::date"
+    queries = {
+        "new_users": f"SELECT {week.format(col='created_at')} AS w, COUNT(*) AS n FROM users "
+                     "WHERE created_at IS NOT NULL GROUP BY 1",
+        "blogger_users": f"SELECT {week.format(col='created_at')} AS w, COUNT(*) AS n FROM blogger_referrals GROUP BY 1",
+        "ad_users": f"SELECT {week.format(col='created_at')} AS w, COUNT(*) AS n FROM ad_referrals GROUP BY 1",
+        "ad_spend": f"""SELECT {week.format(col='e.created_at')} AS w, COALESCE(SUM(e.amount), 0) AS n
+                          FROM expenses e LEFT JOIN expense_categories c ON c.id = e.category_id
+                         WHERE e.name ILIKE ANY($2::text[]) OR c.name ILIKE ANY($2::text[])
+                         GROUP BY 1""",
+    }
+    out: dict[str, dict] = {}
+    for key, sql in queries.items():
+        args = [DISPLAY_TZ_OFFSET_HOURS] + ([AD_SPEND_PATTERNS] if "$2" in sql else [])
+        try:
+            rows = await conn.fetch(sql, *args)
+        except Exception:
+            # A missing table on an old database must not take the forecast down.
+            import logging
+            logging.getLogger(__name__).warning("weekly driver %s unavailable", key, exc_info=True)
+            rows = []
+        out[key] = {r["w"]: int(r["n"] or 0) for r in rows}
+    return out
 
 
 async def get_orders_by_region(period: str | dict = "all", top_products: int = 3) -> list[dict]:
