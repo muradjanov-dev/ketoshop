@@ -188,7 +188,7 @@ function simulate(S, f, cfg, P, fut, N, seed, k, wA, shift) {
       if (useA) { e = A.phi * e + inn * k * g(); lv += A.rw * k * g(); L = b[0] + b[1] * (A.n - 1 + dsum(f.d, h + 1)) + ds * dsum(f.d, h + 1) + lv + e + exTerm(A, w); }
       else { const eb = B.sig * k * g(); L = lb + eb; lb += B.alpha * eb; }
       sh *= dec; if (r() < pm) sh += Math.log(1 - (.1 + .25 * r()));
-      path[h] = Math.exp(L + ramTerm(f, w) + bp * w.promo + sumE(E) + sh + shift);
+      path[h] = Math.exp(L + ramTerm(f, w) + bp * w.promo + sumE(E) + sh + shift + (w.zs || 0));
     }
     paths[i] = path;
   }
@@ -283,7 +283,9 @@ function run(data, P, seed) {
   const mk = P.mode + '|' + sig.map(x => x.id).join(',');
   if (!(mk in memo)) { const sel = select(S, cfg, sig); memo[mk] = {sel, bt: backtest(S, cfg, P, sel.ex, sig)}; }
   const {sel, bt} = memo[mk], ex = sel.ex, H = P.H, wA = bt ? bt.wA : .5, k = liveK(bt ? bt.k : 1, tu), shift = tu.bias || 0;
-  const f = fits(S, cfg, ex), fut = future(S, cfg, P, H, ex, sig), sim = simulate(S, f, cfg, P, fut, cfg.model.paths, seed, k, wA, shift);
+  const f = fits(S, cfg, ex), fut = future(S, cfg, P, H, ex, sig), zs = tu.zoo_shift || {};
+  fut.forEach(w => { w.zs = zs[w.week] || 0; }); // 🏆 reyting tanlagan model markazi (forecast_zoo.py)
+  const sim = simulate(S, f, cfg, P, fut, cfg.model.paths, seed, k, wA, shift);
   const q = fut.map((_, h) => qset(sim.paths.map(p => p[h])));
   const T = H, last = S.slice(-T), histT = last.reduce((s, p) => s + p.raw, 0) * T / last.length;
   const tots = sim.paths.map(p => { let s = 0; for (let h = 0; h < T; h++) s += p[h]; return s; }), tq = qset(tots);
@@ -396,6 +398,10 @@ function mount(el, data, opts) {
     <h3 style="margin-top:10px">Raqobatchilar</h3><div id="pzComp"></div>
     <details><summary id="pzChSum">Kuzatilayotgan kanallar</summary><div class="pz-chips" id="pzChChips"></div><div id="pzChList"></div></details>
   </div>
+  <div class="pz-card" id="pzZooCard"><h2>🏆 Modellar reytingi</h2>
+    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har kuni bir xil ma'lumotda 14 ta model va 2 ta ansambl prognoz qiladi. Har birining prognozi alohida saqlanadi. Hafta tugagach, haqiqiy sotuv bilan solishtiriladi. Reyting backtest va jonli xatodan tuziladi: jonli tekshiruv ko'paygan sari u ustunroq bo'ladi. Eng yaxshi model asosiy prognozdan kamida 3% aniqroq bo'lsa, asosiy prognoz markazi o'shanga suriladi.</p>
+    <div id="pzZoo"></div>
+  </div>
   <div class="pz-card" id="pzAccCard"><h2>🔁 Prognoz o'zini qanday tekshiryapti</h2>
     <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har kuni 07:00 da server bazaviy prognozni (slayderlar standart holatda) suratga oladi. Har hafta tugaganda o'tgan suratlar haqiqiy sotuv bilan solishtiriladi. Keyin model o'zini sozlaydi: parametrlarni qayta tanlaydi, oraliqni haqiqiy qamrovga moslaydi va doim ko'p yoki kam aytsa, siljishni tuzatadi.</p>
     <div id="pzAccBody"></div>
@@ -446,7 +452,7 @@ function mount(el, data, opts) {
     $('pzMeth').textContent = `Ansambl og'irligi: A ${Math.round(wA * 100)}%, B ${Math.round((1 - wA) * 100)}%${bt ? ` (backtest xatosi: A ${(bt.eA * 100).toFixed(0)}%, B ${(bt.eB * 100).toFixed(0)}%)` : ' (backtest yo\'q, teng)'}. Oraliq kengligi ×${k.toFixed(2)} (backtest'dagi qamrov bo'yicha kalibrlangan). ${promoTxt} Ramazon ta'siri hali tarixda yo'q, shuning uchun soha taxmini ishlatiladi: +${Math.round(cfg.industry.ram * 100)}%. ${cfg.ramadan_note || ''}`;
     const sel = R.sel || {ex: []};
     $('pzMeth').textContent += sel.ex.length ? ` Modelga kirgan drayverlar: ${sel.ex.map(k => DRV[k]).join(', ')} (backtest xatosi ${(sel.base * 100).toFixed(0)}% → ${(sel.best * 100).toFixed(0)}%).` : " Ichki drayverlar va signal indeksi sinaldi, hech biri backtest xatosini sezilarli kamaytirmadi — modelga kirmadi.";
-    renderDrv(); renderSignals(); renderAcc(); renderChannels();
+    renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo();
     renderAi(); drawFan(); drawBt();
   }
   let chFilter = 'active';
@@ -496,6 +502,19 @@ function mount(el, data, opts) {
       }
     } catch (err) { b.disabled = false; $('pzChSt').textContent = err.message || String(err); }
   });
+  function renderZoo() {
+    const z = (data.tuning || {}).zoo;
+    if (!z || !z.leaderboard) { $('pzZoo').innerHTML = `<p class="small mut">Reyting har kuni 07:00 da yoki «🔁 Hozir tekshirish va sozlash» bosilganda tuziladi.</p>`; return; }
+    const pc = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
+    const sum4 = m => { const v = (z.future || {})[m]; return v ? v.slice(0, 4).reduce((a, b) => a + b, 0) : null; };
+    const chosen = z.chosen || 'production', sc = z.scores || {};
+    $('pzZoo').innerHTML = `<p class="small" style="margin:0 0 8px">${chosen === 'production' ? `Hozircha asosiy prognoz (A+B) eng yaxshisi yoki boshqalar undan 3% dan ko'p yaxshi emas — markaz o'zgarmadi.` : `Asosiy prognoz markazi <b>${esc((z.leaderboard.find(r => r.model === chosen) || {}).name || chosen)}</b> modeliga surildi: xato ${pc(sc.production)} → ${pc(sc.best)}.`}</p>
+      <div class="pz-scroll"><table class="pz-stack"><thead><tr><th class="n">#</th><th>Model</th><th class="n">Backtest xatosi</th><th class="n">Jonli xato</th><th class="n">Ansambldagi ulushi</th><th class="n">Keyingi 4 hafta</th></tr></thead><tbody>${z.leaderboard.map(r =>
+        `<tr${r.model === chosen ? ' style="background:var(--green-wash)"' : ''}><td class="n num" data-l="#">${r.rank}</td><td data-l="Model">${esc(r.name)}${r.model === chosen ? ' <span class="pz-tag pz-ok">tanlangan</span>' : ''}</td>
+         <td class="n num" data-l="Backtest">${pc(r.bt_mape)}</td><td class="n num" data-l="Jonli">${r.live_n ? `${pc(r.live_mape)} <span class="small mut">(${r.live_n})</span>` : '—'}</td>
+         <td class="n num" data-l="Ulushi">${r.weight ? Math.round(r.weight * 100) + '%' : '—'}</td><td class="n num" data-l="4 hafta">${sum4(r.model) != null ? fmt(sum4(r.model)) : '—'}</td></tr>`).join('')}</tbody></table></div>
+      <p class="small mut" style="margin:8px 0 0">Backtest: oxirgi 12 nuqtadan 1–4 hafta oldinga. Jonli: har kungi suratlar, hafta tugagach (1–4 hafta oldin aytilganlari).</p>`;
+  }
   function renderAi() {
     const sm = (data.tuning || {}).summary;
     if (!sm || sm.error || !sm.text) {

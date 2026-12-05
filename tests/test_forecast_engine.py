@@ -56,7 +56,10 @@ class ParityTest(unittest.TestCase):
     def test_python_engine_matches_prognoz_js(self):
         for variant in ({}, {"users": False, "signals": False}, {"seed": 9, "weeks": 26}):
             data = synth(**variant)
-            data["tuning"] = {"model": {"half_life_weeks": 9}, "k_live": 1.4, "k_weight": .5, "bias": -0.05}
+            wk = [w["week"] for w in data["weeks"]][-1]
+            nxt = (date.fromisoformat(wk) + timedelta(days=7)).isoformat()
+            data["tuning"] = {"model": {"half_life_weeks": 9}, "k_live": 1.4, "k_weight": .5, "bias": -0.05,
+                              "zoo_shift": {wk: 0.07, nxt: -0.04}}
             with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
                 json.dump(data, fh)
                 path = fh.name
@@ -155,7 +158,7 @@ class DailyRunTest(unittest.TestCase):
                 return None
 
             async def fetchrow(self, sql, *a):
-                writes.append(("snap", a))
+                writes.append(("zoo" if "forecast_model_snapshots" in sql else "snap", a))
                 return {"id": len(writes)}
 
             async def execute(self, sql, *a):
@@ -189,6 +192,10 @@ class DailyRunTest(unittest.TestCase):
         self.assertEqual(tuning["snapshot_rows"], fe.DEFAULT_P["H"])
         self.assertIn("model", tuning)
         self.assertTrue(any(w[0] == "exec" and "forecast_tuning" in " ".join(map(str, w[1:])) for w in writes))
+        # 🏆 every model's own forecast is stored too (16 models × 13 weeks) and the board is in the tuning
+        import forecast_zoo
+        self.assertEqual(len([w for w in writes if w[0] == "zoo"]), (len(forecast_zoo.BASE) + len(forecast_zoo.ENS)) * 13)
+        self.assertEqual(len(tuning["zoo"]["leaderboard"]), len(forecast_zoo.BASE) + len(forecast_zoo.ENS))
 
     def test_loop_started_by_bot(self):
         with open(ROOT / "bot.py", encoding="utf-8") as fh:

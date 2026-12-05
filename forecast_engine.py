@@ -403,7 +403,7 @@ def simulate(S, f, cfg, P, fut, N, seed, k, wA, shift=0):
             sh *= dec
             if r() < pm:
                 sh += math.log(1 - (.1 + .25 * r()))
-            path[h] = math.exp(L + ram_term(f, w) + bp * w["promo"] + sum_e(E) + sh + shift)
+            path[h] = math.exp(L + ram_term(f, w) + bp * w["promo"] + sum_e(E) + sh + shift + (w.get("zs") or 0))
         paths.append(path)
     return paths
 
@@ -523,6 +523,9 @@ def run(data, P, seed=1, paths=None):
     shift = tu.get("bias") or 0
     f = fits(S, cfg, ex)
     fut = future(S, cfg, P, H, ex, sig)
+    zs = tu.get("zoo_shift") or {}  # 🏆 modellar reytingi tanlagan model markazi (forecast_zoo.py)
+    for w in fut:
+        w["zs"] = zs.get(w["week"], 0)
     sim = simulate(S, f, cfg, P, fut, paths or cfg["model"]["paths"], seed, k, wA, shift)
     q = [qset([p[h] for p in sim]) for h in range(H)]
     totals = {}
@@ -724,6 +727,22 @@ async def daily_run(today: date | None = None) -> dict:
               "k_live": live.get("k_live"), "k_weight": live.get("k_weight", 0), "bias": live.get("bias", 0.0)}
     data["tuning"] = tuning
     res = await asyncio.to_thread(run, data, DEFAULT_P, 1)
+    if not res.get("error"):
+        # 🏆 Modellar reytingi: 14 model + 2 ansambl, har biri alohida saqlanadi; yaxshirog'i markazni suradi.
+        try:
+            import forecast_zoo
+            async with database.pool.acquire() as conn:
+                await forecast_zoo.ensure_tables(conn)
+                zrows = await forecast_zoo.live_rows(conn, data["weeks"])
+            zoo = await asyncio.to_thread(forecast_zoo.evaluate, data, res, zrows)
+            tuning["zoo"] = forecast_zoo.compact(zoo)
+            async with database.pool.acquire() as conn:
+                tuning["zoo"]["stored"] = await forecast_zoo.store(conn, made_on, zoo)
+            if zoo["zoo_shift"]:
+                tuning["zoo_shift"] = zoo["zoo_shift"]
+                res = await asyncio.to_thread(run, data, DEFAULT_P, 1)
+        except Exception:
+            logger.warning("forecast zoo failed", exc_info=True)
     snap = 0
     if not res.get("error"):
         async with database.pool.acquire() as conn:
