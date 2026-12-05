@@ -1508,7 +1508,21 @@ async def api_forecast_history(request: web.Request):
     data = await database.get_weekly_sales()
     data["config"] = json.loads(FORECAST_CONFIG.read_text(encoding="utf-8"))
     data["signals"] = await market_signals.for_forecast()
+    import forecast_engine
+    data["tuning"] = await forecast_engine.load_tuning()
+    data["accuracy"] = await forecast_engine.for_panel(data["weeks"])
     return _json(data)
+
+
+@require_auth
+async def api_forecast_daily_run(request: web.Request):
+    """POST /admin/api/forecast/daily-run — run today's check → tune → snapshot now, in the
+    background (the same job runs by itself every day at 07:00). Writes only forecast_* tables."""
+    import forecast_engine
+    task = asyncio.get_running_loop().create_task(forecast_engine.daily_run())
+    task.add_done_callback(lambda t: (not t.cancelled() and t.exception()
+                                      and logging.getLogger(__name__).error("forecast daily run failed: %s", t.exception())))
+    return _json({"ok": True, "started": True})
 
 
 async def _body(request: web.Request) -> dict:
@@ -2800,6 +2814,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/activity", api_activity)
     app.router.add_get("/admin/api/order-gaps", api_order_gaps)
     app.router.add_get("/admin/api/forecast-history", api_forecast_history)
+    app.router.add_post("/admin/api/forecast/daily-run", api_forecast_daily_run)
     app.router.add_post("/admin/api/market-signals/run", api_market_signals_run)
     app.router.add_post("/admin/api/market-signals/sources", api_market_source_add)
     app.router.add_post(r"/admin/api/market-signals/sources/{id:\d+}/delete", api_market_source_delete)

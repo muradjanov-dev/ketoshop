@@ -164,7 +164,8 @@ function eff(P, ef, h, w, cfg) {
     news: (ef.nw != null ? ef.nw : 1) * ((P.news != null ? P.news : 100) / 100) * clamp(per * ((w && w.sig) || 0), -cap, cap)};
 }
 const sumE = E => E.fx + E.inf + E.price + E.ads + E.comp + E.dem + E.news;
-function simulate(S, f, cfg, P, fut, N, seed, k, wA) {
+function simulate(S, f, cfg, P, fut, N, seed, k, wA, shift) {
+  shift = shift || 0;
   const r = rng(seed), g = () => gauss(r), ind = cfg.industry, rc = (cfg.radius[P.rad] || {c: .4}).c, H = fut.length;
   const {A, B} = f, b = A.beta, inn = A.sig * Math.sqrt(1 - A.phi ** 2), pm = P.shock / 5200, dec = Math.pow(.5, 1 / 13);
   const paths = new Array(N), from = new Uint8Array(N);
@@ -178,7 +179,7 @@ function simulate(S, f, cfg, P, fut, N, seed, k, wA) {
       if (useA) { e = A.phi * e + inn * k * g(); lv += A.rw * k * g(); L = b[0] + b[1] * (A.n - 1 + dsum(f.d, h + 1)) + ds * dsum(f.d, h + 1) + lv + e + exTerm(A, w); }
       else { const eb = B.sig * k * g(); L = lb + eb; lb += B.alpha * eb; }
       sh *= dec; if (r() < pm) sh += Math.log(1 - (.1 + .25 * r()));
-      path[h] = Math.exp(L + ramTerm(f, w) + bp * w.promo + sumE(E) + sh);
+      path[h] = Math.exp(L + ramTerm(f, w) + bp * w.promo + sumE(E) + sh + shift);
     }
     paths[i] = path;
   }
@@ -255,15 +256,25 @@ function tornado(f, cfg, P, fut, wA) {
   const all = tot(null);
   return Object.keys(NM).map(k => ({k, v: all / tot(k) - 1}));
 }
+// Kunlik o'zini sozlash (forecast_engine.py, har kuni 07:00): tanlangan model parametrlari, signal kuchi,
+// o'tgan prognozlarning haqiqiy natijasidan olingan oraliq kengligi (k_live) va siljish tuzatmasi (bias).
+function effCfg(data) {
+  const t = data.tuning || {}, c = data.config;
+  return {...c, model: {...c.model, ...(t.model || {})}, signals: {...(c.signals || {}), ...(t.signals || {})}};
+}
+function liveK(btK, tu) {
+  if (!tu || tu.k_live == null || !tu.k_weight) return btK;
+  return (1 - tu.k_weight) * btK + tu.k_weight * tu.k_live;
+}
 const BT = new WeakMap(); // data → {holat: tanlov + backtest}; slayder har surilganda qayta hisoblanmaydi
 function run(data, P, seed) {
-  const cfg = data.config, sig = activeSignals(data), S = series(data, P.mode, sig);
+  const cfg = effCfg(data), sig = activeSignals(data), S = series(data, P.mode, sig), tu = data.tuning || {};
   if (S.length < 8) return {error: `Prognoz uchun kamida 8 to'liq hafta kerak (hozir ${S.length}).`, S};
   let memo = BT.get(data); if (!memo) BT.set(data, memo = {});
   const mk = P.mode + '|' + sig.map(x => x.id).join(',');
   if (!(mk in memo)) { const sel = select(S, cfg, sig); memo[mk] = {sel, bt: backtest(S, cfg, P, sel.ex, sig)}; }
-  const {sel, bt} = memo[mk], ex = sel.ex, H = P.H, wA = bt ? bt.wA : .5, k = bt ? bt.k : 1;
-  const f = fits(S, cfg, ex), fut = future(S, cfg, P, H, ex, sig), sim = simulate(S, f, cfg, P, fut, cfg.model.paths, seed, k, wA);
+  const {sel, bt} = memo[mk], ex = sel.ex, H = P.H, wA = bt ? bt.wA : .5, k = liveK(bt ? bt.k : 1, tu), shift = tu.bias || 0;
+  const f = fits(S, cfg, ex), fut = future(S, cfg, P, H, ex, sig), sim = simulate(S, f, cfg, P, fut, cfg.model.paths, seed, k, wA, shift);
   const q = fut.map((_, h) => qset(sim.paths.map(p => p[h])));
   const T = H, last = S.slice(-T), histT = last.reduce((s, p) => s + p.raw, 0) * T / last.length;
   const tots = sim.paths.map(p => { let s = 0; for (let h = 0; h < T; h++) s += p[h]; return s; }), tq = qset(tots);
@@ -274,7 +285,7 @@ function run(data, P, seed) {
     return {key, y: Math.floor(key / 12), m: key % 12, actual: base, actualWeeks: act.length, weeks: idx.length,
       partial: act.length + idx.length < thursdaysIn(key), ...qset(sums)};
   });
-  return {P, S, cfg, f, fut, q, H, T, histT, tq, months, bt, sel, sig, wA, k,
+  return {P, S, cfg, f, fut, q, H, T, histT, tq, months, bt, sel, sig, wA, k, shift, tu,
     pG: tots.filter(v => v > histT).length / tots.length, pD: tots.filter(v => v < .9 * histT).length / tots.length,
     tor: tornado(f, cfg, P, fut, wA)};
 }
@@ -324,7 +335,7 @@ const CSS = `
 function mount(el, data, opts) {
   opts = opts || {};
   if (!document.getElementById('pz-css')) { const s = document.createElement('style'); s.id = 'pz-css'; s.textContent = CSS; document.head.appendChild(s); }
-  const cfg = data.config;
+  const cfg = effCfg(data);
   let st = {}; try { st = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { st = {}; }
   const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const radNames = Object.fromEntries(Object.entries(cfg.radius).map(([k, v]) => [k, v.name]));
@@ -365,6 +376,13 @@ function mount(el, data, opts) {
       <p class="small mut" style="margin:8px 0 0">Facebook, Instagram va TikTok'dagi begona sahifalar ochiq o'qilmaydi: login yoki Meta ruxsati kerak. Ular haqida maqola yoki Telegram post chiqsa, shu yerga keladi. Sizning Instagram/Facebook izohlaringiz botda alohida saqlanadi.</p>
     </details>
     <p class="small" id="pzDrv" style="margin:12px 0 0"></p>
+  </div>
+  <div class="pz-card" id="pzAccCard"><h2>🔁 Prognoz o'zini qanday tekshiryapti</h2>
+    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har kuni 07:00 da server bazaviy prognozni (slayderlar standart holatda) suratga oladi. Har hafta tugaganda o'tgan suratlar haqiqiy sotuv bilan solishtiriladi. Keyin model o'zini sozlaydi: parametrlarni qayta tanlaydi, oraliqni haqiqiy qamrovga moslaydi va doim ko'p yoki kam aytsa, siljishni tuzatadi.</p>
+    <div id="pzAccBody"></div>
+    <div class="pz-fig" id="pzAccW" style="height:200px;margin-top:8px"><svg id="pzAccSvg" role="img" aria-label="Haftalik prognoz xatosi vaqt bo'yicha"></svg></div>
+    <div class="pz-acts"><button class="btn btn-o btn-sm" id="pzAccRun">🔁 Hozir tekshirish va sozlash</button><span class="small mut" id="pzAccSt"></span></div>
+    <details><summary>Kunlik sozlash tarixi</summary><div id="pzAccHist"></div></details>
   </div>
   <div class="pz-two">
     <div class="pz-card"><h2>Model qanchalik aniq</h2><p class="small mut" style="margin:0 0 6px" id="pzBtIntro"></p>
@@ -425,9 +443,51 @@ function mount(el, data, opts) {
     $('pzMeth').textContent = `Ansambl og'irligi: A ${Math.round(wA * 100)}%, B ${Math.round((1 - wA) * 100)}%${bt ? ` (backtest xatosi: A ${(bt.eA * 100).toFixed(0)}%, B ${(bt.eB * 100).toFixed(0)}%)` : ' (backtest yo\'q, teng)'}. Oraliq kengligi ×${k.toFixed(2)} (backtest'dagi qamrov bo'yicha kalibrlangan). ${promoTxt} Ramazon ta'siri hali tarixda yo'q, shuning uchun soha taxmini ishlatiladi: +${Math.round(cfg.industry.ram * 100)}%. ${cfg.ramadan_note || ''}`;
     const sel = R.sel || {ex: []};
     $('pzMeth').textContent += sel.ex.length ? ` Modelga kirgan drayverlar: ${sel.ex.map(k => DRV[k]).join(', ')} (backtest xatosi ${(sel.base * 100).toFixed(0)}% → ${(sel.best * 100).toFixed(0)}%).` : " Ichki drayverlar va signal indeksi sinaldi, hech biri backtest xatosini sezilarli kamaytirmadi — modelga kirmadi.";
-    renderDrv(); renderSignals();
+    renderDrv(); renderSignals(); renderAcc();
     finance(); drawFan(); drawBt();
   }
+  function renderAcc() {
+    const acc = data.accuracy || {}, tu = data.tuning || {}, live = acc.live || {}, by = live.by_horizon || {};
+    const pc = v => v == null ? '—' : (v * 100).toFixed(0) + '%';
+    const mdl = tu.model || {}, sigs = tu.signals || {}, t = tu.tune || {};
+    const head = acc.error ? `<p class="small" style="color:var(--red)">O'qilmadi: ${esc(acc.error)}</p>` :
+      `<div class="pz-kpis" style="margin:6px 0 4px">
+        <div class="pz-kpi"><span class="small mut">Suratlar</span><b class="num">${acc.snapshot_days || 0} kun</b><span class="small">${acc.first_snapshot ? acc.first_snapshot + ' dan' : "birinchisi ertaga 07:00 da"}</span></div>
+        <div class="pz-kpi"><span class="small mut">Tekshirilgan prognozlar</span><b class="num">${live.points || 0}</b><span class="small">tugagan haftalar bo'yicha</span></div>
+        <div class="pz-kpi"><span class="small mut">Xato, 1 hafta oldin</span><b class="num">${pc(by['1'] && by['1'].mape)}</b><span class="small">2–4 hafta: ${pc(by['2–4'] && by['2–4'].mape)}</span></div>
+        <div class="pz-kpi"><span class="small mut">80% oraliq qamrovi</span><b class="num">${pc(by['1'] && by['1'].coverage)}</b><span class="small">maqsad ≈ 80%</span></div></div>`;
+    const rows = Object.entries(by).map(([k, v]) => `<tr><td data-l="Necha hafta oldin">${esc(k)} hafta</td><td class="n num" data-l="Tekshiruv">${v.n}</td><td class="n num" data-l="Xato">${pc(v.mape)}</td><td class="n num" data-l="Qamrov">${pc(v.coverage)}</td><td class="n num" data-l="Siljish">${pct(Math.exp(v.bias) - 1)}</td></tr>`).join('');
+    const now = R && !R.error ? `Hozirgi oraliq kengligi ×${R.k.toFixed(2)}${tu.k_live != null ? ` (backtest + jonli qamrov, jonli ulushi ${Math.round((tu.k_weight || 0) * 100)}%)` : ' (faqat backtest; jonli tekshiruv 20+ nuqtadan keyin qo\'shiladi)'}` : '';
+    const tuneTxt = tu.updated_on ? `Oxirgi sozlash: ${esc(tu.updated_on)}. Yaqin haftalar og'irligi ${mdl.half_life_weeks || cfg.model.half_life_weeks} hafta, trend so'nishi ${mdl.trend_damping || cfg.model.trend_damping}, bitta signal kuchi ${((sigs.effect_per_signal != null ? sigs.effect_per_signal : (cfg.signals || {}).effect_per_signal || 0) * 100).toFixed(1)}%.${t.mape_before != null ? ` Backtest xatosi ${pc(t.mape_before)} → ${pc(t.mape_after)} (${t.grid} ta variant sinaldi).` : ''} Siljish tuzatmasi: ${pct(Math.exp(tu.bias || 0) - 1)}${(tu.drivers || tu.selected_drivers || []).length ? `. Drayverlar: ${(tu.selected_drivers || []).map(k => DRV[k] || k).join(', ')}` : ''}.` : "Hali sozlanmagan — birinchi kunlik ish 07:00 da yoki «Hozir tekshirish va sozlash» bilan.";
+    $('pzAccBody').innerHTML = head + (rows ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Necha hafta oldin aytilgan</th><th class="n">Tekshiruv</th><th class="n">Xato (MAPE)</th><th class="n">80% qamrov</th><th class="n">Siljish</th></tr></thead><tbody>${rows}</tbody></table></div>` :
+      `<p class="small mut">Tekshiruv birinchi surat olingan haftaning oxirida (dushanba) boshlanadi. Shundan keyin bu yerda har bir prognoz qanchalik to'g'ri chiqqani ko'rinadi.</p>`) +
+      `<p class="small" style="margin:8px 0 0">${tuneTxt} ${esc(now)}</p>`;
+    $('pzAccHist').innerHTML = (acc.history || []).length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Kun</th><th>Parametrlar</th><th class="n">Backtest xatosi</th><th class="n">Jonli nuqta</th><th class="n">k / siljish</th></tr></thead><tbody>${acc.history.slice(0, 30).map(h => `<tr><td data-l="Kun">${esc(h.day)}</td><td data-l="Parametrlar" class="small">og'irlik ${h.model && h.model.half_life_weeks || '—'} hf, so'nish ${h.model && h.model.trend_damping || '—'}, signal ${h.signals && h.signals.effect_per_signal != null ? (h.signals.effect_per_signal * 100).toFixed(1) + '%' : '—'}${(h.drivers || []).length ? ', ' + h.drivers.map(k => DRV[k] || k).join(', ') : ''}</td><td class="n num" data-l="Backtest">${pc(h.bt_mape)}</td><td class="n num" data-l="Jonli">${h.live_points || 0}</td><td class="n num" data-l="k / siljish">${h.k_live != null ? '×' + h.k_live.toFixed(2) : '—'} / ${pct(Math.exp(h.bias || 0) - 1)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small mut">Hali tarix yo\'q.</p>';
+    drawAcc();
+  }
+  function drawAcc() {
+    const s = $('pzAccSvg'), W = s.clientWidth, H = s.clientHeight, tr = ((data.accuracy || {}).trend || []).filter(x => x.h1 != null || x.h4 != null);
+    if (!W || !H) return;
+    if (tr.length < 2) { s.innerHTML = `<text x="8" y="24" fill="var(--ink-2)" font-size="13">Xato grafigi kamida 2 ta tekshirilgan haftadan keyin chiqadi</text>`; return; }
+    const L = 34, Rr = 10, T = 10, B = 24, mx = Math.max(.1, ...tr.map(x => Math.max(x.h1 || 0, x.h4 || 0))) * 1.1;
+    const X = i => L + i * (W - L - Rr) / Math.max(1, tr.length - 1), Y = v => T + (1 - v / mx) * (H - T - B);
+    let g = '';
+    for (let i = 0; i <= 3; i++) { const v = mx * i / 3; g += `<line x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--ink-3)">${Math.round(v * 100)}%</text>`; }
+    const line = (k, c, dash) => { const pts = tr.map((x, i) => x[k] != null ? `${X(i)},${Y(x[k])}` : null).filter(Boolean); return pts.length ? `<polyline fill="none" stroke="${c}" stroke-width="2.2"${dash ? ' stroke-dasharray="5 4"' : ''} points="${pts.join(' ')}"/>` : ''; };
+    g += line('h4', 'var(--ink-3)', true) + line('h1', 'var(--accent)', false);
+    const stp = Math.max(1, Math.ceil(tr.length / 6));
+    for (let i = 0; i < tr.length; i += stp) if (X(i) + 18 <= W) g += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--ink-3)">${wlab(toD(tr[i].week))}</text>`;
+    g += `<text x="${W - Rr}" y="${T + 10}" text-anchor="end" font-size="11" fill="var(--accent)">— 1 hafta oldin</text><text x="${W - Rr}" y="${T + 24}" text-anchor="end" font-size="11" fill="var(--ink-3)">- - 4 hafta oldin</text>`;
+    s.innerHTML = g;
+  }
+  el.querySelector('#pzAccCard').addEventListener('click', async e => {
+    const b = e.target.closest('#pzAccRun'); if (!b || !opts.post) return;
+    b.disabled = true; $('pzAccSt').textContent = "Tekshirilmoqda va sozlanmoqda (≈ 1 daqiqa)…";
+    try {
+      await opts.post('/admin/api/forecast/daily-run', {});
+      setTimeout(async () => { try { const d = await opts.reload(); if (d) { data.tuning = d.tuning; data.accuracy = d.accuracy; BT.delete(data); go(); $('pzAccSt').textContent = 'Yangilandi'; } } catch (err) { $('pzAccSt').textContent = err.message; } b.disabled = false; }, 60000);
+    } catch (err) { $('pzAccSt').textContent = err.message || String(err); b.disabled = false; }
+  });
   function renderDrv() {
     const sel = (R && R.sel) || {tried: []};
     if (!sel.base) { $('pzDrv').textContent = "Ichki drayverlar (yangi foydalanuvchilar, bloger, reklama) sinovi uchun tarix hali qisqa."; return; }
@@ -610,10 +670,10 @@ function mount(el, data, opts) {
       '', "Omillar ta'siri:", ...R.tor.map(t => `- ${NM[t.k]}: ${pct(t.v)}`), '', 'Tavsiyalar:', ...recs().map(([a, b]) => `- ${a}. ${b}`)].join('\n');
     navigator.clipboard.writeText(t).then(() => $('pzCst').textContent = 'Nusxalandi', () => $('pzCst').textContent = "Nusxalab bo'lmadi");
   };
-  if (root.ResizeObserver) { const ro = new ResizeObserver(() => { drawFan(); drawBt(); }); ro.observe($('pzFigW')); ro.observe($('pzBtW')); }
+  if (root.ResizeObserver) { const ro = new ResizeObserver(() => { drawFan(); drawBt(); drawAcc(); }); ro.observe($('pzFigW')); ro.observe($('pzBtW')); ro.observe($('pzAccW')); }
   halScore(); go();
 }
 
-const api = {mount, run, series, fits, future, simulate, backtest, select, tornado, qset, rng, monthKey, activeSignals, sigIndex};
+const api = {mount, run, effCfg, liveK, series, fits, future, simulate, backtest, select, tornado, qset, rng, monthKey, activeSignals, sigIndex};
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Prognoz = api;
 })(typeof window !== 'undefined' ? window : globalThis);
