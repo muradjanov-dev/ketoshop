@@ -1624,6 +1624,15 @@ async def api_feedback(request: web.Request):
 
 
 @require_auth
+async def api_feedback_coverage(request: web.Request):
+    """GET /admin/api/feedback-coverage — read-only: which customer fed back on
+    which bought product, the quotes posted / waiting, and the best product to
+    ask about next (feedback_coverage.py, owner 2026-12-05)."""
+    import feedback_coverage
+    return _json(await feedback_coverage.report())
+
+
+@require_auth
 async def api_site_analytics(request: web.Request):
     """GET /admin/api/site-analytics?period=today|7d|30d|90d — read-only:
     how the Mini App is used (database.get_site_analytics)."""
@@ -2720,6 +2729,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/site-analytics", api_site_analytics)
     app.router.add_get("/admin/api/shop-links", api_shop_links)
     app.router.add_get("/admin/api/feedback", api_feedback)
+    app.router.add_get("/admin/api/feedback-coverage", api_feedback_coverage)
     app.router.add_get("/admin/api/portraits", api_portraits)
     app.router.add_get("/admin/api/ai-dialogs", api_ai_dialogs)
     app.router.add_get("/admin/api/channel-comments", api_channel_comments)
