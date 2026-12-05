@@ -1633,6 +1633,14 @@ async def api_feedback_coverage(request: web.Request):
 
 
 @require_auth
+async def api_fikr_blast(request: web.Request):
+    """GET /admin/api/fikr-blast — read-only: who was asked about which product
+    and what they answered (fikr_blast.py, owner 2026-12-05)."""
+    import fikr_blast
+    return _json({"asks": await fikr_blast.report()})
+
+
+@require_auth
 async def api_site_analytics(request: web.Request):
     """GET /admin/api/site-analytics?period=today|7d|30d|90d — read-only:
     how the Mini App is used (database.get_site_analytics)."""
@@ -2730,6 +2738,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/shop-links", api_shop_links)
     app.router.add_get("/admin/api/feedback", api_feedback)
     app.router.add_get("/admin/api/feedback-coverage", api_feedback_coverage)
+    app.router.add_get("/admin/api/fikr-blast", api_fikr_blast)
     app.router.add_get("/admin/api/portraits", api_portraits)
     app.router.add_get("/admin/api/ai-dialogs", api_ai_dialogs)
     app.router.add_get("/admin/api/channel-comments", api_channel_comments)

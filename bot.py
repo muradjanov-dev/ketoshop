@@ -241,6 +241,11 @@ async def main():
     dp.message.outer_middleware(activity_mw)
     dp.callback_query.outer_middleware(activity_mw)
 
+    # 🗣 Answers to the product feedback ask go to the admins as «Mijoz fikri»
+    # and are kept under the product (fikr_blast.py, owner 2026-12-05).
+    import fikr_blast
+    dp.message.outer_middleware(fikr_blast.ReplyMiddleware())
+
     # A slash command always wins over whatever "waiting for X" state a
     # stale flow left behind — see state_guard.py.
     dp.message.outer_middleware(StateResetOnCommandMiddleware())
@@ -661,6 +666,9 @@ async def main():
     # REVIEW_BLAST=0 switches it off.
     from review_blast import scheduler_loop as review_blast_loop
     review_blast_task = asyncio.create_task(review_blast_loop(bot))
+    # 🗣 One product feedback ask to every buyer (owner, 2026-12-05: "hoziroq yubor").
+    from fikr_blast import scheduler_loop as fikr_blast_loop
+    asyncio.create_task(fikr_blast_loop(bot))
 
     # "Nima yangi" — this release's notes to every admin, once, in daytime.
     # Daily "Kun mahsuloti": one product to every buyer and to the channel.
