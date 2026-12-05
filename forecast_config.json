@@ -10,10 +10,22 @@
     "source": "MVP simulyatori, «Oziq-ovqat / sog'lom ovqat» boshlang'ich taxmini"
   },
   "radius": {
-    "city": {"name": "Toshkent shahri", "c": 1.0},
-    "region": {"name": "Toshkent viloyati", "c": 0.7},
-    "uz": {"name": "O'zbekiston", "c": 0.4},
-    "ca": {"name": "Markaziy Osiyo", "c": 0.25}
+    "city": {
+      "name": "Toshkent shahri",
+      "c": 1.0
+    },
+    "region": {
+      "name": "Toshkent viloyati",
+      "c": 0.7
+    },
+    "uz": {
+      "name": "O'zbekiston",
+      "c": 0.4
+    },
+    "ca": {
+      "name": "Markaziy Osiyo",
+      "c": 0.25
+    }
   },
   "default_radius": "uz",
   "model": {
@@ -26,20 +38,287 @@
     "min_train_weeks": 12
   },
   "ramadan": [
-    {"from": "2026-02-18", "to": "2026-03-19"},
-    {"from": "2027-02-08", "to": "2027-03-09"},
-    {"from": "2028-01-28", "to": "2028-02-25"}
+    {
+      "from": "2026-02-18",
+      "to": "2026-03-19"
+    },
+    {
+      "from": "2027-02-08",
+      "to": "2027-03-09"
+    },
+    {
+      "from": "2028-01-28",
+      "to": "2028-02-25"
+    }
   ],
   "ramadan_note": "Sanalar taxminiy (astronomik hisob); rasmiy e'lon bir kunga farq qilishi mumkin.",
   "holidays": [
-    {"date": "2026-12-31", "name": "Yangi yil"},
-    {"date": "2027-03-10", "name": "Ramazon hayiti"},
-    {"date": "2027-03-21", "name": "Navro'z"},
-    {"date": "2027-05-16", "name": "Qurbon hayiti"},
-    {"date": "2027-09-01", "name": "Mustaqillik kuni"},
-    {"date": "2027-12-31", "name": "Yangi yil"}
+    {
+      "date": "2026-12-31",
+      "name": "Yangi yil"
+    },
+    {
+      "date": "2027-03-10",
+      "name": "Ramazon hayiti"
+    },
+    {
+      "date": "2027-03-21",
+      "name": "Navro'z"
+    },
+    {
+      "date": "2027-05-16",
+      "name": "Qurbon hayiti"
+    },
+    {
+      "date": "2027-09-01",
+      "name": "Mustaqillik kuni"
+    },
+    {
+      "date": "2027-12-31",
+      "name": "Yangi yil"
+    }
   ],
   "promos": [
-    {"from": "2026-10-08", "to": "2026-10-14", "name": "10% chegirma (botda)"}
-  ]
+    {
+      "from": "2026-10-08",
+      "to": "2026-10-14",
+      "name": "10% chegirma (botda)"
+    }
+  ],
+  "signals": {
+    "about": "🌍 Tashqi signallar (market_signals.py): har kuni yangiliklar, qonunlar, Telegram kanallar, Google News va YouTube o'qiladi, kalit so'z bilan saralanadi, AI har birini Ketoshop sotuviga ta'siri bo'yicha baholaydi. Admin panelda qo'shimcha kanal/so'rov qo'shish mumkin.",
+    "fetch_at": "06:30",
+    "model": "gpt-5.4-mini",
+    "daily_budget_usd": 0.5,
+    "batch": 20,
+    "max_items_per_run": 400,
+    "auto_confidence": 0.7,
+    "effect_per_signal": 0.03,
+    "effect_cap": 0.25,
+    "keep_days": 400,
+    "rss": [
+      {
+        "name": "Kun.uz",
+        "url": "https://kun.uz/news/rss"
+      },
+      {
+        "name": "Gazeta.uz",
+        "url": "https://www.gazeta.uz/uz/rss/"
+      },
+      {
+        "name": "Daryo",
+        "url": "https://daryo.uz/feed/"
+      },
+      {
+        "name": "Spot.uz",
+        "url": "https://www.spot.uz/ru/rss/"
+      },
+      {
+        "name": "UzA",
+        "url": "https://uza.uz/uz/rss"
+      },
+      {
+        "name": "Podrobno.uz",
+        "url": "https://podrobno.uz/rss/"
+      },
+      {
+        "name": "Lex.uz (qonunlar)",
+        "url": "https://lex.uz/uz/rss",
+        "law": true
+      }
+    ],
+    "google_news": [
+      "кето Узбекистан",
+      "здоровое питание Узбекистан",
+      "сахар цены Узбекистан",
+      "диабет Узбекистан",
+      "продукты цены Ташкент",
+      "импорт продуктов пошлина Узбекистан",
+      "фастфуд Узбекистан",
+      "кето диета",
+      "заменитель сахара",
+      "эритритол",
+      "стевия",
+      "миндальная мука",
+      "без глютена",
+      "похудение тренд",
+      "сладкие напитки налог",
+      "маркировка продуктов Узбекистан",
+      "реклама закон Узбекистан",
+      "интернет торговля Узбекистан"
+    ],
+    "telegram": [
+      "kunuzofficial",
+      "daryo",
+      "gazetauz",
+      "uzbekistan24",
+      "spotuz",
+      "xushxabar_uz",
+      "qalampir"
+    ],
+    "youtube": [],
+    "keywords": [
+      "keto",
+      "кето",
+      "кетo",
+      "sog'lom",
+      "соғлом",
+      "здоров",
+      "парҳез",
+      "parhez",
+      "диет",
+      "dieta",
+      "ozish",
+      "озиш",
+      "похуд",
+      "semiz",
+      "семиз",
+      "ожирен",
+      "qand",
+      "қанд",
+      "shakar",
+      "шакар",
+      "сахар",
+      "diabet",
+      "диабет",
+      "insulin",
+      "инсулин",
+      "glyuten",
+      "глютен",
+      "gluten",
+      "stevia",
+      "steviya",
+      "стевия",
+      "eritritol",
+      "эритрит",
+      "bodom",
+      "бодом",
+      "миндал",
+      "fastfood",
+      "fast food",
+      "фастфуд",
+      "gazli",
+      "газли",
+      "газиров",
+      "shirinlik",
+      "ширинлик",
+      "кондитер",
+      "oziq-ovqat",
+      "озиқ-овқат",
+      "продовольств",
+      "inflyatsiya",
+      "инфляц",
+      "boj",
+      "пошлин",
+      "akciz",
+      "aksiz",
+      "акциз",
+      "qqs",
+      "ндс",
+      "vitamin",
+      "витамин",
+      "фитнес",
+      "fitnes",
+      "sog'liq",
+      "соғлиқ",
+      "здоровь",
+      "shifokor",
+      "врач",
+      "bloger",
+      "блогер",
+      "influenc",
+      "internet savdo",
+      "интернет-торгов",
+      "yetkazib berish",
+      "доставк",
+      "pochta",
+      "почт",
+      "цены на",
+      "цена на",
+      "подорож",
+      "подешев",
+      "oziq-ovqat narx",
+      "mahsulot narx",
+      "narxi oshdi",
+      "narxi tushdi",
+      "нархи ошди",
+      "valyuta kurs",
+      "dollar kursi",
+      "курс доллар",
+      "курс сум",
+      "import boj",
+      "импортн",
+      "oziq-ovqat import",
+      "налог на сахар",
+      "акциз на",
+      "reklama qonun",
+      "закон о рекламе",
+      "реклама в интернет",
+      "internet reklama",
+      "shirin ichimlik",
+      "сладк",
+      "ichimlik",
+      "напитк",
+      "mahsulot",
+      "озиқ",
+      "ovqat",
+      "овқат",
+      "питани",
+      "еда ",
+      "кухн",
+      "retsept",
+      "рецепт",
+      "holva",
+      "ҳолва",
+      "shokolad",
+      "шоколад",
+      "non ",
+      "нон ",
+      "un narx",
+      "мука",
+      "sut ",
+      "сут ",
+      "go'sht",
+      "гўшт",
+      "мясо",
+      "meva",
+      "мева",
+      "фрукт",
+      "sabzavot",
+      "сабзавот",
+      "овощ"
+    ],
+    "law_keywords": [
+      "oziq-ovqat",
+      "озиқ-овқат",
+      "savdo",
+      "савдо",
+      "soliq",
+      "солиқ",
+      "import",
+      "импорт",
+      "boj",
+      "божхона",
+      "reklama",
+      "реклама",
+      "sanitar",
+      "санитар",
+      "tadbirkor",
+      "тадбиркор",
+      "qo'shilgan qiymat",
+      "internet",
+      "elektron tijorat",
+      "электрон тижорат",
+      "markirovka",
+      "маркировка",
+      "sertifikat",
+      "сертификат",
+      "litsenziya",
+      "лицензия",
+      "to'lov",
+      "тўлов",
+      "pochta",
+      "почта"
+    ]
+  }
 }

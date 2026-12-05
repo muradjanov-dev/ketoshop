@@ -534,6 +534,9 @@ async def main():
     # 🔁 Reklama izohlariga qayta to'g'ri javob — faqat egasi /reklama_qayta da boshlasa (ad_reanswer.py).
     from ad_reanswer import loop as ad_reanswer_loop
     asyncio.create_task(ad_reanswer_loop(bot))
+    # 🌍 Prognoz uchun tashqi signallar: yangilik, qonun, Telegram, Google News (market_signals.py).
+    from market_signals import scheduler_loop as market_signals_loop
+    asyncio.create_task(market_signals_loop(bot))
     from game_reminder import scheduler_loop as game_reminder_loop
     asyncio.create_task(game_reminder_loop(bot))
     # 💬 Every 2 days the best customer quote goes to the admins for ✅ (mijozlar_fikri.py).

@@ -26,7 +26,13 @@ class _Conn:
 
     async def fetch(self, sql, *args):
         self.calls.append((sql, args))
-        return self.rows
+        if "FROM orders" in sql:
+            return self.rows
+        if "FROM users" in sql:
+            return [{"w": date(2026, 11, 9), "n": 12}]
+        if "FROM expenses" in sql:
+            raise RuntimeError("no expenses table")  # a missing table must not break the forecast
+        return []
 
 
 class _Pool:
@@ -67,7 +73,9 @@ class WeeklySalesTest(unittest.TestCase):
         weeks = out["weeks"]
         self.assertEqual([w["week"] for w in weeks], ["2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"])
         self.assertEqual(weeks[1], {"week": "2026-11-16", "orders": 0, "value": 0, "b2b_value": 0,
-                                    "b2b_orders": 0, "internal_value": 0, "partial": False})
+                                    "b2b_orders": 0, "internal_value": 0, "partial": False,
+                                    "new_users": 0, "blogger_users": 0, "ad_users": 0, "ad_spend": 0})
+        self.assertEqual((weeks[0]["new_users"], weeks[0]["ad_spend"]), (12, 0))
         self.assertTrue(weeks[-1]["partial"])
         self.assertEqual(weeks[0]["b2b_value"], 300_000)
         self.assertEqual((out["today"], out["days_into_week"]), ("2026-12-06", 7))
@@ -97,7 +105,8 @@ class ForecastApiTest(unittest.TestCase):
         get.assert_not_awaited()
 
     def test_history_with_config(self):
-        resp, _ = self.call()
+        with patch("market_signals.for_forecast", AsyncMock(return_value={"signals": []})):
+            resp, _ = self.call()
         self.assertEqual(resp.status, 200)
         body = json.loads(resp.body)
         self.assertEqual(body["weeks"][0]["week"], "2026-11-30")
