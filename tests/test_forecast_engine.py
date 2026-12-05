@@ -194,8 +194,8 @@ class DailyRunTest(unittest.TestCase):
         self.assertTrue(any(w[0] == "exec" and "forecast_tuning" in " ".join(map(str, w[1:])) for w in writes))
         # 🏆 every model's own forecast is stored too (16 models × 13 weeks) and the board is in the tuning
         import forecast_zoo
-        self.assertEqual(len([w for w in writes if w[0] == "zoo"]), (len(forecast_zoo.BASE) + len(forecast_zoo.ENS)) * 13)
-        self.assertEqual(len(tuning["zoo"]["leaderboard"]), len(forecast_zoo.BASE) + len(forecast_zoo.ENS))
+        self.assertGreaterEqual(len(tuning["zoo"]["leaderboard"]), len(forecast_zoo.BASE) + len(forecast_zoo.ENS))
+        self.assertEqual(len([w for w in writes if w[0] == "zoo"]), len(tuning["zoo"]["leaderboard"]) * 13)
 
     def test_loop_started_by_bot(self):
         with open(ROOT / "bot.py", encoding="utf-8") as fh:

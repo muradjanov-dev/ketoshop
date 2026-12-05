@@ -1513,6 +1513,12 @@ async def api_forecast_history(request: web.Request):
     data["campaigns"] = await forecast_data.campaigns()
     import channel_discovery
     data["channels"] = await channel_discovery.for_panel()
+    try:  # 🏭 ichki tizimlar va 🎯 o'sish nuqtalari — har ochilganda yangidan (faqat o'qiydi)
+        import internal_analytics
+        data["internal"] = await internal_analytics.run()
+    except Exception as exc:
+        logger.warning("internal analytics failed: %s", exc)
+        data["internal"] = {"error": str(exc)}
     data["config"] = json.loads(FORECAST_CONFIG.read_text(encoding="utf-8"))
     data["signals"] = await market_signals.for_forecast()
     import forecast_engine

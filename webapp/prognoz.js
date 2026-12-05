@@ -356,6 +356,9 @@ function mount(el, data, opts) {
     <h2 id="pzFind">Hisoblanmoqda…</h2><p id="pzSub" class="mut"></p>
     <div class="pz-acts"><button class="btn btn-p btn-sm" id="pzRerun">Qayta simulyatsiya</button><button class="btn btn-o btn-sm" id="pzCopy">Hisobotni nusxalash</button><span id="pzCst" class="small mut"></span></div></div>
   <div class="pz-card" id="pzAiCard"><h2>🤖 AI xulosa</h2><div id="pzAi"></div></div>
+  <div class="pz-card" id="pzGpCard"><h2>🎯 Nimaga e'tibor berish kerak</h2>
+    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Qaysi mahsulot va qaysi jihat biznesni o'stiradi yoki xavf tug'diradi. Har bandda fakt (oxirgi 4 hafta va oldingisi) va ehtimol bor. Ehtimol oxirgi 12 haftaning trendi va tebranishidan hisoblanadi: keyingi 4 hafta oxirgi 4 haftadan yuqori bo'lish ehtimoli. Ro'yxat «kutilgan ta'sir × ehtimol» bo'yicha tartiblangan.</p>
+    <ol class="pz-recs" id="pzGp"></ol></div>
   <div class="pz-grid"><div>
     <div class="pz-card"><div class="pz-kpis" id="pzKpis"></div>
       <p class="small mut" style="margin:0 0 4px">Haftalik sotuv, mln so'm · tarix va prognoz</p>
@@ -398,6 +401,9 @@ function mount(el, data, opts) {
     <h3 style="margin-top:10px">Raqobatchilar</h3><div id="pzComp"></div>
     <details><summary id="pzChSum">Kuzatilayotgan kanallar</summary><div class="pz-chips" id="pzChChips"></div><div id="pzChList"></div></details>
   </div>
+  <div class="pz-card" id="pzIaCard"><h2>🏭 Ichki tizimlar</h2>
+    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Distribyutsiya, kanallar, mijozlar va mahsulotlar — oxirgi 4 hafta va oldingi 4 hafta, tushumdagi ulushi va o'sish ehtimoli bilan. Bekor qilingan buyurtmalar faqat «bekor qilinish» ko'rsatkichida hisoblanadi.</p>
+    <div class="pz-chips" id="pzIaTabs"></div><div id="pzIa"></div></div>
   <div class="pz-card" id="pzZooCard"><h2>🏆 Modellar reytingi</h2>
     <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har kuni bir xil ma'lumotda 14 ta model va 2 ta ansambl prognoz qiladi. Har birining prognozi alohida saqlanadi. Hafta tugagach, haqiqiy sotuv bilan solishtiriladi. Reyting backtest va jonli xatodan tuziladi: jonli tekshiruv ko'paygan sari u ustunroq bo'ladi. Eng yaxshi model asosiy prognozdan kamida 3% aniqroq bo'lsa, asosiy prognoz markazi o'shanga suriladi.</p>
     <div id="pzZoo"></div>
@@ -452,7 +458,7 @@ function mount(el, data, opts) {
     $('pzMeth').textContent = `Ansambl og'irligi: A ${Math.round(wA * 100)}%, B ${Math.round((1 - wA) * 100)}%${bt ? ` (backtest xatosi: A ${(bt.eA * 100).toFixed(0)}%, B ${(bt.eB * 100).toFixed(0)}%)` : ' (backtest yo\'q, teng)'}. Oraliq kengligi ×${k.toFixed(2)} (backtest'dagi qamrov bo'yicha kalibrlangan). ${promoTxt} Ramazon ta'siri hali tarixda yo'q, shuning uchun soha taxmini ishlatiladi: +${Math.round(cfg.industry.ram * 100)}%. ${cfg.ramadan_note || ''}`;
     const sel = R.sel || {ex: []};
     $('pzMeth').textContent += sel.ex.length ? ` Modelga kirgan drayverlar: ${sel.ex.map(k => DRV[k]).join(', ')} (backtest xatosi ${(sel.base * 100).toFixed(0)}% → ${(sel.best * 100).toFixed(0)}%).` : " Ichki drayverlar va signal indeksi sinaldi, hech biri backtest xatosini sezilarli kamaytirmadi — modelga kirmadi.";
-    renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo();
+    renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo(); renderGp(); renderIa();
     renderAi(); drawFan(); drawBt();
   }
   let chFilter = 'active';
@@ -502,6 +508,40 @@ function mount(el, data, opts) {
       }
     } catch (err) { b.disabled = false; $('pzChSt').textContent = err.message || String(err); }
   });
+  const pctN = v => v == null ? '—' : (v > 0 ? '+' : '') + Math.round(v * 100) + '%';
+  const probTag = p => p == null ? '<span class="small mut">—</span>' : `<span class="pz-tag ${p >= .65 ? 'pz-ok' : p <= .35 ? 'pz-bad' : 'pz-warn'}">${Math.round(p * 100)}%</span>`;
+  function renderGp() {
+    const ia = data.internal || {}, gp = ia.growth_points || [];
+    $('pzGp').innerHTML = ia.error ? `<li><p class="small" style="color:var(--red)">O'qilmadi: ${esc(ia.error)}</p></li>` : gp.length ? gp.map(g =>
+      `<li><h3>${esc(g.title)} <span class="pz-tag ${g.kind === 'stock' || /tushish|pasay|past|yuqori|sekin/.test(g.title) ? 'pz-warn' : 'pz-ok'}">${Math.round(g.p * 100)}% ehtimol</span></h3>
+        <p class="small mut" style="margin:2px 0">${esc(g.fact)}</p><p>${esc(g.action)}${g.value ? ` <span class="small mut">(taxminiy ta'sir ≈ ${fmt(g.value)} so'm / 4 hafta)</span>` : ''}</p></li>`).join('')
+      : `<li><p class="small mut">Hozircha aniq tavsiya yo'q — ma'lumot yig'ilmoqda.</p></li>`;
+  }
+  let iaTab = 'products';
+  function renderIa() {
+    const ia = data.internal || {};
+    if (ia.error || ia.empty) { $('pzIa').innerHTML = `<p class="small mut">${esc(ia.error || "Hali buyurtma yo'q")}</p>`; $('pzIaTabs').innerHTML = ''; return; }
+    const tabs = {products: 'Mahsulotlar', ...(ia.dims || {}), ops: 'Haftalik operatsiyalar'};
+    $('pzIaTabs').innerHTML = Object.entries(tabs).map(([k, t]) => `<button data-ia="${k}" class="${k === iaTab ? 'on' : ''}">${esc(t)}</button>`).join('');
+    const mln = v => v == null ? '—' : fmt(v);
+    if (iaTab === 'products') {
+      $('pzIa').innerHTML = `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Mahsulot</th><th class="n">Oxirgi 4 hafta</th><th class="n">O'zgarish</th><th class="n">Ulushi</th><th class="n">O'sish ehtimoli</th><th class="n">Marja</th><th class="n">Qoldiq yetadi</th></tr></thead><tbody>${(ia.products || []).map(r =>
+        `<tr><td data-l="Mahsulot">${esc(r.name)}</td><td class="n num" data-l="4 hafta">${mln(r.last4)}</td><td class="n num" data-l="O'zgarish">${pctN(r.change)}</td><td class="n num" data-l="Ulushi">${Math.round(r.share * 100)}%</td>
+         <td class="n" data-l="O'sish ehtimoli">${probTag(r.p_up)}</td><td class="n num" data-l="Marja">${r.margin != null ? Math.round(r.margin * 100) + '%' : '—'}</td>
+         <td class="n num" data-l="Qoldiq">${r.days_left != null ? (r.days_left < 10 ? `<b style="color:var(--red)">${Math.round(r.days_left)} kun</b>` : Math.round(r.days_left) + ' kun') : (r.stock === 0 ? '<b style="color:var(--red)">tugagan</b>' : '—')}</td></tr>`).join('')}</tbody></table></div>`;
+    } else if (iaTab === 'ops') {
+      $('pzIa').innerHTML = `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Hafta</th><th class="n">Buyurtma</th><th class="n">Tushum</th><th class="n">O'rtacha chek</th><th class="n">Bekor qilingan</th><th class="n">Yetkazish (mediana)</th><th class="n">Qaytgan mijoz</th></tr></thead><tbody>${(ia.ops || []).slice().reverse().map(o =>
+        `<tr><td data-l="Hafta">${esc(wlabY(toD(o.week)))}</td><td class="n num" data-l="Buyurtma">${o.orders}</td><td class="n num" data-l="Tushum">${fmt(o.revenue)}</td><td class="n num" data-l="O'rtacha chek">${o.aov != null ? fmt(o.aov) : '—'}</td>
+         <td class="n num" data-l="Bekor">${o.cancel_rate != null ? Math.round(o.cancel_rate * 100) + '%' : '—'}</td><td class="n num" data-l="Yetkazish">${o.delivery_hours != null ? Math.round(o.delivery_hours) + ' soat' : '—'}</td>
+         <td class="n num" data-l="Qaytgan">${o.repeat_share != null ? Math.round(o.repeat_share * 100) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+    } else {
+      const rows = (ia.segments || {})[iaTab] || [];
+      $('pzIa').innerHTML = rows.length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>${esc(tabs[iaTab])}</th><th class="n">Oxirgi 4 hafta</th><th class="n">O'zgarish</th><th class="n">Ulushi (8 hafta)</th><th class="n">O'sish ehtimoli</th><th class="n">Keyingi 4 hafta (80%)</th></tr></thead><tbody>${rows.map(r =>
+        `<tr><td data-l="Nomi">${esc(r.name)}</td><td class="n num" data-l="4 hafta">${mln(r.last4)}</td><td class="n num" data-l="O'zgarish">${pctN(r.change)}</td><td class="n num" data-l="Ulushi">${Math.round(r.share * 100)}%</td>
+         <td class="n" data-l="Ehtimol">${probTag(r.p_up)}</td><td class="n num small" data-l="Keyingi 4 hafta">${r.next4 != null ? `${fmt(r.next4)} <span class="mut">(${fmt(r.next4_p10)}–${fmt(r.next4_p90)})</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="small mut">Ma'lumot yo'q.</p>`;
+    }
+  }
+  el.querySelector('#pzIaCard').addEventListener('click', e => { const b = e.target.closest('button[data-ia]'); if (b) { iaTab = b.dataset.ia; renderIa(); } });
   function renderZoo() {
     const z = (data.tuning || {}).zoo;
     if (!z || !z.leaderboard) { $('pzZoo').innerHTML = `<p class="small mut">Reyting har kuni 07:00 da yoki «🔁 Hozir tekshirish va sozlash» bosilganda tuziladi.</p>`; return; }

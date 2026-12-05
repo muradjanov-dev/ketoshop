@@ -18,7 +18,9 @@ natijalarini ham saqlab qaysi model yaxshi ishlayapti shuni ham kuzatib yaxshila
   regA_drv     regressiya + isbotlangan drayverlar
   production   hozirgi asosiy prognoz (A va B aralashmasi, prognoz.js bilan bir xil)
   ens_median   alohida modellar medianasi
-  ens_weighted eng yaxshi 5 tasi, og'irlik = 1 / xato² (og'irliklar faqat o'sha paytgacha ma'lum
+  regA_all     regressiya + sinalgan HAMMA drayverlar; drv_<kalit> — har drayver alohida (egasi 06.12: "overfitting
+               bo'lsa ham test uchun ularni chiqarib tashlama ... vaqt bilan analiz qilib kamaytirib boramiz")
+  ens_weighted HAMMA model, og'irlik = 1 / xato² — hech biri chiqarilmaydi (og'irliklar faqat o'sha paytgacha ma'lum
                xatolardan — backtest kelajakni ko'rmaydi)
 
 Har kuni (forecast_engine.daily_run): rolling-origin backtest (12 nuqta × 1–4 hafta) har model uchun,
@@ -40,7 +42,8 @@ NAMES = {"naive": "Oddiy (oxirgi hafta)", "mean4": "4 hafta o'rtachasi", "mean8"
          "ses": "Eksponensial tekislash (SES)", "holt": "Holt, so'nuvchi trend", "theta": "Theta usuli",
          "ar2": "AR(2), o'sishlar bo'yicha", "lin12": "12 hafta chiziqli, so'nuvchi", "regA": "Regressiya (trend, aksiya, Ramazon)",
          "regA_drv": "Regressiya + drayverlar", "production": "Hozirgi asosiy prognoz (A+B)",
-         "ens_median": "Ansambl: mediana", "ens_weighted": "Ansambl: eng yaxshi 5 tasi, og'irlikli"}
+         "ens_median": "Ansambl: mediana", "ens_weighted": "Ansambl: hamma model, og'irligi 1/xato²",
+         "regA_all": "Regressiya + hamma drayverlar"}
 BASE = ["naive", "mean4", "mean8", "median8", "drift", "drift8", "ses", "holt", "theta", "ar2", "lin12", "regA", "regA_drv", "production"]
 ENS = ["ens_median", "ens_weighted"]
 SWITCH = 0.97
@@ -178,12 +181,17 @@ SIMPLE = {"naive": m_naive, "mean4": m_mean(4), "mean8": m_mean(8), "median8": m
           "drift8": m_drift(8), "ses": m_ses, "holt": m_holt, "theta": m_theta, "ar2": m_ar2, "lin12": m_lin12}
 
 
-def forecasts(S, cfg, fut, sel_ex, sig, wA=.5) -> dict[str, list[float]]:
-    """Har bir alohida modelning log prognozi (fut uzunligida). fut — forecast_engine.future yoki backtest haftalari."""
+def forecasts(S, cfg, fut, sel_ex, sig, wA=.5, cands=None, known=math.inf) -> dict[str, list[float]]:
+    """Har bir alohida modelning log prognozi (fut uzunligida). fut — forecast_engine.future yoki backtest haftalari.
+    cands — sinalgan barcha drayverlar: egasi (06.12) "overfitting bo'lsa ham test uchun ularni chiqarib tashlama" —
+    har biri alohida model ("drv_<kalit>") va hammasi birga ("regA_all") bo'lib reytingda kuzatiladi."""
     import forecast_engine as fe
     y = [math.log(p["v"]) for p in S]
     H = len(fut)
     out = {k: f(y, H) for k, f in SIMPLE.items()}
+    cands = list(cands or [])
+    if cands:  # kelajak haftalar uchun hamma drayver qiymati (asosiy prognoz faqat tanlanganlarini hisoblaydi)
+        fut = [{**w, "x": {**fe.fut_x(S, w["t"], cands, sig, known), **(w.get("x") or {})}} for w in fut]
     f0 = fe.fits(S, cfg, [])
     c0 = fe.centres(f0, [{**w, "x": {}} for w in fut])
     out["regA"] = [c["a"] + c["p"] for c in c0]
@@ -195,55 +203,82 @@ def forecasts(S, cfg, fut, sel_ex, sig, wA=.5) -> dict[str, list[float]]:
         out["regA_drv"] = list(out["regA"])
         c1 = c0
     out["production"] = [wA * c["a"] + (1 - wA) * c["b"] + c["p"] for c in c1]
+    if cands:
+        fa = fe.fits(S, cfg, cands)
+        out["regA_all"] = [c["a"] + c["p"] for c in fe.centres(fa, fut)]
+        for k in cands:
+            fk = fe.fits(S, cfg, [k])
+            out["drv_" + k] = [c["a"] + c["p"] for c in fe.centres(fk, fut)]
     return out
+
+
+def name_of(m: str) -> str:
+    if m in NAMES:
+        return NAMES[m]
+    if m.startswith("drv_"):
+        import forecast_summary
+        return "Regressiya + " + forecast_summary.DRV_UZ.get(m[4:], m[4:]).lower()
+    return m
+
+
+def singles(fc: dict) -> list[str]:
+    return [k for k in fc if k not in ENS]
 
 
 def _ens(fc: dict, weights: dict | None) -> dict:
     H = len(next(iter(fc.values())))
-    med, wtd = [], []
+    med, wtd, keys = [], [], singles(fc)
     for h in range(H):
-        vals = sorted(fc[k][h] for k in BASE)
+        vals = sorted(fc[k][h] for k in keys)
         m = len(vals) // 2
         med.append(vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2)
         if weights:
             tw = sum(weights.values())
-            wtd.append(sum(w * fc[k][h] for k, w in weights.items()) / tw)
+            wtd.append(sum(w * fc[k][h] for k, w in weights.items() if k in fc) / tw)
         else:
             wtd.append(med[-1])
     return {"ens_median": med, "ens_weighted": wtd}
 
 
-def top_weights(err: dict[str, float], k: int = 5) -> dict[str, float]:
-    good = sorted((v, m) for m, v in err.items() if m in BASE and v is not None and v > 0)[:k]
+def top_weights(err: dict[str, float], k: int | None = None) -> dict[str, float]:
+    """Og'irlik = 1 / xato². Hech bir model chiqarib tashlanmaydi (egasi 06.12) — yomoni og'irligi o'z-o'zidan kichik."""
+    good = sorted((v, m) for m, v in err.items() if m not in ENS and v is not None and v > 0)
+    if k:
+        good = good[:k]
     return {m: 1 / (v * v) for v, m in good}
 
 
 # ───────────────────────── backtest ─────────────────────────
 
-def backtest(S, cfg, sel_ex, sig, wA=.5) -> dict:
+def backtest(S, cfg, sel_ex, sig, wA=.5, cands=None) -> dict:
     """Har model uchun rolling-origin: 1..hB hafta oldinga APE; ansambl og'irligi faqat oldingi nuqtalardan."""
     import forecast_engine as fe
     M = cfg["model"]
     hB, n = M["backtest_horizon"], len(S)
     first = max(M["min_train_weeks"], n - hB - M["backtest_origins"] + 1)
-    models = BASE + ENS
-    ape = {m: [] for m in models}
-    byh = {m: [[] for _ in range(hB)] for m in models}
-    seen: dict[str, list[float]] = {m: [] for m in BASE}
+    models = None
+    ape: dict[str, list] = {}
+    byh: dict[str, list] = {}
+    seen: dict[str, list[float]] = {}
     for o in range(first, n - hB + 1):
         tr, te = S[:o], S[o:o + hB]
         known = tr[-1]["t"] + 7 * fe.DAY
         fut = [{"t": p["t"], "week": p["week"], "ram": p["ram"], "promo": p["promo"],
                 "x": fe.fut_x(tr, p["t"], sel_ex, sig, known), "sig": 0} for p in te]
-        fc = forecasts(tr, cfg, fut, sel_ex, sig, wA)
+        fc = forecasts(tr, cfg, fut, sel_ex, sig, wA, cands, known)
         w = top_weights({m: _mean(v) for m, v in seen.items() if v}) if any(seen.values()) else None
         fc.update(_ens(fc, w))
+        if models is None:
+            models = list(fc)
+            ape = {m: [] for m in models}
+            byh = {m: [[] for _ in range(hB)] for m in models}
+            seen = {m: [] for m in models if m not in ENS}
         for m in models:
             for h, p in enumerate(te):
                 e = abs(p["v"] - math.exp(fc[m][h])) / p["v"]
                 ape[m].append(e)
                 byh[m][h].append(e)
-                if m in BASE:
+                if m not in ENS:
                     seen[m].append(e)
     return {m: {"mape": _mean(v) if v else None, "by_h": [(_mean(x) if x else None) for x in byh[m]], "n": len(v)}
             for m, v in ape.items()}
@@ -262,12 +297,12 @@ def live_errors(rows: list[dict]) -> dict[str, dict]:
 
 def leaderboard(bt: dict, live: dict) -> list[dict]:
     rows = []
-    for m in BASE + ENS:
+    for m in [k for k in bt if k not in ENS] + ENS:
         b = (bt.get(m) or {}).get("mape")
         lv = live.get(m) or {}
         wl = min(1.0, lv.get("n", 0) / 40) if lv.get("mape") is not None else 0.0
         score = (b if b is not None else lv.get("mape")) if wl == 0 else ((1 - wl) * (b if b is not None else lv["mape"]) + wl * lv["mape"])
-        rows.append({"model": m, "name": NAMES[m], "bt_mape": b, "bt_by_h": (bt.get(m) or {}).get("by_h"),
+        rows.append({"model": m, "name": name_of(m), "bt_mape": b, "bt_by_h": (bt.get(m) or {}).get("by_h"),
                      "live_mape": lv.get("mape"), "live_n": lv.get("n", 0), "score": score})
     rows.sort(key=lambda r: (r["score"] is None, r["score"] if r["score"] is not None else 9))
     for i, r in enumerate(rows, 1):
@@ -292,24 +327,25 @@ def evaluate(data: dict, res: dict, live_rows: list[dict]) -> dict:
     S, fut, sel = res["S"], res["fut"], res["sel"]
     sig = fe.active_signals(data)
     wA = res["wA"]
-    bt = backtest(S, cfg, sel["ex"], sig, wA)
+    cands = sel.get("cands") or []
+    bt = backtest(S, cfg, sel["ex"], sig, wA, cands)
     live = live_errors(live_rows)
     board = leaderboard(bt, live)
-    fc = forecasts(S, cfg, fut, sel["ex"], sig, wA)
-    w = top_weights({r["model"]: r["score"] for r in board if r["model"] in BASE})
+    fc = forecasts(S, cfg, fut, sel["ex"], sig, wA, cands)
+    w = top_weights({r["model"]: r["score"] for r in board if r["model"] not in ENS})
     fc.update(_ens(fc, w))
     chosen, scores = choose(board)
     tw = sum(w.values()) or 1
     for r in board:
-        r["weight"] = round(w.get(r["model"], 0) / tw, 4) if r["model"] in BASE else None
+        r["weight"] = round(w.get(r["model"], 0) / tw, 4) if r["model"] not in ENS else None
     shift = {}
     if chosen != "production":
         for h, wk in enumerate(fut):
             d = fc[chosen][h] - fc["production"][h]
             shift[wk["week"]] = round(max(-MAX_SHIFT, min(MAX_SHIFT, d)), 6)
-    return {"leaderboard": board, "chosen": chosen, "scores": scores, "zoo_shift": shift,
-            "future": {m: [round(math.exp(v)) for v in fc[m]] for m in BASE + ENS},
-            "weeks": [w["week"] for w in fut], "models": len(BASE), "ensembles": len(ENS)}
+    return {"leaderboard": board, "chosen": chosen, "scores": scores, "zoo_shift": shift, "models": len(singles(fc)),
+            "future": {m: [round(math.exp(v)) for v in fc[m]] for m in fc},
+            "weeks": [w["week"] for w in fut], "ensembles": len(ENS)}
 
 
 async def ensure_tables(conn) -> None:

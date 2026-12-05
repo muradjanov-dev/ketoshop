@@ -764,6 +764,11 @@ async def daily_run(today: date | None = None) -> dict:
             import forecast_summary
             extra = {"stock_now": await forecast_data.stock_now(product_rev), "margin": await forecast_data.margin(),
                      "channels": await channel_discovery.for_panel()}
+            try:  # 🏭 ichki tizimlar va 🎯 o'sish nuqtalari (internal_analytics.py)
+                import internal_analytics
+                extra["internal"] = await internal_analytics.run()
+            except Exception:
+                logger.warning("internal analytics failed", exc_info=True)
             tuning["summary"] = await forecast_summary.make(res, data, tuning, extra)
         except Exception:
             logger.warning("forecast summary failed", exc_info=True)
