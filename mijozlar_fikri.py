@@ -119,7 +119,7 @@ def praise_only(text: str) -> bool:
 
 
 def score(c: dict) -> float:
-    s = {"review": 3.0, "nps": 2.5, "site": 1.5, "bot": 1.0}[c["source"]]
+    s = {"review": 3.0, "nps": 2.5, "fikr": 2.0, "site": 1.5, "bot": 1.0}.get(c["source"], 1.0)
     if c.get("rating"):
         s += (c["rating"] - 4) * 1.5
     s += min(len(c["text"]), 320) / 110
@@ -185,6 +185,16 @@ async def candidates() -> list[dict]:
         out.append({"key": f"nps:{r['id']}", "source": "nps", "user_id": r.get("user_id"),
                     "text": text, "rating": None, "created_at": _dt(r.get("created_at")),
                     "product_id": None, "full_name": r.get("full_name"), "username": r.get("username")})
+    # Answers to the product feedback ask (fikr_blast.py) — with their product.
+    import fikr_blast
+    for r in await fikr_blast.feedback_rows():
+        text = clean(r.get("text"))
+        if r["user_id"] in internal or not usable(text) or not praise_only(text):
+            continue
+        out.append({"key": f"fikr:{r['id']}", "source": "fikr", "user_id": r["user_id"], "text": text,
+                    "rating": None, "created_at": _dt(r.get("created_at")),
+                    "product_id": (r.get("product_ids") or [None])[0], "product_name": r.get("product_name"),
+                    "full_name": r.get("full_name"), "username": r.get("username")})
     out += await _bot_messages(internal)
     async with database.pool.acquire() as conn:
         await _ensure(conn)
@@ -265,7 +275,7 @@ async def post_text(c: dict) -> str:
 
 
 SOURCE_LABEL = {"review": "mahsulotga baho", "site": "saytdagi baho", "nps": "tavsiya so'rovi",
-                "bot": "botga yozgan xabari"}
+                "bot": "botga yozgan xabari", "fikr": "mahsulot haqidagi fikri"}
 
 
 def _admin_card(c: dict, post: str) -> str:
