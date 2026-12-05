@@ -62,7 +62,9 @@ class WeightTest(unittest.TestCase):
         self.assertAlmostEqual(kg, 2.3 + uzpost.PACKAGING_KG)
         self.assertEqual(uzpost.tariff(kg), 15_000 + 2 * 3_000)          # 2.4 kg → 3 kg
         self.assertEqual(uzpost.tariff(kg, far=True), 15_000 + 2 * 7_000)
-        self.assertEqual(uzpost.buyer_fee(items), 21_000 + 3_000)
+        self.assertEqual(uzpost.buyer_fee(items), 25_000 + 2 * 3_000)    # owner, 2026-12-05
+        self.assertEqual(uzpost.buyer_fee(items, far=True), 30_000 + 2 * 7_000)
+        self.assertEqual(uzpost.buyer_price(0.05), 25_000)
         self.assertEqual(uzpost.tariff(0.05), 15_000)                    # never below 1 kg
         self.assertEqual(uzpost.tariff(3.0), 21_000)                     # exactly 3 kg stays 3
         self.assertEqual(uzpost.fmt_kg(2.4), "2,4")
@@ -84,9 +86,9 @@ class WeightTest(unittest.TestCase):
         self.assertAlmostEqual(uzpost.item_kg({"name": "Lasos baliq tushonkasi 700ml", "quantity": 2}), 2.8)
         self.assertEqual(uzpost.item_kg({"name": "Зайтун ёғи совуқ сиқим- Extra vergin", "quantity": 1,
                                          "unit": "piece"}), uzpost.DEFAULT_ITEM_KG * uzpost.JAR_FACTOR)
-        # 2 jars of salmon (2 × 0.7 × 2 = 2.8) + box 0.2 = 3.0 kg → 21 000 + 3 000.
+        # 2 jars of salmon (2 × 0.7 × 2 = 2.8) + box 0.2 = 3.0 kg → 25 000 + 2 × 3 000.
         self.assertEqual(uzpost.buyer_fee([{"name": "Lasos baliq tushonkasi 700ml", "quantity": 2}]),
-                         15_000 + 2 * 3_000 + 3_000)
+                         25_000 + 2 * 3_000)
 
     def test_far_regions(self):
         for r in ("karakalpakstan", "khorezm", "surkhandarya", "Қорақалпоғистон Республикаси",
@@ -147,8 +149,8 @@ class CheckoutWiringTest(unittest.TestCase):
     def test_fee_rules(self):
         from handlers.cart import delivery_fee_for, charged_delivery_fee, SELF_DELIVERY_FEE
         items = [{"name": "Bodom uni 1000gr", "quantity": 1, "price": 160_000}]
-        self.assertEqual(delivery_fee_for("uzpost", 2_000_000, items), 21_000)   # no free threshold
-        self.assertEqual(delivery_fee_for("uzpost", 0, items, far=True), 25_000)
+        self.assertEqual(delivery_fee_for("uzpost", 2_000_000, items), 28_000)   # no free threshold
+        self.assertEqual(delivery_fee_for("uzpost", 0, items, far=True), 37_000)
         self.assertEqual(delivery_fee_for("bts", 100_000, items), 0)
         self.assertEqual(delivery_fee_for("self", 100_000), SELF_DELIVERY_FEE)
         self.assertEqual(charged_delivery_fee(181_000, 0, items), 21_000)
@@ -231,8 +233,10 @@ class CostTest(unittest.TestCase):
     def test_tariff_plus_trip(self):
         import delivery_costs
         items = [{"name": "Bodom uni 1000gr", "quantity": 1, "price": 160_000}]
-        paid = {"total": 181_000, "keto_redeemed": 0, "items": json.dumps(items), "post_office": "x"}
-        self.assertEqual(delivery_costs.uzpost_cost(paid), 18_000 + 5_000)
+        paid = {"total": 188_000, "keto_redeemed": 0, "items": json.dumps(items), "post_office": "x"}
+        self.assertEqual(delivery_costs.uzpost_cost(paid), 18_000 + 5_000)     # UzPost's tariff, not the price
+        far_paid = dict(paid, total=197_000)                                    # paid the air price
+        self.assertEqual(delivery_costs.uzpost_cost(far_paid), 22_000 + 5_000)
         keyed = {"total": 160_000, "keto_redeemed": 0, "items": items,
                  "post_office": "230100 — Nukus Pochtamt, Қорақалпоғистон"}
         self.assertEqual(delivery_costs.uzpost_cost(keyed), 15_000 + 7_000 + 5_000)
@@ -253,7 +257,8 @@ class QuoteApiTest(unittest.TestCase):
                 patch.object(uzpost, "nearest_office", AsyncMock(return_value=office)):
             resp = run(webapp_server.api_uzpost_quote(req))
         body = json.loads(resp.text)
-        self.assertEqual(body["fee"], 15_000 + 2 * 3_000 + 3_000)
+        self.assertEqual(body["fee"], 25_000 + 2 * 3_000)
+        self.assertEqual(body["far_note"], "")
         self.assertEqual(body["office"]["address"], "Samarqand, Urgut")
         self.assertIn("yandex.uz/maps", body["office"]["map_url"])
         req.query = {"lat": "x"}

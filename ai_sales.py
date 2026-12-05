@@ -1237,7 +1237,7 @@ def _shop_knowledge() -> str:
     """Yetkazish va to'lov shartlari — checkout bilan bir xil manbadan
     (config.FREE_DELIVERY_FROM, handlers/cart.SELF_DELIVERY_FEE)."""
     from handlers.cart import SELF_DELIVERY_FEE
-    first_kg = uzpost.FIRST_KG + uzpost.SURCHARGE      # mijoz to'laydigan: tarif + 3 000
+    first_kg, first_far = uzpost.BUYER_FIRST_KG, uzpost.BUYER_FIRST_KG_FAR    # mijoz to'laydigan (2026-12-05)
     return (
         "YETKAZISH VA TO'LOV (do'kon qoidalari — boshqacha va'da berma)\n"
         f"- Ketoshop kuryeri: Toshkent SHAHRI ichida {_fmt(SELF_DELIVERY_FEE)} so'm; shahar chegarasidan "
@@ -1264,8 +1264,11 @@ def _shop_knowledge() -> str:
         "mijozga eng yaqin pochta bo'limiga odatda 1 ish kunida yetib boradi, olishda pasport "
         "yoki ID karta kerak. Yetkazish narxini buyurtma summasiga qo'shamiz, og'irlikka qarab "
         f"taxminan: posilka 1 kg gacha ~{_fmt(first_kg)} so'm, har keyingi kg +{_fmt(uzpost.NEXT_KG)} "
-        f"so'm (Qoraqalpog'iston, Xorazm, Surxondaryoga har keyingi kg +{_fmt(uzpost.NEXT_KG_FAR)} "
-        "so'm). Mijoz viloyatga yetkazish narxini so'rasa: mahsulotlarni aytgan bo'lsa — hisob "
+        f"so'm. Qoraqalpog'iston, Xorazm, Surxondaryoga posilka samolyotda boradi, shuning uchun "
+        f"birinchi kg ~{_fmt(first_far)} so'm, har keyingi kg +{_fmt(uzpost.NEXT_KG_FAR)} so'm — "
+        "shu hududdagi mijozga narxni aytganda samolyotda borishini ham qisqa tushuntir. "
+        "Pochta bo'limi (indeks) lokatsiya yoki yozilgan manzildan o'zi aniqlanadi. "
+        "Mijoz viloyatga yetkazish narxini so'rasa: mahsulotlarni aytgan bo'lsa — hisob "
         "dagi UzPost qatorini ayt; aytmagan bo'lsa — AVVAL savatni_korish ni chaqir: savatda "
         "mahsulot bo'lsa, undagi UzPost qatoridagi aniq summani ayt; savat bo'sh bo'lsa — shu "
         "taxminiy narxni. Savat yoki ro'yxat summasini aytganda 'savatingizdagi mahsulotlar bilan "
@@ -2301,8 +2304,8 @@ def _uzpost_line(items: list[dict], goods: float) -> str:
             f"MAHSULOTLAR uchun: yetkazish ~{_fmt(fee)} so'm (posilka ~{uzpost.fmt_kg(uzpost.parcel_kg(items))} kg) "
             f"-> JAMI ~{_fmt(goods + fee)} so'm, hammasi karta orqali oldindan")
     if far_fee != fee:
-        line += (f"; Qoraqalpog'iston, Xorazm yoki Surxondaryoga yetkazish ~{_fmt(far_fee)} so'm "
-                 f"-> JAMI ~{_fmt(goods + far_fee)} so'm")
+        line += (f"; Qoraqalpog'iston, Xorazm yoki Surxondaryoga (posilka samolyotda boradi) "
+                 f"yetkazish ~{_fmt(far_fee)} so'm -> JAMI ~{_fmt(goods + far_fee)} so'm")
     return line
 
 
@@ -2648,7 +2651,7 @@ async def _tool_card(message: Message, args: dict) -> str:
         # og'irlik va hududdan; bo'lim topilmasa — admin aniqlaydi.
         from handlers.cart import uzpost_far_for
         try:
-            post_office = await uzpost.nearest_office(lat, lng)
+            post_office = await uzpost.office_for(lat, lng, address)
         except Exception:
             logger.warning("UzPost office lookup failed for user %s", user_id, exc_info=True)
         far = uzpost.is_far(post_office["region"]) if post_office else uzpost_far_for(lat, lng, address)

@@ -279,10 +279,11 @@ async def fill_post_offices(orders: list[dict]) -> int:
             break
         if order.get("delivery_method") != uzpost.METHOD or (order.get("post_office") or "").strip():
             continue
-        if order.get("latitude") is None or order.get("longitude") is None:
+        pin = order.get("latitude") is not None and order.get("longitude") is not None
+        if not pin and not (order.get("address") or "").strip():
             continue
-        try:
-            office = await uzpost.nearest_office(order["latitude"], order["longitude"])
+        try:   # pin, else the typed index / address (uzpost.office_for, 2026-12-05)
+            office = await uzpost.office_for(order.get("latitude"), order.get("longitude"), order.get("address"))
         except Exception:
             office = None
         line = uzpost.office_line(office)

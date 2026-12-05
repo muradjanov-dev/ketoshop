@@ -382,7 +382,7 @@ async def place_order(bot, user_id: int) -> dict:
     post_office = None
     if delivery["method"] == "uzpost":
         import uzpost
-        office = await uzpost.nearest_office(delivery["lat"], delivery["lng"]) if delivery["lat"] else None
+        office = await uzpost.office_for(delivery["lat"], delivery["lng"], address)
         post_office = uzpost.office_line(office) or uzpost.index_in_text(address)
     note = f"📦 Oylik savat (obuna) · {quote['pieces']} dona · −{quote['percent']}%"
     # The gift every bot order gets (100 gr Eritritol) — at 0 so'm, so the total stays.

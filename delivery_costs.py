@@ -69,10 +69,11 @@ _LABEL = {
 
 
 def uzpost_cost(order: dict) -> int:
-    """What a delivered UzPost order cost the shop: the tariff paid at the
-    post office + the trip there. The tariff is what the buyer was charged
-    less uzpost.SURCHARGE; an order that carried no fee (keyed by an admin)
-    is priced from its lines instead."""
+    """What a delivered UzPost order cost the shop: UzPost's own tariff for
+    the parcel + the trip there. Since 2026-12-05 the buyer pays more than
+    tariff + SURCHARGE (uzpost.buyer_price), so the tariff is priced from the
+    lines; a parcel is far when its office says so or the buyer paid more than
+    the ordinary price."""
     import json
     import uzpost
     from handlers.cart import charged_delivery_fee
@@ -82,11 +83,9 @@ def uzpost_cost(order: dict) -> int:
     except Exception:
         items = []
     charged = charged_delivery_fee(order.get("total"), order.get("keto_redeemed"), items)
-    if charged > uzpost.SURCHARGE:
-        tariff = charged - uzpost.SURCHARGE
-    else:
-        tariff = uzpost.tariff(uzpost.parcel_kg(items), uzpost.is_far(order.get("post_office")))
-    return tariff + COURIER_COST["uzpost"]
+    kg = uzpost.parcel_kg(items)
+    far = uzpost.is_far(order.get("post_office")) or charged > uzpost.buyer_price(kg)
+    return uzpost.tariff(kg, far) + COURIER_COST["uzpost"]
 
 # Only orders delivered from here on are booked. An expenses row is stamped
 # with the time it is written, not the time of the order, so sweeping the

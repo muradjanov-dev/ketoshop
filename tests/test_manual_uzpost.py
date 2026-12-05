@@ -13,6 +13,22 @@ import delivery_costs
 from handlers import admin
 
 ROOT = Path(__file__).resolve().parent.parent
+# No network in tests: the office list and the address lookup answer "nothing".
+_offline = []
+
+
+def setUpModule():
+    import uzpost as _u
+    for name, value in (("_office_list", AsyncMock(return_value=[])), ("geocode_text", AsyncMock(return_value=None))):
+        p = patch.object(_u, name, value)
+        p.start()
+        _offline.append(p)
+
+
+def tearDownModule():
+    while _offline:
+        _offline.pop().stop()
+
 ITEMS = [{"name": "Stevia 500g", "price": 50000, "quantity": 2, "unit": "dona"}]   # 2 × 0,5 kg + box = 1,2 kg
 
 
@@ -25,14 +41,14 @@ def data(**kw):
 
 class FeeTest(unittest.TestCase):
     def test_priced_like_a_buyers_own_order(self):
-        self.assertEqual(admin._manual_uzpost(data()), (21000, 1.2))              # 15 000 + 3 000 + 3 000
-        self.assertEqual(admin._manual_uzpost(data(address="Nukus shahri"))[0], 25000)   # far: +7 000 a kg
+        self.assertEqual(admin._manual_uzpost(data()), (28000, 1.2))              # 25 000 + 3 000 (2026-12-05)
+        self.assertEqual(admin._manual_uzpost(data(address="Nukus shahri"))[0], 37000)   # by air: 30 000 + 7 000
         self.assertEqual(admin._manual_uzpost(data(delivery="bts")), (0, 0.0))
 
     def test_courier_cost_reads_the_same_tariff_back(self):
         fee, _ = admin._manual_uzpost(data())
         order = {"total": 100000 + fee, "keto_redeemed": 0, "items": ITEMS, "post_office": None}
-        self.assertEqual(delivery_costs.uzpost_cost(order), fee - 3000 + 5000)   # tariff + trip
+        self.assertEqual(delivery_costs.uzpost_cost(order), 18000 + 5000)       # UzPost's tariff + trip
 
 
 class FormTest(unittest.TestCase):
@@ -49,8 +65,8 @@ class FormTest(unittest.TestCase):
         target.edit_text = AsyncMock()
         asyncio.run(admin._show_manual_confirm(target, state, "uz"))
         text = target.edit_text.await_args.args[0]
-        self.assertIn("~1,2 kg · yetkazish 21 000 so'm (jamiga qo'shildi)", text)
-        self.assertIn("Jami: 121 000 so'm", text)
+        self.assertIn("~1,2 kg · yetkazish 28 000 so'm (jamiga qo'shildi)", text)
+        self.assertIn("Jami: 128 000 so'm", text)
 
     def test_saved_total_includes_the_fee(self):
         state = MagicMock()
@@ -66,7 +82,7 @@ class FormTest(unittest.TestCase):
                 asyncio.run(admin.manual_save(cb, state))
             except Exception:
                 pass                                # anything after the save is not what this test is about
-        self.assertEqual(add.await_args.kwargs["total"], 121000)
+        self.assertEqual(add.await_args.kwargs["total"], 128000)
         self.assertEqual(add.await_args.kwargs["delivery_method"], "uzpost")
 
 

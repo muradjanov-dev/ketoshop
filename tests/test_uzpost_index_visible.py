@@ -15,6 +15,63 @@ import uzpost
 OFFICE = "141600 — Urgut Pochtamt, Samarqand, Urgut"
 
 
+# No network in tests: the office list and the address lookup answer "nothing".
+_offline = []
+
+
+def setUpModule():
+    import uzpost as _u
+    for name, value in (("_office_list", AsyncMock(return_value=[])), ("geocode_text", AsyncMock(return_value=None))):
+        p = patch.object(_u, name, value)
+        p.start()
+        _offline.append(p)
+
+
+def tearDownModule():
+    while _offline:
+        _offline.pop().stop()
+
+
+class OfficeForTest(unittest.TestCase):
+    """The office found by itself (owner, 2026-12-05: "pochta indexini ham
+    avtomatik aniqlaydigan qil"): pin → typed index → typed address."""
+    URGUT = {"index": "141600", "lat": 39.40, "lng": 67.24}
+
+    def test_pin_first(self):
+        found = {"index": "141600", "name": "Urgut Pochtamt"}
+        geo = AsyncMock()
+        with patch.object(uzpost, "nearest_office", AsyncMock(return_value=found)) as near, \
+                patch.object(uzpost, "geocode_text", geo):
+            self.assertEqual(asyncio.run(uzpost.office_for(39.4, 67.2, "Nukus")), found)
+        near.assert_awaited_once_with(39.4, 67.2)
+        geo.assert_not_awaited()
+
+    def test_typed_index_is_looked_up(self):
+        detail = {"name_uz": "UzPost - Urgut Pochtamt", "region": "Самарқанд", "district": "Ургут"}
+        with patch.object(uzpost, "_office_list", AsyncMock(return_value=[self.URGUT])), \
+                patch.object(uzpost, "_detail", AsyncMock(return_value=detail)):
+            office = asyncio.run(uzpost.office_for(None, None, "Urgut, 141600"))
+        self.assertEqual((office["index"], office["name"]), ("141600", "Urgut Pochtamt"))
+        self.assertTrue(uzpost.office_line(office).startswith("141600 — Urgut Pochtamt"))
+
+    def test_typed_address_goes_through_the_map(self):
+        found = {"index": "230100", "name": "Nukus Pochtamt", "region": "Қорақалпоғистон"}
+        with patch.object(uzpost, "geocode_text", AsyncMock(return_value=(42.46, 59.61))), \
+                patch.object(uzpost, "nearest_office", AsyncMock(side_effect=[None, found])) as near:
+            self.assertEqual(asyncio.run(uzpost.office_for(None, None, "Nukus, Doslik 5")), found)
+        self.assertEqual(near.await_args.args, (42.46, 59.61))
+
+    def test_nothing_found_stays_none(self):
+        self.assertIsNone(asyncio.run(uzpost.office_for(None, None, "Urgut")))
+
+    def test_manual_order_uses_the_address(self):
+        found = {"index": "230100", "name": "Nukus Pochtamt", "address": "Nukus"}
+        with patch.object(uzpost, "geocode_text", AsyncMock(return_value=(42.46, 59.61))), \
+                patch.object(uzpost, "nearest_office", AsyncMock(side_effect=[None, found])):
+            self.assertEqual(asyncio.run(manual_order.post_office("uzpost", None, None, "Nukus, Doslik 5")),
+                             "230100 — Nukus Pochtamt, Nukus")
+
+
 class IndexTextTest(unittest.TestCase):
     def test_index_in_text(self):
         self.assertEqual(uzpost.index_in_text("Urgut, 141600, Navoiy 17"), "141600")

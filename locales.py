@@ -1051,6 +1051,13 @@ TEXTS = {
         "uz": "⚠️ Shahardan 40 km dan uzoq — kuryer bormasligi mumkin",
         "ru": "⚠️ Дальше 40 км от города — курьер может не поехать",
     },
+    # The three air regions pay more (owner, 2026-12-05).
+    "uzpost_far_note": {
+        "uz": ("✈️ Qoraqalpog'iston, Xorazm va Surxondaryoga posilka samolyotda boradi, shuning uchun "
+               "narxi biroz yuqori: birinchi kg {first} so'm, har keyingi kg +{next} so'm."),
+        "ru": ("✈️ В Каракалпакстан, Хорезм и Сурхандарью посылка летит самолётом, поэтому немного "
+               "дороже: первый кг {first} сум, каждый следующий +{next} сум."),
+    },
     "uzpost_office_unknown": {
         "uz": "📮 Eng yaqin pochta bo'limini admin aniqlab, sizga yozadi.",
         "ru": "📮 Ближайшее почтовое отделение уточнит администратор и напишет вам.",
@@ -1977,9 +1984,10 @@ TEXTS = {
             " • 🚖 Yandex Taxi — zudlik bilan kerak bo'lganda;\n"
             "   yetkazish puli mijoz tomonidan to'lanadi\n\n"
             "<b>Viloyatlar (Toshkentdan tashqari):</b>\n"
-            " • 📮 UzPost «Bir Qadam» (1 ish kuni) — birinchi kg <b>18 000 so'm</b>, har keyingi kg "
-            "+3 000 so'm (Qoraqalpog'iston, Xorazm, Surxondaryo: +7 000); aniq narx buyurtmada "
-            "ko'rinadi, posilkani eng yaqin pochta bo'limidan olasiz\n"
+            " • 📮 UzPost «Bir Qadam» (1 ish kuni) — birinchi kg <b>25 000 so'm</b>, har keyingi kg "
+            "+3 000 so'm; Qoraqalpog'iston, Xorazm, Surxondaryoga posilka samolyotda boradi: birinchi kg "
+            "<b>30 000 so'm</b>, har keyingi kg +7 000. Aniq narx buyurtmada ko'rinadi, posilkani eng "
+            "yaqin pochta bo'limidan olasiz\n"
             " • 📦 Yandex Market — <b>35 000 so'm</b>, 12 kg gacha (2–4 ish kuni)\n"
             "   ❗️ Faqat hududingizda Yandex Market ofisi bo'lsa\n"
             " • 📦 BTS Express (1–2 ish kuni) — narxi masofa va yuk og'irligiga qarab belgilanadi ❗️\n"
@@ -2005,9 +2013,10 @@ TEXTS = {
             " • 🚖 Yandex Taxi — если нужно срочно;\n"
             "   стоимость доставки оплачивает покупатель\n\n"
             "<b>Регионы (вне Ташкента):</b>\n"
-            " • 📮 UzPost «Bir Qadam» (1 рабочий день) — первый кг <b>18 000 сум</b>, каждый следующий "
-            "+3 000 сум (Каракалпакстан, Хорезм, Сурхандарья: +7 000); точная цена видна при заказе, "
-            "посылку забираете в ближайшем почтовом отделении\n"
+            " • 📮 UzPost «Bir Qadam» (1 рабочий день) — первый кг <b>25 000 сум</b>, каждый следующий "
+            "+3 000 сум; в Каракалпакстан, Хорезм и Сурхандарью посылка летит самолётом: первый кг "
+            "<b>30 000 сум</b>, каждый следующий +7 000. Точная цена видна при заказе, посылку "
+            "забираете в ближайшем почтовом отделении\n"
             " • 📦 Yandex Market — <b>35 000 сум</b>, до 12 кг (2–4 рабочих дня)\n"
             "   ❗️ Только если в вашем регионе есть офис Yandex Market\n"
             " • 📦 BTS Express (1–2 рабочих дня) — стоимость зависит от расстояния и веса заказа ❗️\n"

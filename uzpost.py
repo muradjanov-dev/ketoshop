@@ -14,6 +14,16 @@ tariff plus SURCHARGE (owner's call: +3 000 so'm for taking the parcel to
 the post office). There is no free threshold outside Tashkent — owner's call
 too; the Tashkent courier's FREE_DELIVERY_FROM doesn't apply here.
 
+Buyer price since 2026-12-05 (owner: "xorazm, qoraqalpoq va surxandaryo ...
+birinchi kg sini 30 ... samolyotdan borishini ham tushuntir har kgsi uchun +
+7.000 dan, ... hamma o'zbekiston hududiga esa ... 1chi kgsi 25 ming keyin +
+har bir kg si uchun pochta narxi", then "uzpostni rasmiy hisob kitoblari
+asosida to'g'rilagin"): the first kilogram is BUYER_FIRST_KG (BUYER_FIRST_KG_FAR
+to the three air regions), the 3 000 for the trip inside it; each next
+kilogram is UzPost's own step, NEXT_KG / NEXT_KG_FAR — the official
+calculator still said 3 000 / 7 000 on 2026-12-05. tariff() stays what UzPost
+charges the shop, for the expense book.
+
 Weight. Products carry no weight field, so it is read from what is there:
 the pack size in the name ("Bodom uni 1000gr", "GHEE 1000ml", "5 l") times
 the quantity, else the quantity itself for a product sold by the kilogram or
@@ -46,6 +56,8 @@ FIRST_KG = 15_000
 NEXT_KG = 3_000
 NEXT_KG_FAR = 7_000
 SURCHARGE = 3_000
+BUYER_FIRST_KG = 25_000        # the buyer's first kilogram, trip included (2026-12-05)
+BUYER_FIRST_KG_FAR = 30_000    # Karakalpakstan, Khorezm, Surkhandarya — by air
 MAX_KG = 20
 PACKAGING_KG = 0.2
 DEFAULT_ITEM_KG = 0.5
@@ -148,15 +160,25 @@ def is_far(region: str | None) -> bool:
     return low in FAR_REGIONS or any(w in low for w in _FAR_WORDS)
 
 
+def _whole_kg(kg: float) -> int:
+    return max(1, math.ceil(round(kg, 3)))
+
+
 def tariff(kg: float, far: bool = False) -> int:
     """What UzPost charges for «Bir Qadam» from Tashkent."""
-    whole = max(1, math.ceil(round(kg, 3)))
-    return FIRST_KG + (whole - 1) * (NEXT_KG_FAR if far else NEXT_KG)
+    return FIRST_KG + (_whole_kg(kg) - 1) * (NEXT_KG_FAR if far else NEXT_KG)
+
+
+def buyer_price(kg: float, far: bool = False) -> int:
+    """What the buyer pays for a parcel of `kg` (owner, 2026-12-05): the
+    first kilogram BUYER_FIRST_KG (_FAR by air), then UzPost's own step."""
+    first = BUYER_FIRST_KG_FAR if far else BUYER_FIRST_KG
+    return first + (_whole_kg(kg) - 1) * (NEXT_KG_FAR if far else NEXT_KG)
 
 
 def buyer_fee(items: list[dict], far: bool = False) -> int:
-    """What the buyer pays: the tariff + SURCHARGE."""
-    return tariff(parcel_kg(items), far) + SURCHARGE
+    """What the buyer pays for these lines."""
+    return buyer_price(parcel_kg(items), far)
 
 
 def fmt_kg(kg: float) -> str:
@@ -270,6 +292,58 @@ async def nearest_office(lat, lng) -> dict | None:
     office, km = found
     detail = await _detail(office["index"])
     return describe(office["index"], detail, office["lat"], office["lng"], km)
+
+
+SEARCH_URL = "https://nominatim.openstreetmap.org/search"
+_GEO_HEADERS = {"User-Agent": "KetoshopBot/1.0 (https://t.me/ketoshopbot)", "Accept-Language": "uz,ru,en"}
+_text_points: dict[str, tuple[float, float] | None] = {}
+
+
+async def geocode_text(address) -> tuple[float, float] | None:
+    """A typed address → a point in Uzbekistan (OpenStreetMap), or None.
+    The same service the bot already reads pins back through (handlers/cart)."""
+    q = " ".join(str(address or "").split())[:200]
+    if len(q) < 3:
+        return None
+    key = q.lower()
+    if key in _text_points:
+        return _text_points[key]
+    point = None
+    try:
+        timeout = aiohttp.ClientTimeout(total=6)
+        async with aiohttp.ClientSession(timeout=timeout, headers=_GEO_HEADERS) as session:
+            async with session.get(SEARCH_URL, params={"q": q, "format": "json", "limit": "1",
+                                                       "countrycodes": "uz"}) as resp:
+                rows = await resp.json(content_type=None) if resp.status == 200 else []
+        if rows:
+            lat, lng = float(rows[0]["lat"]), float(rows[0]["lon"])
+            if 37 < lat < 46 and 55 < lng < 74:
+                point = (lat, lng)
+    except Exception:
+        logger.warning("Address lookup failed", exc_info=True)
+        return None                      # not cached: a network blip is not an answer
+    if len(_text_points) > 500:
+        _text_points.clear()
+    _text_points[key] = point
+    return point
+
+
+async def office_for(lat, lng, address=None) -> dict | None:
+    """The «Bir Qadam» office for an order, found by itself (owner, 2026-12-05:
+    "pochta indexini ham avtomatik aniqlaydigan qil"): the office nearest the
+    pin; with no pin, the office whose index is typed in the address; else
+    the office nearest the typed address on the map. None when nothing fits —
+    then the admins pick one, as before."""
+    office = await nearest_office(lat, lng)
+    if office:
+        return office
+    index = index_in_text(address)
+    if index:
+        for o in await _office_list():
+            if o["index"] == index:
+                return describe(index, await _detail(index), o["lat"], o["lng"], 0.0)
+    point = await geocode_text(address)
+    return await nearest_office(*point) if point else None
 
 
 _DAYS = {"пн": ("Du", "Ду"), "вт": ("Se", "Се"), "ср": ("Chor", "Чор"), "чт": ("Pay", "Пай"),

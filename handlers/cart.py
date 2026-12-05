@@ -129,6 +129,12 @@ def charged_delivery_fee(total, keto_redeemed, items: list[dict]) -> int:
     return max(0, int(round(fee)))
 
 
+def uzpost_far_note(lang: str) -> str:
+    """Why the three air regions pay more (owner, 2026-12-05)."""
+    return get_text("uzpost_far_note", lang, first=f"{uzpost.BUYER_FIRST_KG_FAR:,}".replace(",", " "),
+                    next=f"{uzpost.NEXT_KG_FAR:,}".replace(",", " "))
+
+
 def uzpost_far_for(lat, lng, address: str | None) -> bool:
     """Karakalpakstan / Khorezm / Surkhandarya from the buyer's pin or text,
     for the price shown before an office is picked."""
@@ -1450,7 +1456,7 @@ async def process_delivery_method(callback: CallbackQuery, state: FSMContext):
         # The nearest «Bir Qadam» office to the buyer's pin — it goes on the
         # order, so whoever packs the box writes this index on it.
         await callback.answer()
-        office = await uzpost.nearest_office(data.get("latitude"), data.get("longitude"))
+        office = await uzpost.office_for(data.get("latitude"), data.get("longitude"), data.get("address"))
         far = uzpost.is_far(office["region"]) if office else \
             uzpost_far_for(data.get("latitude"), data.get("longitude"), data.get("address"))
         await state.update_data(post_office=office, post_office_line=uzpost.office_line(office) or None,
@@ -1459,6 +1465,8 @@ async def process_delivery_method(callback: CallbackQuery, state: FSMContext):
                   "unit": it.get("unit"), "is_set": it.get("is_set")}
                  for it in await get_cart(callback.from_user.id)]
         office_block = uzpost_office_text(office, uzpost.parcel_kg(lines), lang) + "\n\n"
+        if far:
+            office_block += uzpost_far_note(lang) + "\n\n"
     else:
         await state.update_data(post_office=None, post_office_line=None, uzpost_far=False)
     await state.set_state(CheckoutStates.waiting_secondary_phone)

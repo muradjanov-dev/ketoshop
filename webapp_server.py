@@ -1136,7 +1136,7 @@ async def api_uzpost_quote(request: web.Request):
     office nearest to their pin (uzpost.py) — the Mini App shows both before
     the order is placed; /api/checkout prices it again from the final lines."""
     import uzpost
-    from handlers.cart import uzpost_far_for
+    from handlers.cart import uzpost_far_for, uzpost_far_note
     try:
         lat, lng = float(request.query.get("lat")), float(request.query.get("lng"))
     except (TypeError, ValueError):
@@ -1149,6 +1149,7 @@ async def api_uzpost_quote(request: web.Request):
     kg = uzpost.parcel_kg(lines)
     return _json({
         "fee": uzpost.buyer_fee(lines, far),
+        "far_note": uzpost_far_note(request.get("user_lang", "uz")) if far else "",
         "kg": kg,
         "kg_text": uzpost.fmt_kg(kg),
         "office": dict(uzpost.localize(office, request.get("user_lang", "uz")),
