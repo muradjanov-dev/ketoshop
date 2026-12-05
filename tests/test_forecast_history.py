@@ -72,9 +72,9 @@ class WeeklySalesTest(unittest.TestCase):
         out, conn = self.run_query(rows)
         weeks = out["weeks"]
         self.assertEqual([w["week"] for w in weeks], ["2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"])
-        self.assertEqual(weeks[1], {"week": "2026-11-16", "orders": 0, "value": 0, "b2b_value": 0,
-                                    "b2b_orders": 0, "internal_value": 0, "partial": False,
-                                    "new_users": 0, "blogger_users": 0, "ad_users": 0, "ad_spend": 0})
+        want = {"week": "2026-11-16", "orders": 0, "value": 0, "b2b_value": 0, "b2b_orders": 0, "internal_value": 0,
+                "partial": False, "new_users": 0, "blogger_users": 0, "ad_users": 0, "ad_spend": 0}
+        self.assertEqual({k: weeks[1].get(k) for k in want}, want)  # extras (forecast_data) may add more keys
         self.assertEqual((weeks[0]["new_users"], weeks[0]["ad_spend"]), (12, 0))
         self.assertTrue(weeks[-1]["partial"])
         self.assertEqual(weeks[0]["b2b_value"], 300_000)

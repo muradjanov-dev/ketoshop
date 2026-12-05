@@ -40,7 +40,7 @@ M32 = 0xFFFFFFFF
 # Kunlik surat uchun "standart" ssenariy — prognoz.js dagi SL standart qiymatlari.
 DEFAULT_P = {"mode": "all", "rad": None, "H": 26, "fx": 5, "inf": 0, "price": 0, "ads": 0, "comp": 1, "dem": 0,
              "promo": 0, "news": 100, "shock": 10}
-DRV_KEYS = ["users", "blog", "adu", "spend", "news"]
+DRV_KEYS = ["users", "blog", "adu", "spend", "news", "gift", "oos", "meta", "mspend"]
 NM_KEYS = ["fx", "inf", "price", "ads", "comp", "dem", "promo", "news"]
 
 
@@ -202,11 +202,14 @@ def series(data, mode, sig=None):
             v -= w.get("internal_value", 0)
         t = to_d(w["week"])
         v = max(0, v)
+        du = cfg["model"].get("discount_unit") or .1
+        disc = clamp((w.get("disc_share") or 0) / du, 0, 1.5)
         S.append({"week": w["week"], "t": t, "v": v, "raw": v, "orders": w.get("orders"), "ram": cover(t, ram),
-                  "promo": cover(t, pro),
+                  "promo": max(cover(t, pro), disc),
                   "x": {"users": math.log1p(w.get("new_users") or 0), "blog": math.log1p(w.get("blogger_users") or 0),
                         "adu": math.log1p(w.get("ad_users") or 0), "spend": math.log1p((w.get("ad_spend") or 0) / 1e5),
-                        "news": sig_index(sig, t)}})
+                        "news": sig_index(sig, t), "gift": w.get("gift_share") or 0, "oos": w.get("oos_share") or 0,
+                        "meta": math.log1p((w.get("meta_impr") or 0) / 1000), "mspend": math.log1p(w.get("meta_spend_usd") or 0)}})
     while S and S[0]["v"] <= 0:
         S.pop(0)
     pos = [p["v"] for p in S if p["v"] > 0]
@@ -220,17 +223,19 @@ def series(data, mode, sig=None):
 
 def fut_x(tr, t, ex, sig, before):
     tail = tr[-8:]
-    return {k: (sig_index(sig, t, before) if k == "news" else median([p["x"][k] for p in tail])) for k in ex}
+    return {k: (sig_index(sig, t, before) if k == "news" else tr[-1]["x"]["oos"] if k == "oos"
+                else median([p["x"][k] for p in tail])) for k in ex}
 
 
 def future(S, cfg, P, H, ex, sig):
     ram, last = ranges(cfg.get("ramadan")), S[-1]["t"]
     k = min(P.get("promo") or 0, H)
+    base = median([p["promo"] for p in S[-8:]])  # odatdagi chegirma darajasi
     promo_at = {math.floor((j + .5) * H / k) for j in range(k)}
     out = []
     for h in range(H):
         t = last + 7 * (h + 1) * DAY
-        out.append({"t": t, "week": iso_d(t), "ram": cover(t, ram), "promo": 1 if h in promo_at else 0,
+        out.append({"t": t, "week": iso_d(t), "ram": cover(t, ram), "promo": max(1, base) if h in promo_at else base,
                     "x": fut_x(S, t, ex or [], sig or [], math.inf), "sig": 0 if "news" in (ex or []) else sig_index(sig or [], t)})
     return out
 
@@ -681,7 +686,14 @@ async def daily_run(today: date | None = None) -> dict:
     import database
     import market_signals
     await ensure_tables()
+    import forecast_data
+    for step in (forecast_data.snapshot_stock, forecast_data.fetch_meta_daily):
+        try:
+            await step()
+        except Exception:
+            logger.warning("forecast daily: %s failed", step.__name__, exc_info=True)
     weekly = await database.get_weekly_sales()
+    weekly.pop("product_rev", None)
     data = {**weekly, "config": json.loads(CONFIG.read_text(encoding="utf-8")),
             "signals": await market_signals.for_forecast()}
     prev = await load_tuning()

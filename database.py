@@ -4111,8 +4111,21 @@ async def get_weekly_sales() -> dict:
                 **{k: v.get(week, 0) for k, v in drivers.items()},
             })
             week += timedelta(days=7)
+    product_rev: dict = {}
+    if out:
+        # Tizimning o'zidan: chegirma/sovg'a ulushi, tovar tugashi, Meta reklama (forecast_data.py).
+        try:
+            import forecast_data
+            async with pool.acquire() as conn:
+                extra = await forecast_data.weekly_extras(conn, min(by_week), this_week)
+            product_rev = extra["product_share"]
+            for w in out:
+                w.update(extra["weeks"].get(datetime.fromisoformat(w["week"]).date(), {}))
+        except Exception:
+            import logging
+            logging.getLogger(__name__).warning("forecast extras failed", exc_info=True)
     return {"weeks": out, "today": now_local.date().isoformat(),
-            "days_into_week": now_local.weekday() + 1}
+            "days_into_week": now_local.weekday() + 1, "product_rev": product_rev}
 
 
 # Words that mark a «Chiqimlar» row as advertising — in the row's own name or

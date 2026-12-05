@@ -22,7 +22,8 @@ const MO = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt'
 const MOF = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 const NM = {fx: 'Valyuta kursi', inf: 'Inflyatsiya', price: "O'z narxingiz", ads: 'Reklama', comp: 'Raqobat', dem: 'Bozor talabi', promo: 'Aksiya haftalari', news: 'Tashqi signallar'};
 // Ichki drayverlar va signal indeksi — modelga faqat backtest xatosini kamaytirsa kiradi (select()).
-const DRV = {users: 'Yangi foydalanuvchilar', blog: 'Bloger orqali kelganlar', adu: 'Reklama havolasi orqali kelganlar', spend: "Reklama xarajati («Chiqimlar»)", news: 'Tashqi signal indeksi'};
+const DRV = {users: 'Yangi foydalanuvchilar', blog: 'Bloger orqali kelganlar', adu: 'Reklama havolasi orqali kelganlar', spend: "Reklama xarajati («Chiqimlar»)", news: 'Tashqi signal indeksi',
+  gift: "Sovg'a/bonusli buyurtmalar ulushi", oos: "Tovar tugashi (sotuv ulushi bo'yicha)", meta: "Meta reklama ko'rishlari", mspend: 'Meta reklama sarfi'};
 // [key, label, min, max, step, default, unit, hint]
 const SL = [
   ['fx', "So'm kursi o'zgarishi (USD/UZS)", -10, 40, 1, 5, '%', "Yillik. Musbat: so'm qadrsizlanadi"],
@@ -85,9 +86,12 @@ function series(data, mode, sig) {
   const S = (data.weeks || []).filter(w => !w.partial).map(w => {
     let v = w.value; if (mode !== 'all') v -= w.b2b_value; if (mode === 'clean') v -= w.internal_value;
     const t = toD(w.week); v = Math.max(0, v);
-    return {week: w.week, t, v, raw: v, orders: w.orders, ram: cover(t, ram), promo: cover(t, pro),
+    // Aksiya tizimdan: buyurtmalardagi chegirma ulushi (tushumning discount_unit qismi = bitta to'liq aksiya haftasi).
+    const du = cfg.model.discount_unit || .1, disc = clamp((w.disc_share || 0) / du, 0, 1.5);
+    return {week: w.week, t, v, raw: v, orders: w.orders, ram: cover(t, ram), promo: Math.max(cover(t, pro), disc),
       x: {users: Math.log1p(w.new_users || 0), blog: Math.log1p(w.blogger_users || 0), adu: Math.log1p(w.ad_users || 0),
-        spend: Math.log1p((w.ad_spend || 0) / 1e5), news: sigIndex(sig, t)},
+        spend: Math.log1p((w.ad_spend || 0) / 1e5), news: sigIndex(sig, t), gift: w.gift_share || 0, oos: w.oos_share || 0,
+        meta: Math.log1p((w.meta_impr || 0) / 1000), mspend: Math.log1p(w.meta_spend_usd || 0)},
       drv: {users: w.new_users || 0, blog: w.blogger_users || 0, adu: w.ad_users || 0, spend: w.ad_spend || 0}};
   });
   while (S.length && S[0].v <= 0) S.shift();
@@ -99,17 +103,18 @@ function series(data, mode, sig) {
 // bir martalik sakrash kelajakka ko'chmasin); signal indeksi — o'sha paytgacha ma'lum signallardan.
 function futX(tr, t, ex, sig, before) {
   const o = {}, tail = tr.slice(-8);
-  for (const k of ex) o[k] = k === 'news' ? sigIndex(sig, t, before) : median(tail.map(p => p.x[k]));
+  // tovar tugashi qisqa muddatda davom etadi — oxirgi haftaning o'zi
+  for (const k of ex) o[k] = k === 'news' ? sigIndex(sig, t, before) : k === 'oos' ? tr[tr.length - 1].x.oos : median(tail.map(p => p.x[k]));
   return o;
 }
 function future(S, cfg, P, H, ex, sig) {
   const ram = ranges(cfg.ramadan), last = S[S.length - 1].t, out = [];
-  const promoAt = new Set(); const k = Math.min(P.promo || 0, H);
+  const promoAt = new Set(); const k = Math.min(P.promo || 0, H), base = median(S.slice(-8).map(p => p.promo)); // odatdagi chegirma darajasi
   for (let j = 0; j < k; j++) promoAt.add(Math.floor((j + .5) * H / k));
   for (let h = 0; h < H; h++) {
     const t = last + 7 * (h + 1) * DAY;
     // signal indeksi regressor bo'lib kirsa, omil sifatida ikkinchi marta qo'shilmaydi
-    out.push({t, week: isoD(t), ram: cover(t, ram), promo: promoAt.has(h) ? 1 : 0, x: futX(S, t, ex || [], sig || [], Infinity),
+    out.push({t, week: isoD(t), ram: cover(t, ram), promo: promoAt.has(h) ? Math.max(1, base) : base, x: futX(S, t, ex || [], sig || [], Infinity),
       sig: (ex || []).includes('news') ? 0 : sigIndex(sig || [], t)});
   }
   return out;
@@ -340,6 +345,7 @@ function mount(el, data, opts) {
   const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const radNames = Object.fromEntries(Object.entries(cfg.radius).map(([k, v]) => [k, v.name]));
   const cur = (data.weeks || []).find(w => w.partial);
+  const dm = data.margin && data.margin.net_pct, dashMargin = dm != null && dm >= 1 ? Math.round(dm * 10) / 10 : null;
   el.innerHTML = `<div class="pz">
   <div class="pz-card pz-head"><p class="small mut" style="margin:0">🔮 Prognoz · haftalik simulyator · sinov versiyasi</p>
     <h2 id="pzFind">Hisoblanmoqda…</h2><p id="pzSub" class="mut"></p>
@@ -399,7 +405,8 @@ function mount(el, data, opts) {
       <div><label for="pzf_n">Muddat, oy</label><input type="number" id="pzf_n" value="${esc((st.fin || {}).n ?? 12)}" min="1" max="60"></div>
       <div><label for="pzf_r">Bank foizi, yillik %</label><input type="number" id="pzf_r" value="${esc((st.fin || {}).r ?? 24)}" min="0"></div>
       <div><label for="pzf_mk">Murobaha ustamasi, jami %</label><input type="number" id="pzf_mk" value="${esc((st.fin || {}).mk ?? 18)}" min="0"></div>
-      <div><label for="pzf_mg">Sof foyda marjasi, %</label><input type="number" id="pzf_mg" value="${esc((st.fin || {}).mg ?? 15)}" min="1" max="90"></div>
+      <div><label for="pzf_mg">Sof foyda marjasi, %</label><input type="number" id="pzf_mg" value="${esc(dashMargin != null ? dashMargin : ((st.fin || {}).mg ?? 15))}" min="1" max="90">
+        <p class="hint">${dashMargin != null ? `Dashboard'dan, oxirgi 90 kun (tannarx va chiqimlardan keyin)${(data.margin || {}).missing_cost ? ` · ${data.margin.missing_cost} ta mahsulotda tannarx yo'q` : ''}` : (data.margin && data.margin.net_pct != null ? `Dashboard'da marja ${data.margin.net_pct}% — 1% dan past, qo'lda kiriting` : 'Dashboard marjasi topilmadi')}</p></div>
     </div>
     <div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Variant</th><th>Shariat bo'yicha</th><th class="n">Oylik to'lov</th><th class="n">Ortiqcha to'lov</th><th>Yomon ssenariyda</th></tr></thead><tbody id="pzFin"></tbody></table></div>
     <p id="pzFinNote" class="small"></p>
@@ -439,7 +446,7 @@ function mount(el, data, opts) {
     const mx = Math.max(.01, ...tor.map(t => Math.abs(t.v)));
     $('pzTorn').innerHTML = [...tor].sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).map(t => { const w = Math.abs(t.v) / mx * 50; return `<div class="pz-trow"><span>${NM[t.k]}</span><div class="pz-tbar"><i style="${t.v >= 0 ? `left:50%;width:${w}%;background:var(--green)` : `right:50%;width:${w}%;background:var(--red)`}"></i></div><span class="num n">${pct(t.v)}</span></div>`; }).join('');
     $('pzRecs').innerHTML = recs().map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('');
-    const promoTxt = f.A.useP ? `O'tgan aksiya haftalari alohida hisobga olingan: aksiya haftasi sotuvni ≈ ${Math.exp(f.A.bp).toFixed(1)} barobar oshirgan (faqat ${cfg.promos.length} ta aksiyadan, ishonch past).` : "Tarixda belgilangan aksiya haftasi yo'q.";
+    const promoTxt = f.A.useP ? `Aksiyalar tizimdan avtomatik olinadi: har haftaning chegirma ulushi buyurtmalardan hisoblanadi (tushumning ${Math.round((cfg.model.discount_unit || .1) * 100)}% i chegirma = bitta to'liq aksiya haftasi). Bunday hafta sotuvni ≈ ${Math.exp(f.A.bp).toFixed(1)} barobar oshirgan.${(data.campaigns || []).length ? ` Tizimdagi kampaniyalar: ${data.campaigns.length} ta (grafik ustida ko'rinadi).` : ''}` : "Tarixda belgilangan aksiya haftasi yo'q.";
     $('pzMeth').textContent = `Ansambl og'irligi: A ${Math.round(wA * 100)}%, B ${Math.round((1 - wA) * 100)}%${bt ? ` (backtest xatosi: A ${(bt.eA * 100).toFixed(0)}%, B ${(bt.eB * 100).toFixed(0)}%)` : ' (backtest yo\'q, teng)'}. Oraliq kengligi ×${k.toFixed(2)} (backtest'dagi qamrov bo'yicha kalibrlangan). ${promoTxt} Ramazon ta'siri hali tarixda yo'q, shuning uchun soha taxmini ishlatiladi: +${Math.round(cfg.industry.ram * 100)}%. ${cfg.ramadan_note || ''}`;
     const sel = R.sel || {ex: []};
     $('pzMeth').textContent += sel.ex.length ? ` Modelga kirgan drayverlar: ${sel.ex.map(k => DRV[k]).join(', ')} (backtest xatosi ${(sel.base * 100).toFixed(0)}% → ${(sel.best * 100).toFixed(0)}%).` : " Ichki drayverlar va signal indeksi sinaldi, hech biri backtest xatosini sezilarli kamaytirmadi — modelga kirmadi.";
@@ -580,7 +587,11 @@ function mount(el, data, opts) {
     const bestUp = act.filter(x => score(x) > 0).sort((a, b) => score(b) - score(a))[0], bestDn = act.filter(x => score(x) < 0).sort((a, b) => score(a) - score(b))[0];
     if (bestDn) out.push([`Tashqi xavf: ${bestDn.title.slice(0, 90)}`, (bestDn.note || '') + " Ta'sirini kamaytirish rejasini tuzing va signal o'zgarsa qayta ko'ring."]);
     if (bestUp) out.push([`Tashqi imkoniyat: ${bestUp.title.slice(0, 90)}`, (bestUp.note || '') + " Shu mavzuda kanal posti, bloger yoki reklama bilan foydalaning."]);
-    if (f.A.useP && !P.promo) out.push([`Aksiya haftasi tarixda sotuvni ≈ ${Math.exp(f.A.bp).toFixed(1)} barobar oshirgan`, "«Aksiya haftalari» slayderini surib, kelgusi aksiyalarning ta'sirini ko'ring. Bu faqat bitta aksiyadan o'lchangan: taxminiy."]);
+    const oos = (data.stock_now || []).filter(x => x.share > 0);
+    if (oos.length) { const sh = oos.reduce((a, x) => a + x.share, 0); out.push([`Hozir tugagan: ${oos.slice(0, 4).map(x => x.name).join(', ')}${oos.length > 4 ? ` va yana ${oos.length - 4} ta` : ''}`, `Bu mahsulotlar sotuvning ≈ ${Math.round(sh * 100)}% ini beradi. Tezroq to'ldiring: tugagan haftalarda sotuv past bo'ladi va bu prognozga ham kiradi.`]); }
+    const lastW = S[S.length - 1];
+    if (lastW && lastW.promo > .05 && lastW.promo < .5) out.push([`O'tgan haftada chegirma tushumning ${Math.round(lastW.promo * (cfg.model.discount_unit || .1) * 100)}% i bo'ldi`, "Bu tizimdan avtomatik olinadi (mahsulot aksiyasi, bot chegirmasi, YANGI5). Prognoz shu odatdagi darajani kelajakka ham qo'yadi."]);
+    if (f.A.useP && !P.promo) out.push([`Aksiya haftasi tarixda sotuvni ≈ ${Math.exp(f.A.bp).toFixed(1)} barobar oshirgan`, "«Aksiya haftalari» slayderini surib, kelgusi aksiyalarning ta'sirini ko'ring. Effekt tizimdagi barcha chegirmali haftalardan o'lchangan."]);
     if (pD > .2) out.push([`Pasayish xavfi: ${Math.round(pD * 100)}%`, "3 oylik qat'iy xarajatga teng zaxira yarating, ombor xaridini bosqichma-bosqich qiling."]);
     let iM = 0, im = 0; q.forEach((o, i) => { if (o.p50 > q[iM].p50) iM = i; if (o.p50 < q[im].p50) im = i; });
     out.push([`Eng yuqori hafta: ${wlabY(fut[iM].t)} (≈ ${fmt(q[iM].p50)} so'm)`, "Ombor, kuryer va reklamani 2–3 hafta oldin tayyorlang."]);
@@ -625,7 +636,7 @@ function mount(el, data, opts) {
     g += `<line x1="${X(i0)}" x2="${X(i0)}" y1="${T}" y2="${H - B}" stroke="var(--ink-3)" stroke-dasharray="3 4"/><text x="${X(i0) + 6}" y="${T + 11}" font-size="11" fill="var(--ink-3)">Prognoz</text>`;
     g += `<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${hist.map((p, i) => X(i) + ',' + Y(p.raw)).join(' ')}"/>`;
     g += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.6" points="${X(i0)},${Y(v0)} ${q.map((o, h) => X(nh + h) + ',' + Y(o.p50)).join(' ')}"/>`;
-    pts.forEach((p, i) => { if (p.promo > 0) g += `<text x="${X(i)}" y="${H - B - 3}" text-anchor="middle" font-size="10" fill="var(--accent)">▲</text>`; });
+    pts.forEach((p, i) => { if (p.promo >= .5) g += `<text x="${X(i)}" y="${H - B - 3}" text-anchor="middle" font-size="10" fill="var(--accent)">▲</text>`; });
     const stp = Math.max(1, Math.ceil(N / (sm ? 5 : 10)));
     for (let i = 0; i < N; i += stp) { const x = X(i); if (x + 18 > W) continue; g += `<text x="${x}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink-3)">${wlab(pts[i].t)}</text>`; }
     g += `<line id="pzHv" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--red)" opacity="0"/><circle id="pzHc" r="4" fill="var(--red)" opacity="0"/>`;
@@ -633,7 +644,8 @@ function mount(el, data, opts) {
     s.onpointermove = e => {
       const bx = s.getBoundingClientRect(), i = clamp(Math.round((e.clientX - bx.left - L) / cw), 0, N - 1), x = X(i), hv = $('pzHv'), hc = $('pzHc');
       hv.setAttribute('x1', x); hv.setAttribute('x2', x); hv.setAttribute('opacity', 1); hc.setAttribute('cx', x); hc.setAttribute('opacity', 1);
-      const p = pts[i], tags = (p.promo > 0 ? ' · aksiya haftasi' : '') + (p.ram > 0 ? ' · Ramazon' : '');
+      const p = pts[i], camp = (data.campaigns || []).filter(c => toD(c.from) <= p.t + 6 * DAY && toD(c.to) >= p.t).map(c => c.kind + ': ' + c.name);
+      const tags = (p.promo >= .5 ? ' · aksiya haftasi' : p.promo > .05 ? ` · chegirma ${Math.round(p.promo * (cfg.model.discount_unit || .1) * 100)}%` : '') + (p.ram > 0 ? ' · Ramazon' : '') + (camp.length ? ' · ' + camp.join(', ') : '');
       if (i < nh) { hc.setAttribute('cy', Y(p.raw)); $('pzRead').textContent = `${wlabY(p.t)} haftasi: haqiqiy sotuv ${fmt(p.raw)} so'm, ${p.orders} ta buyurtma${tags}`; }
       else { const o = q[i - nh]; hc.setAttribute('cy', Y(o.p50)); $('pzRead').textContent = `${wlabY(p.t)} haftasi: bazaviy ${fmt(o.p50)} so'm · 80% oraliq ${fmt(o.p10)} – ${fmt(o.p90)}${tags}`; }
     };
