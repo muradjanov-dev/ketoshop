@@ -79,7 +79,7 @@ class RunTest(unittest.TestCase):
 
     def test_once_and_only_in_the_day(self):
         bot = MagicMock(send_message=AsyncMock())
-        with patch.object(fb, "_now_tk", return_value=datetime(2026, 12, 5, 22)):
+        with patch.object(fb, "_now_tk", return_value=datetime(2026, 12, 6, 7)):
             self.assertIsNone(asyncio.run(fb.run_once(bot)))
         with patch.object(fb, "_now_tk", return_value=datetime(2026, 12, 5, 13)), \
                 patch.object(database, "claim_release_notes", AsyncMock(return_value=False)):
