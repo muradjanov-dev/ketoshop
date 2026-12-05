@@ -35,7 +35,8 @@
     "paths": 1000,
     "backtest_horizon": 4,
     "backtest_origins": 12,
-    "min_train_weeks": 12
+    "min_train_weeks": 12,
+    "discount_unit": 0.1
   },
   "ramadan": [
     {
@@ -319,6 +320,7 @@
       "тўлов",
       "pochta",
       "почта"
-    ]
+    ],
+    "telegram_backfill_pages": 10
   }
 }

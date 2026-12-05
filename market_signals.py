@@ -209,6 +209,30 @@ def parse_telegram(page: str, channel: str) -> list[dict]:
     return out
 
 
+_TG_ID = re.compile(r'data-post="[^"/]+/(\d+)"')
+
+
+async def fetch_telegram(session, channel: str, pages: int = 1) -> list[dict]:
+    """Ochiq kanal: t.me/s/<kanal>, keyin ?before=<eng kichik id> bilan orqaga — pages sahifa (~20 post)."""
+    items, before = [], None
+    for _ in range(max(1, pages)):
+        url = f"https://t.me/s/{channel}" + (f"?before={before}" if before else "")
+        page = (await _get(session, url)).decode("utf-8", "replace")
+        ids = [int(x) for x in _TG_ID.findall(page)]
+        items += parse_telegram(page, channel)
+        if not ids or (before is not None and min(ids) >= before):
+            break
+        before = min(ids)
+        if before <= 1:
+            break
+    seen, out = set(), []
+    for it in items:
+        if it["url"] not in seen:
+            seen.add(it["url"])
+            out.append(it)
+    return out
+
+
 async def _get(session: aiohttp.ClientSession, url: str) -> bytes:
     async with session.get(url, headers={"User-Agent": UA}, allow_redirects=True) as resp:
         resp.raise_for_status()
@@ -257,8 +281,7 @@ async def fetch_source(session, src: dict) -> list[dict]:
         url = f"https://news.google.com/rss/search?q={quote_plus(value)}&hl=ru&gl=RU&ceid=RU:ru"
         items = parse_feed(await _get(session, url), "Google News", "article")
     elif kind == "telegram":
-        page = (await _get(session, f"https://t.me/s/{value.lstrip('@')}")).decode("utf-8", "replace")
-        items = parse_telegram(page, value.lstrip("@"))
+        items = await fetch_telegram(session, value.lstrip("@"), int(src.get("pages") or 1))
     elif kind == "youtube":
         items = parse_feed(await _get(session, await _youtube_feed_url(session, value)), f"YouTube {value}", "video")
     else:
@@ -416,6 +439,14 @@ async def run_once() -> dict:
         cfg = settings()
         started = time.time()
         sources = await all_sources()
+        # Kanal birinchi marta o'qilganda — eski postlari ham (bir marta, telegram_backfill_pages sahifa).
+        for src in sources:
+            if src["kind"] == "telegram":
+                try:
+                    if await database.claim_release_notes(f"tg_backfill:{src['value'].lower()}"):
+                        src["pages"] = int(cfg.get("telegram_backfill_pages", 10))
+                except Exception:
+                    pass
         timeout = aiohttp.ClientTimeout(total=25)
         report = {"sources": len(sources), "ok": 0, "failed": 0, "fetched": 0, "matched": 0, "new": 0,
                   "classified": 0, "relevant": 0, "budget_stop": False, "no_key": False}

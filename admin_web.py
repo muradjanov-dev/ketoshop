@@ -1504,8 +1504,13 @@ async def api_forecast_history(request: web.Request):
     elasticities, radius, Ramazon/holiday dates, past promo weeks). The
     «🔮 Prognoz» tab runs the simulation in the browser (webapp/prognoz.js);
     nothing here writes or sends anything."""
+    import forecast_data
     import market_signals
     data = await database.get_weekly_sales()
+    product_rev = data.pop("product_rev", {}) or {}
+    data["stock_now"] = await forecast_data.stock_now(product_rev)
+    data["margin"] = await forecast_data.margin()
+    data["campaigns"] = await forecast_data.campaigns()
     data["config"] = json.loads(FORECAST_CONFIG.read_text(encoding="utf-8"))
     data["signals"] = await market_signals.for_forecast()
     import forecast_engine

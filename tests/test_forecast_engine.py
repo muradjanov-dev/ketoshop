@@ -33,7 +33,11 @@ def synth(weeks=34, seed=5, users=True, signals=True):
         v = 2e6 * math.exp(0.03 * min(i, 20) + 0.12 * fe.gauss(r) + math.log(3) * promo) * (u / 40) ** 0.5
         out.append({"week": wk, "orders": 10, "value": round(v), "b2b_value": 500000 if i % 5 == 0 else 0, "b2b_orders": 0,
                     "internal_value": 0, "partial": i == weeks, "new_users": u if users else 0, "blogger_users": 0,
-                    "ad_users": 0, "ad_spend": 0})
+                    "ad_users": 0, "ad_spend": 0,
+                    # tizimdan: chegirma ulushi (aksiya), sovg'a, tovar tugashi, Meta
+                    "disc_share": (0.09 if promo else 0.01 + 0.02 * r()) if users else 0, "gift_share": round(r() * .3, 3),
+                    "oos_share": (0.25 if i in (14, 15, 27) else 0.02 * r()) if users else 0,
+                    "meta_impr": int(20000 * r()) if i > 10 else 0, "meta_spend_usd": round(30 * r(), 2) if i > 10 else 0})
     sig = []
     if signals:
         for j, (d, conf, st) in enumerate([("2026-11-20T10:00:00", .9, "new"), ("2026-11-28T08:30:00", .8, "accepted"),
@@ -172,6 +176,8 @@ class DailyRunTest(unittest.TestCase):
              patch("market_signals.for_forecast", AsyncMock(return_value=data["signals"])):
             tuning = asyncio.run(fe.daily_run(date(2026, 12, 7)))
         fe._tables_ready = False
+        import forecast_data
+        forecast_data._tables_ready = False  # the fake pool must not leave "tables ready" for other tests
         snaps = [w for w in writes if w[0] == "snap"]
         self.assertEqual(len(snaps), fe.DEFAULT_P["H"])
         made_on, week1, h1, p10, p50, p90 = snaps[0][1][:6]

@@ -539,6 +539,9 @@ async def main():
     asyncio.create_task(market_signals_loop(bot))
     # 🔁 Prognoz har kuni 07:00: o'tgan prognozlarni tekshiradi, o'zini sozlaydi, yangi surat (forecast_engine.py).
     from forecast_engine import scheduler_loop as forecast_daily_loop
+    # 📦 Ombor tarixi har 30 daqiqada (forecast_data.py) — tovar tugashi prognozga kiradi.
+    from forecast_data import stock_loop as stock_history_loop
+    asyncio.create_task(stock_history_loop(bot))
     asyncio.create_task(forecast_daily_loop(bot))
     from game_reminder import scheduler_loop as game_reminder_loop
     asyncio.create_task(game_reminder_loop(bot))
