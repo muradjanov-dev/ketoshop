@@ -1494,6 +1494,21 @@ async def api_activity(request: web.Request):
     return _json(await database.get_activity_report())
 
 
+FORECAST_CONFIG = Path(__file__).parent / "forecast_config.json"
+
+
+@require_auth
+async def api_forecast_history(request: web.Request):
+    """GET /admin/api/forecast-history — read-only: weekly sales since the
+    first order plus the simulator's starting assumptions (forecast_config.json:
+    elasticities, radius, Ramazon/holiday dates, past promo weeks). The
+    «🔮 Prognoz» tab runs the simulation in the browser (webapp/prognoz.js);
+    nothing here writes or sends anything."""
+    data = await database.get_weekly_sales()
+    data["config"] = json.loads(FORECAST_CONFIG.read_text(encoding="utf-8"))
+    return _json(data)
+
+
 @require_auth
 async def api_order_gaps(request: web.Request):
     """GET /admin/api/order-gaps — read-only: chala buyurtmalar (owner, 2026-12-04) — open orders with a missing
@@ -2732,6 +2747,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/reviews", api_reviews)
     app.router.add_get("/admin/api/activity", api_activity)
     app.router.add_get("/admin/api/order-gaps", api_order_gaps)
+    app.router.add_get("/admin/api/forecast-history", api_forecast_history)
     app.router.add_get("/admin/api/ad-reanswer", api_ad_reanswer)
     app.router.add_get("/admin/api/game-reminder", api_game_reminder)
     app.router.add_get("/admin/api/site-analytics", api_site_analytics)

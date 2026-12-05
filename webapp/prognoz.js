@@ -1,0 +1,446 @@
+/* «🔮 Prognoz» — Ketoshop sotuvining haftalik simulyatori (owner, 2026-12-06).
+ *
+ * Biznes kelajagi simulyatori MVP'sining matematikasi, haftalik qadamga
+ * ko'chirilgan (tarix 2026-may'dan: oylik 7 nuqta yetmaydi):
+ *  - A model: log-sotuv regressiyasi (trend + o'tgan aksiya haftalari),
+ *    yaqin haftalar og'irroq (yarim umr), trend kelajakda so'nib boradi;
+ *    qoldiq AR(1), daraja random walk, trend qiyaligi noaniqligi.
+ *  - B model: log-sotuvni eksponensial tekislash (oddiy daraja).
+ *  - Ansambl: har bir yo'l A yoki B'dan, og'irlik backtest xatosiga teskari.
+ *  - Kalibrlash: rolling-origin backtest'da 80% oraliq necha marta to'g'ri
+ *    chiqqaniga qarab oraliq kengaytiriladi yoki toraytiriladi.
+ *  - Omillar (kurs, inflyatsiya, narx, reklama, raqobat, talab, shok) MVP eff()
+ *    kabi, haftaga o'tkazilgan.
+ * Ma'lumot GET /admin/api/forecast-history dan; bu fayl hech narsa yozmaydi.
+ * Math qismi Node'da ham ishlaydi: tests/prognoz_check.js.
+ */
+(function (root) {
+'use strict';
+
+const DAY = 864e5;
+const MO = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
+const MOF = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const NM = {fx: 'Valyuta kursi', inf: 'Inflyatsiya', price: "O'z narxingiz", ads: 'Reklama', comp: 'Raqobat', dem: 'Bozor talabi', promo: 'Aksiya haftalari'};
+// [key, label, min, max, step, default, unit, hint]
+const SL = [
+  ['fx', "So'm kursi o'zgarishi (USD/UZS)", -10, 40, 1, 5, '%', "Yillik. Musbat: so'm qadrsizlanadi"],
+  ['inf', 'Inflyatsiya, odatdagiga nisbatan', -5, 10, 0.5, 0, 'p.p.', 'Odatdagidan qancha yuqori yoki past'],
+  ['price', "O'z narxlaringizni o'zgartirish", -20, 30, 1, 0, '%', 'Hamma mahsulotga birdan'],
+  ['ads', "Reklama byudjeti o'zgarishi", -100, 200, 5, 0, '%', "To'liq ta'siri ~3 oyda"],
+  ['comp', 'Yangi raqobatchilar', 0, 10, 1, 1, 'ta', 'Keyingi 6 oyda ochiladigan keto/sog\'lom do\'konlar'],
+  ['dem', 'Bozor talabi trendi', -20, 30, 1, 0, '%', "Yillik. Keto/sog'lom ovqatga qiziqish"],
+  ['promo', 'Aksiya haftalari', 0, 6, 1, 0, 'ta', "Prognoz davrida 10% chegirma haftasi kabi aksiyalar soni"],
+  ['shock', 'Kutilmagan shok ehtimoli', 0, 50, 1, 10, '%', "Yillik: ta'minot uzilishi, qonun, bot to'xtashi"],
+];
+const MODES = {all: "Hammasi (dashboard bilan bir xil)", retail: 'Chakana (ulgurjisiz)', clean: "Chakana, ichki akkauntlarsiz"};
+
+// ───────────────────────── yordamchilar ─────────────────────────
+function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gauss(r) { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+const toD = s => Date.parse(s + 'T00:00:00Z');
+const isoD = t => new Date(t).toISOString().slice(0, 10);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function median(a) { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 0; }
+function quant(sorted, p) { const i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.min(lo + 1, sorted.length - 1); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); }
+function qset(arr) { const a = Float64Array.from(arr).sort(); return {p10: quant(a, .1), p25: quant(a, .25), p50: quant(a, .5), p75: quant(a, .75), p90: quant(a, .9)}; }
+function ranges(list) { return (list || []).map(x => [toD(x.from), toD(x.to)]); }
+// Haftaning (ws — dushanba) 7 kunidan nechtasi oraliqlarga tushadi, 0..1
+function cover(ws, rs) { let d = 0; for (let i = 0; i < 7; i++) { const t = ws + i * DAY; if (rs.some(r => t >= r[0] && t <= r[1])) d++; } return d / 7; }
+function invert(M) {
+  const n = M.length, A = M.map((r, i) => [...r, ...r.map((_, j) => i === j ? 1 : 0)]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; const d = A[c][c] || 1e-12; for (let j = 0; j < 2 * n; j++) A[c][j] /= d;
+    for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c]; if (f) for (let j = 0; j < 2 * n; j++) A[r][j] -= f * A[c][j]; }
+  }
+  return A.map(r => r.slice(n));
+}
+const monthKey = t => { const d = new Date(t + 3 * DAY); return d.getUTCFullYear() * 12 + d.getUTCMonth(); }; // haftaning payshanbasi qaysi oyda
+function thursdaysIn(key) { const y = Math.floor(key / 12), m = key % 12; let n = 0; for (let d = 1; d <= 31; d++) { const t = Date.UTC(y, m, d); if (new Date(t).getUTCMonth() !== m) break; if (new Date(t).getUTCDay() === 4) n++; } return n; }
+
+// ───────────────────────── ma'lumot ─────────────────────────
+function series(data, mode) {
+  const cfg = data.config, ram = ranges(cfg.ramadan), pro = ranges(cfg.promos);
+  const S = (data.weeks || []).filter(w => !w.partial).map(w => {
+    let v = w.value; if (mode !== 'all') v -= w.b2b_value; if (mode === 'clean') v -= w.internal_value;
+    const t = toD(w.week); v = Math.max(0, v);
+    return {week: w.week, t, v, raw: v, orders: w.orders, ram: cover(t, ram), promo: cover(t, pro)};
+  });
+  while (S.length && S[0].v <= 0) S.shift();
+  const pos = S.map(p => p.v).filter(v => v > 0), fl = .05 * median(pos);
+  S.forEach(p => { p.floored = p.v < fl; if (p.v < fl) p.v = fl; }); // log(0) bo'lmasin; asl qiymat p.raw da
+  return S;
+}
+function future(S, cfg, P, H) {
+  const ram = ranges(cfg.ramadan), last = S[S.length - 1].t, out = [];
+  const promoAt = new Set(); const k = Math.min(P.promo || 0, H);
+  for (let j = 0; j < k; j++) promoAt.add(Math.floor((j + .5) * H / k));
+  for (let h = 0; h < H; h++) { const t = last + 7 * (h + 1) * DAY; out.push({t, week: isoD(t), ram: cover(t, ram), promo: promoAt.has(h) ? 1 : 0}); }
+  return out;
+}
+
+// ───────────────────────── modellar ─────────────────────────
+function fitA(S, cfg) {
+  const M = cfg.model, n = S.length, useP = S.some(p => p.promo > 0), useR = S.some(p => p.ram > 0);
+  const X = S.map((p, i) => { const x = [1, i]; if (useP) x.push(p.promo); if (useR) x.push(p.ram); return x; });
+  const Y = S.map(p => Math.log(p.v)), k = X[0].length;
+  const W = S.map((_, i) => Math.pow(.5, (n - 1 - i) / M.half_life_weeks));
+  const A = X[0].map(() => new Array(k).fill(0)), b = new Array(k).fill(0);
+  X.forEach((x, i) => { for (let a = 0; a < k; a++) { b[a] += W[i] * x[a] * Y[i]; for (let c = 0; c < k; c++) A[a][c] += W[i] * x[a] * x[c]; } });
+  for (let a = 2; a < k; a++) A[a][a] += M.ridge;
+  const inv = invert(A), beta = inv.map(r => r.reduce((s, v, j) => s + v * b[j], 0));
+  const res = Y.map((y, i) => y - X[i].reduce((s, v, j) => s + v * beta[j], 0));
+  const sw = W.reduce((s, w) => s + w, 0), s2 = res.reduce((s, r, i) => s + W[i] * r * r, 0) / sw * n / Math.max(1, n - k);
+  let nu = 0, de = 0; for (let i = 1; i < n; i++) { nu += res[i] * res[i - 1]; de += res[i - 1] ** 2; }
+  const pi = useP ? 2 : -1, ri = useR ? (useP ? 3 : 2) : -1;
+  return {beta, n, sig: Math.max(.02, Math.sqrt(s2)), rw: Math.max(.02, .5 * Math.sqrt(s2)),
+    phi: clamp(de ? nu / de : 0, -.5, .8), se: Math.sqrt(Math.max(0, inv[1][1] * s2)), last: res[n - 1],
+    bp: pi >= 0 ? beta[pi] : 0, bpSe: pi >= 0 ? Math.sqrt(Math.max(0, inv[pi][pi] * s2)) : 0, useP,
+    br: ri >= 0 ? beta[ri] : null};
+}
+function fitB(S, bp) {
+  const y = S.map(p => Math.log(p.v) - bp * p.promo); let best = null;
+  for (let a = .05; a < .96; a += .05) {
+    let L = y[0], sse = 0; for (let i = 1; i < y.length; i++) { const e = y[i] - L; sse += e * e; L += a * e; }
+    if (!best || sse < best.sse) best = {alpha: a, L, sse};
+  }
+  return {alpha: best.alpha, L: best.L, sig: Math.max(.02, Math.sqrt(best.sse / Math.max(1, y.length - 2)))};
+}
+function fits(S, cfg) { const A = fitA(S, cfg); return {A, B: fitB(S, A.bp), ramL: Math.log(1 + cfg.industry.ram), d: cfg.model.trend_damping}; }
+const dsum = (d, h) => d === 1 ? h : d * (1 - Math.pow(d, h)) / (1 - d); // so'nuvchi trend: d + d² + … + dʰ
+function ramTerm(f, w) { return f.A.br != null ? f.A.br * w.ram : f.ramL * w.ram; }
+// Omillarsiz, shovqinsiz markaz (log): backtest og'irliklari va tornado uchun
+function centres(f, fut) {
+  const {A, B} = f, b = A.beta;
+  return fut.map((w, i) => {
+    const h = i + 1, rt = ramTerm(f, w);
+    return {a: b[0] + b[1] * (A.n - 1 + dsum(f.d, h)) + Math.pow(A.phi, h) * A.last + rt, b: B.L + rt, p: A.bp * w.promo};
+  });
+}
+function eff(P, ef, h) {
+  const yr = h / 52;
+  return {fx: ef.fx * Math.log(1 + P.fx / 100) * yr, inf: ef.inf * P.inf / 100 * yr, price: Math.log(1 + P.price / 100) * (1 + ef.pe),
+    ads: ef.ad * Math.log(Math.max(.05, 1 + P.ads / 100)) * Math.min(1, h / 13), comp: -ef.comp * P.comp * Math.min(1, h / 26),
+    dem: ef.dem * Math.log(1 + P.dem / 100) * yr};
+}
+function simulate(S, f, cfg, P, fut, N, seed, k, wA) {
+  const r = rng(seed), g = () => gauss(r), ind = cfg.industry, rc = (cfg.radius[P.rad] || {c: .4}).c, H = fut.length;
+  const {A, B} = f, b = A.beta, inn = A.sig * Math.sqrt(1 - A.phi ** 2), pm = P.shock / 5200, dec = Math.pow(.5, 1 / 13);
+  const paths = new Array(N), from = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const ef = {fx: ind.fx * (1 + .3 * g()), inf: ind.inf * (1 + .3 * g()), pe: ind.pe * (1 + .25 * g()), ad: ind.ad * (1 + .4 * g()),
+      comp: .03 * rc * Math.max(0, 1 + .4 * g()), dem: 1 + .3 * g()};
+    const useA = r() < wA, bp = A.bp + A.bpSe * k * g(), ds = 1.5 * A.se * k * g(), path = new Float64Array(H);
+    let e = A.last, lv = 0, lb = B.L, sh = 0; from[i] = useA ? 1 : 0;
+    for (let h = 0; h < H; h++) {
+      const w = fut[h], E = eff(P, ef, h + 1); let L;
+      if (useA) { e = A.phi * e + inn * k * g(); lv += A.rw * k * g(); L = b[0] + b[1] * (A.n - 1 + dsum(f.d, h + 1)) + ds * dsum(f.d, h + 1) + lv + e; }
+      else { const eb = B.sig * k * g(); L = lb + eb; lb += B.alpha * eb; }
+      sh *= dec; if (r() < pm) sh += Math.log(1 - (.1 + .25 * r()));
+      path[h] = Math.exp(L + ramTerm(f, w) + bp * w.promo + E.fx + E.inf + E.price + E.ads + E.comp + E.dem + sh);
+    }
+    paths[i] = path;
+  }
+  return {paths, from};
+}
+// Backtest faqat tarix bilan: slayderlar (shok ham) kalibrlashga ta'sir qilmaydi,
+// aks holda shokni oshirish oraliqni toraytirib yuborardi.
+const ZERO = {fx: 0, inf: 0, price: 0, ads: 0, comp: 0, dem: 0, promo: 0, shock: 0};
+function backtest(S, cfg, P) {
+  const M = cfg.model, hB = M.backtest_horizon, n = S.length, first = Math.max(M.min_train_weeks, n - hB - M.backtest_origins + 1);
+  if (first > n - hB) return null;
+  const runs = [];
+  for (let o = first; o <= n - hB; o++) {
+    const tr = S.slice(0, o), te = S.slice(o, o + hB), f = fits(tr, cfg), fut = te.map(p => ({t: p.t, week: p.week, ram: p.ram, promo: p.promo}));
+    runs.push({o, tr, te, f, fut, c: centres(f, fut)});
+  }
+  let eA = 0, eB = 0, m = 0;
+  runs.forEach(R => R.te.forEach((p, h) => { eA += Math.abs(p.v - Math.exp(R.c[h].a + R.c[h].p)) / p.v; eB += Math.abs(p.v - Math.exp(R.c[h].b + R.c[h].p)) / p.v; m++; }));
+  eA = Math.max(.01, eA / m); eB = Math.max(.01, eB / m);
+  const wA = (1 / eA) / (1 / eA + 1 / eB), P0 = {...P, ...ZERO};
+  const z = [], byH = new Array(hB).fill(0); let ape = 0, cov = 0;
+  runs.forEach(R => {
+    const sm = simulate(R.tr, R.f, cfg, P0, R.fut, 400, 11 + R.o, 1, wA);
+    R.q = R.fut.map((_, h) => qset(sm.paths.map(p => p[h])));
+    R.te.forEach((p, h) => {
+      const q = R.q[h], a = Math.log(p.v), c = Math.log(q.p50), half = a >= c ? Math.log(q.p90) - c : c - Math.log(q.p10);
+      const zz = Math.abs(a - c) / Math.max(1e-6, half); z.push(zz); if (zz <= 1) cov++;
+      const er = Math.abs(p.v - q.p50) / p.v; ape += er; byH[h] += er;
+    });
+  });
+  const pts = z.length, zs = Float64Array.from(z).sort(), need = quant(zs, .8);
+  const kk = pts >= 24 ? clamp(need, .7, 2.5) : clamp(need, 1, 2.5);
+  const last = runs[runs.length - 1];
+  return {wA, eA, eB, mape: ape / pts, cov: cov / pts, pts, k: kk, origins: runs.length,
+    byH: byH.map(v => v / runs.length), last: {tr: last.tr, te: last.te, q: last.q}};
+}
+function tornado(f, cfg, P, fut, wA) {
+  const ind = cfg.industry, ef = {fx: ind.fx, inf: ind.inf, pe: ind.pe, ad: ind.ad, comp: .03 * (cfg.radius[P.rad] || {c: .4}).c, dem: 1};
+  const c = centres(f, fut);
+  const tot = skip => {
+    let s = 0;
+    fut.forEach((_, h) => { const E = eff(P, ef, h + 1); let x = skip === 'promo' ? 0 : c[h].p; for (const k in E) if (k !== skip) x += E[k]; s += wA * Math.exp(c[h].a + x) + (1 - wA) * Math.exp(c[h].b + x); });
+    return s;
+  };
+  const all = tot(null);
+  return Object.keys(NM).map(k => ({k, v: all / tot(k) - 1}));
+}
+const BT = new WeakMap(); // data → {mode: backtest}; slayder har surilganda qayta hisoblanmaydi
+function run(data, P, seed) {
+  const cfg = data.config, S = series(data, P.mode);
+  if (S.length < 8) return {error: `Prognoz uchun kamida 8 to'liq hafta kerak (hozir ${S.length}).`, S};
+  let memo = BT.get(data); if (!memo) BT.set(data, memo = {});
+  if (!(P.mode in memo)) memo[P.mode] = backtest(S, cfg, P);
+  const H = P.H, bt = memo[P.mode], wA = bt ? bt.wA : .5, k = bt ? bt.k : 1;
+  const f = fits(S, cfg), fut = future(S, cfg, P, H), sim = simulate(S, f, cfg, P, fut, cfg.model.paths, seed, k, wA);
+  const q = fut.map((_, h) => qset(sim.paths.map(p => p[h])));
+  const T = H, last = S.slice(-T), histT = last.reduce((s, p) => s + p.raw, 0) * T / last.length;
+  const tots = sim.paths.map(p => { let s = 0; for (let h = 0; h < T; h++) s += p[h]; return s; }), tq = qset(tots);
+  // Oylar: haftaning payshanbasi qaysi oyda bo'lsa, o'sha oyga. Tugagan haftalar haqiqiy.
+  const keys = [...new Set(fut.map(w => monthKey(w.t)))], months = keys.map(key => {
+    const act = S.filter(p => monthKey(p.t) === key), idx = fut.map((w, h) => monthKey(w.t) === key ? h : -1).filter(h => h >= 0);
+    const base = act.reduce((s, p) => s + p.raw, 0), sums = sim.paths.map(p => idx.reduce((s, h) => s + p[h], base));
+    return {key, y: Math.floor(key / 12), m: key % 12, actual: base, actualWeeks: act.length, weeks: idx.length,
+      partial: act.length + idx.length < thursdaysIn(key), ...qset(sums)};
+  });
+  return {P, S, cfg, f, fut, q, H, T, histT, tq, months, bt, wA, k,
+    pG: tots.filter(v => v > histT).length / tots.length, pD: tots.filter(v => v < .9 * histT).length / tots.length,
+    tor: tornado(f, cfg, P, fut, wA)};
+}
+
+// ───────────────────────── ko'rinish ─────────────────────────
+const fmt = v => { const a = Math.abs(v); return a >= 1e9 ? (v / 1e9).toFixed(2) + ' mlrd' : a >= 1e6 ? (v / 1e6).toFixed(1) + ' mln' : a >= 1e3 ? (v / 1e3).toFixed(0) + ' ming' : v.toFixed(0); };
+const pct = v => (v > 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+const wlab = t => { const d = new Date(t); return d.getUTCDate() + '-' + MO[d.getUTCMonth()]; };
+const wlabY = t => { const d = new Date(t); return d.getUTCDate() + '-' + MO[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+const KEY = 'ketoshop_prognoz_v1', FIN = ['sum', 'n', 'r', 'mk', 'mg'];
+const CSS = `
+.pz{--pz-b1:color-mix(in srgb,var(--accent) 16%,transparent);--pz-b2:color-mix(in srgb,var(--accent) 34%,transparent);--pz-ram:color-mix(in srgb,var(--green) 14%,transparent)}
+.pz *{min-width:0}.pz h2{font-size:22px;line-height:1.15;margin:0 0 6px;text-wrap:balance}.pz h3{font-size:16px;margin:0 0 4px}
+.pz .mut{color:var(--ink-2)}.pz .small{font-size:13px}.pz .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pz-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin-bottom:18px;box-shadow:var(--shadow)}
+.pz-head p{margin:4px 0 0;max-width:75ch}.pz-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.pz-grid{display:grid;gap:18px}@media(min-width:980px){.pz-grid{grid-template-columns:minmax(0,1fr) 320px}.pz-side{position:sticky;top:12px;align-self:start}}
+.pz-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 20px;margin-bottom:16px}
+.pz-kpi{border-top:2px solid var(--ink);padding-top:6px}.pz-kpi b{display:block;font-size:24px;line-height:1.2;margin:2px 0}
+.pz-fig{position:relative;height:clamp(280px,38vw,420px)}.pz-fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.pz-leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px}.pz-leg i{display:inline-block;width:16px;height:10px;margin-right:6px;vertical-align:middle;border-radius:2px}
+.pz-f{margin-top:12px}.pz-f label{margin:0 0 4px}.pz-row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.pz-row label{margin:0}
+.pz output{font-weight:800;font-size:13px;white-space:nowrap}.pz input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);height:28px}
+.pz .hint{font-size:12px;color:var(--ink-3);margin:0}
+.pz table{width:100%;border-collapse:collapse}.pz th,.pz td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}.pz th{font-size:12.5px;color:var(--ink-2)}.pz .n{text-align:right}
+.pz-two{display:grid;gap:18px}@media(min-width:860px){.pz-two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.pz-trow{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.6em;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.pz-tbar{position:relative;height:14px;background:linear-gradient(var(--ink-3),var(--ink-3)) center/1px 100% no-repeat}.pz-tbar i{position:absolute;top:2px;bottom:2px;border-radius:2px}
+.pz-recs{list-style:none;padding:0;margin:0;display:grid;gap:2px 30px}@media(min-width:860px){.pz-recs{grid-template-columns:1fr 1fr}}.pz-recs li{padding:10px 0;border-top:1px solid var(--line)}.pz-recs p{margin:0}
+.pz-tag{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.pz-ok{background:var(--green-wash);color:var(--green)}.pz-bad{background:var(--red-wash);color:var(--red)}.pz-warn{background:var(--amber-wash);color:var(--amber)}
+.pz-fin{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 14px;margin-bottom:14px}
+.pz-chk label{display:flex;gap:10px;align-items:center;min-height:40px;margin:0;font-weight:600;color:var(--ink)}.pz-chk input{width:20px;height:20px;accent-color:var(--accent)}
+.pz-scroll{overflow-x:auto}
+@media(max-width:600px){.pz table.pz-stack thead{display:none}.pz table.pz-stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.pz table.pz-stack td{display:flex;justify-content:space-between;gap:10px;border:0;padding:2px 0;text-align:right}.pz table.pz-stack td::before{content:attr(data-l);color:var(--ink-2);text-align:left}}
+`;
+
+function mount(el, data) {
+  if (!document.getElementById('pz-css')) { const s = document.createElement('style'); s.id = 'pz-css'; s.textContent = CSS; document.head.appendChild(s); }
+  const cfg = data.config;
+  let st = {}; try { st = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { st = {}; }
+  const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  const radNames = Object.fromEntries(Object.entries(cfg.radius).map(([k, v]) => [k, v.name]));
+  const cur = (data.weeks || []).find(w => w.partial);
+  el.innerHTML = `<div class="pz">
+  <div class="pz-card pz-head"><p class="small mut" style="margin:0">🔮 Prognoz · haftalik simulyator · sinov versiyasi</p>
+    <h2 id="pzFind">Hisoblanmoqda…</h2><p id="pzSub" class="mut"></p>
+    <div class="pz-acts"><button class="btn btn-p btn-sm" id="pzRerun">Qayta simulyatsiya</button><button class="btn btn-o btn-sm" id="pzCopy">Hisobotni nusxalash</button><span id="pzCst" class="small mut"></span></div></div>
+  <div class="pz-grid"><div>
+    <div class="pz-card"><div class="pz-kpis" id="pzKpis"></div>
+      <p class="small mut" style="margin:0 0 4px">Haftalik sotuv, mln so'm · tarix va prognoz</p>
+      <div class="pz-fig" id="pzFigW"><svg id="pzFan" role="img" aria-label="Haftalik sotuv tarixi va 1000 ssenariyli prognoz oralig'i"></svg></div>
+      <div class="pz-leg small"><span><i style="background:var(--ink);height:3px"></i>Haqiqiy sotuv</span><span><i style="background:var(--accent);height:3px"></i>Bazaviy prognoz (P50)</span><span><i style="background:var(--pz-b2)"></i>50% ehtimol</span><span><i style="background:var(--pz-b1)"></i>80% ehtimol</span><span><i style="background:var(--pz-ram)"></i>Ramazon</span><span>▲ aksiya haftasi</span></div>
+      <p id="pzRead" class="small num" style="margin:8px 0 0;min-height:1.5em;white-space:normal">Grafik ustida yuring: har bir hafta raqami shu yerda chiqadi.</p>
+      ${cur ? `<p class="small mut" style="margin:4px 0 0">Joriy hafta (${wlab(toD(cur.week))}dan, ${data.days_into_week} kun) hali tugamagan: hozircha ${fmt(cur.value)} so'm. Model uni o'rganmaydi, prognoz shu haftadan boshlanadi.</p>` : ''}
+    </div>
+    <div class="pz-card"><h2>Oyma-oy</h2><p class="small mut" style="margin:0 0 6px">Hafta payshanbasi qaysi oyda bo'lsa, o'sha oyga yoziladi. Tugagan haftalar haqiqiy sotuv bilan.</p>
+      <div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Oy</th><th class="n">Yomon (P10)</th><th class="n">Bazaviy (P50)</th><th class="n">Yaxshi (P90)</th><th>Izoh</th></tr></thead><tbody id="pzMonths"></tbody></table></div></div>
+  </div>
+  <aside class="pz-card pz-side"><h2 style="font-size:18px">Ta'sir omillari</h2>
+    <div class="pz-f"><label for="pzMode">Qaysi sotuv</label><select id="pzMode">${opt(MODES, st.mode in MODES ? st.mode : 'all')}</select></div>
+    <div class="pz-f"><label for="pzRad">Raqobat radiusi</label><select id="pzRad">${opt(radNames, st.rad in cfg.radius ? st.rad : cfg.default_radius)}</select></div>
+    <div class="pz-f"><label for="pzH">Prognoz muddati</label><select id="pzH">${opt({8: '8 hafta (~2 oy)', 13: '13 hafta (~3 oy)', 26: '26 hafta (~6 oy)'}, String(st.H || 13))}</select></div>
+    ${SL.map(([k, l, mn, mx, sp, dv, u, h]) => `<div class="pz-f"><div class="pz-row"><label for="pz_${k}">${esc(l)}</label><output id="pzo_${k}"></output></div><input type="range" id="pz_${k}" min="${mn}" max="${mx}" step="${sp}" value="${st[k] != null ? st[k] : dv}">${h ? `<p class="hint">${esc(h)}</p>` : ''}</div>`).join('')}
+    <button class="btn btn-o btn-sm" id="pzReset" style="margin-top:14px;width:100%">Omillarni asl holatga qaytarish</button>
+  </aside></div>
+  <div class="pz-two">
+    <div class="pz-card"><h2>Uch ssenariy</h2><table class="pz-stack"><thead><tr><th>Ssenariy</th><th class="n">Jami sotuv</th><th class="n">O'zgarish</th><th class="n">Haftasiga</th></tr></thead><tbody id="pzScen"></tbody></table><p id="pzScNote" class="small mut"></p></div>
+    <div class="pz-card"><h2>Har bir omil qancha ta'sir qiladi</h2><p class="small mut" style="margin:0 0 6px">Shu omil bo'lmaganda bazaviy prognoz qanchaga o'zgarishi.</p><div id="pzTorn"></div></div>
+  </div>
+  <div class="pz-card"><h2>Nima qilish kerak</h2><ol class="pz-recs" id="pzRecs"></ol></div>
+  <div class="pz-two">
+    <div class="pz-card"><h2>Model qanchalik aniq</h2><p class="small mut" style="margin:0 0 6px" id="pzBtIntro"></p>
+      <div class="pz-fig" id="pzBtW" style="height:230px"><svg id="pzBt" role="img" aria-label="Backtest: prognoz va haqiqiy sotuv"></svg></div><p id="pzBtNote" class="small"></p></div>
+    <div class="pz-card"><h2>Model qanday ishlaydi</h2>
+      <p style="margin:0 0 8px">Ikki model birga ishlaydi. <b>A</b>: haftalik sotuv logarifmi trend va o'tgan aksiya haftalari bilan regressiya qilinadi; yaqin haftalar og'irroq (${cfg.model.half_life_weeks} haftada og'irlik yarmiga tushadi), trend kelajakda asta so'nadi. Qoldiq xato AR(1). <b>B</b>: oddiy daraja, eksponensial tekislash.</p>
+      <p style="margin:0 0 8px">Har bir ssenariyda model, soha elastikligi, trend qiyaligi, daraja siljishi, tasodifiy tebranish va kutilmagan shoklar (10–35% tushish, 3 oyda yarmiga tiklanish) qaytadan tanlanadi. ${cfg.model.paths} ta yo'ldan P10, P50 va P90 olinadi.</p>
+      <p class="small mut" style="margin:0" id="pzMeth"></p></div>
+  </div>
+  <div class="pz-card"><h2>Halol moliya va to'lov qobiliyati</h2>
+    <p style="margin:0 0 10px;max-width:75ch">Rivojlanish uchun mablag' kerak bo'lsa, variantlarni solishtiring. Yuklama yomon ssenariy (P10) bo'yicha hisoblanadi: eng og'ir paytda ham to'lay olasizmi?</p>
+    <div class="pz-fin">
+      <div><label for="pzf_sum">Kerakli summa, mln so'm</label><input type="number" id="pzf_sum" value="${esc((st.fin || {}).sum ?? 100)}" min="1"></div>
+      <div><label for="pzf_n">Muddat, oy</label><input type="number" id="pzf_n" value="${esc((st.fin || {}).n ?? 12)}" min="1" max="60"></div>
+      <div><label for="pzf_r">Bank foizi, yillik %</label><input type="number" id="pzf_r" value="${esc((st.fin || {}).r ?? 24)}" min="0"></div>
+      <div><label for="pzf_mk">Murobaha ustamasi, jami %</label><input type="number" id="pzf_mk" value="${esc((st.fin || {}).mk ?? 18)}" min="0"></div>
+      <div><label for="pzf_mg">Sof foyda marjasi, %</label><input type="number" id="pzf_mg" value="${esc((st.fin || {}).mg ?? 15)}" min="1" max="90"></div>
+    </div>
+    <div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Variant</th><th>Shariat bo'yicha</th><th class="n">Oylik to'lov</th><th class="n">Ortiqcha to'lov</th><th>Yomon ssenariyda</th></tr></thead><tbody id="pzFin"></tbody></table></div>
+    <p id="pzFinNote" class="small"></p>
+    <p class="small mut">Bu hisob yo'naltiruvchi. Yakuniy qarorni ishonchli shariat maslahatchisi va moliya mutaxassisi bilan tasdiqlang (AAOIFI standartlari).</p>
+    <div class="pz-chk"><h3 style="margin-top:8px">Halol tekshiruv</h3>
+      ${["Mahsulot yoki xizmatning o'zi halol", "Foizli (ribo) qarz yoki to'lov yo'q", "Shartnomalarda noaniqlik (g'arar) yo'q: narx, muddat, sifat aniq", "Qimor va asossiz spekulyatsiya (maysir) yo'q", "Zakot hisoblanadi va o'z vaqtida beriladi"].map((t, i) => `<label><input type="checkbox" class="pz-hal"${(st.chk || [])[i] ? ' checked' : ''}>${esc(t)}</label>`).join('')}
+      <p id="pzHal" class="small" style="margin:6px 0 0"></p></div>
+  </div>
+  <p class="small mut">Manba: buyurtmalar jadvali — bekor qilinmagan buyurtmalar, yaratilgan vaqti bo'yicha (dashboarddagi «Buyurtma qiymati» bilan bir xil), test buyurtmalarsiz, Toshkent vaqti, hafta dushanbadan. Omillar va kalendar: forecast_config.json.</p>
+</div>`;
+
+  const $ = id => el.querySelector('#' + id);
+  let seed = 1, R = null;
+  const getP = () => { const P = {mode: $('pzMode').value, rad: $('pzRad').value, H: +$('pzH').value}; SL.forEach(s => P[s[0]] = +$('pz_' + s[0]).value); return P; };
+  const save = () => { try { const P = getP(); localStorage.setItem(KEY, JSON.stringify({...P, fin: Object.fromEntries(FIN.map(k => [k, $('pzf_' + k).value])), chk: [...el.querySelectorAll('.pz-hal')].map(c => c.checked)})); } catch (e) { /* brauzer saqlamasa ham ishlayveradi */ } };
+
+  function go() {
+    const P = getP();
+    SL.forEach(s => { const v = +$('pz_' + s[0]).value; $('pzo_' + s[0]).textContent = (v > 0 && !['comp', 'shock', 'promo'].includes(s[0]) ? '+' : '') + v + ' ' + s[6]; });
+    R = run(data, P, seed);
+    if (R.error) { $('pzFind').textContent = R.error; $('pzSub').textContent = ''; ['pzKpis', 'pzScen', 'pzTorn', 'pzRecs', 'pzFin', 'pzMonths'].forEach(i => $(i).innerHTML = ''); $('pzFan').innerHTML = ''; drawBt(); save(); return; }
+    render(); save();
+  }
+  function render() {
+    const {P, S, T, histT, tq, pG, pD, bt, tor, months, wA, k, f} = R;
+    const dir = pG >= .5 ? `${Math.round(pG * 100)}% ehtimol bilan o'sadi` : `${Math.round((1 - pG) * 100)}% ehtimol bilan pasayadi`;
+    $('pzFind').textContent = `Keyingi ${T} haftada sotuv ${dir}`;
+    $('pzSub').textContent = `Bazaviy ssenariy ${fmt(tq.p50)} so'm (o'tgan ${T} haftaga nisbatan ${pct(tq.p50 / histT - 1)}). 80% ehtimol bilan ${fmt(tq.p10)} – ${fmt(tq.p90)} so'm oralig'ida. ${S.length} haftalik tarix, ${MODES[P.mode].toLowerCase()}, 1000 ssenariy.`;
+    $('pzKpis').innerHTML = [[`Keyingi ${T} hafta, bazaviy`, fmt(tq.p50), pct(tq.p50 / histT - 1) + " o'tgan davrga nisbatan"],
+      ["O'sish ehtimoli", Math.round(pG * 100) + '%', `1000 ssenariydan ${Math.round(pG * 1000)} tasida`],
+      ['Yomon ssenariy, P10', fmt(tq.p10), pct(tq.p10 / histT - 1) + " o'tgan davrga nisbatan"],
+      ['Model xatosi', bt ? (bt.mape * 100).toFixed(0) + '%' : '—', bt ? `1–${cfg.model.backtest_horizon} hafta oldinga, ${bt.origins} ta sinovda` : `Backtest uchun ${cfg.model.min_train_weeks + cfg.model.backtest_horizon}+ hafta kerak`]]
+      .map(([a, b, c]) => `<div class="pz-kpi"><span class="small mut">${a}</span><b class="num">${b}</b><span class="small">${c}</span></div>`).join('');
+    $('pzScen').innerHTML = [['Yomon (P10)', tq.p10], ['Bazaviy (P50)', tq.p50], ['Yaxshi (P90)', tq.p90]].map(([n, v]) => `<tr><td data-l="Ssenariy"><b>${n}</b></td><td class="n num" data-l="Jami sotuv">${fmt(v)} so'm</td><td class="n num" data-l="O'zgarish">${pct(v / histT - 1)}</td><td class="n num" data-l="Haftasiga">${fmt(v / T)} so'm</td></tr>`).join('');
+    $('pzScNote').textContent = `Davr: keyingi ${T} hafta, o'tgan ${T} hafta ${fmt(histT)} so'm. 10% dan ko'p pasayish ehtimoli: ${Math.round(pD * 100)}%. Har 10 ssenariydan 8 tasi Yomon va Yaxshi oralig'ida.`;
+    $('pzMonths').innerHTML = months.map(mo => `<tr><td data-l="Oy"><b>${MOF[mo.m]} ${mo.y}</b></td><td class="n num" data-l="Yomon">${fmt(mo.p10)}</td><td class="n num" data-l="Bazaviy">${fmt(mo.p50)}</td><td class="n num" data-l="Yaxshi">${fmt(mo.p90)}</td><td class="small mut" data-l="Izoh">${mo.actualWeeks ? `${mo.actualWeeks} hafta haqiqiy (${fmt(mo.actual)}) + ${mo.weeks} prognoz` : `${mo.weeks} hafta prognoz`}${mo.partial ? ', oy oxirigacha emas' : ''}</td></tr>`).join('');
+    const mx = Math.max(.01, ...tor.map(t => Math.abs(t.v)));
+    $('pzTorn').innerHTML = [...tor].sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).map(t => { const w = Math.abs(t.v) / mx * 50; return `<div class="pz-trow"><span>${NM[t.k]}</span><div class="pz-tbar"><i style="${t.v >= 0 ? `left:50%;width:${w}%;background:var(--green)` : `right:50%;width:${w}%;background:var(--red)`}"></i></div><span class="num n">${pct(t.v)}</span></div>`; }).join('');
+    $('pzRecs').innerHTML = recs().map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('');
+    const promoTxt = f.A.useP ? `O'tgan aksiya haftalari alohida hisobga olingan: aksiya haftasi sotuvni ≈ ${Math.exp(f.A.bp).toFixed(1)} barobar oshirgan (faqat ${cfg.promos.length} ta aksiyadan, ishonch past).` : "Tarixda belgilangan aksiya haftasi yo'q.";
+    $('pzMeth').textContent = `Ansambl og'irligi: A ${Math.round(wA * 100)}%, B ${Math.round((1 - wA) * 100)}%${bt ? ` (backtest xatosi: A ${(bt.eA * 100).toFixed(0)}%, B ${(bt.eB * 100).toFixed(0)}%)` : ' (backtest yo\'q, teng)'}. Oraliq kengligi ×${k.toFixed(2)} (backtest'dagi qamrov bo'yicha kalibrlangan). ${promoTxt} Ramazon ta'siri hali tarixda yo'q, shuning uchun soha taxmini ishlatiladi: +${Math.round(cfg.industry.ram * 100)}%. ${cfg.ramadan_note || ''}`;
+    finance(); drawFan(); drawBt();
+  }
+  function recs() {
+    const {P, S, q, fut, tor, pD, f} = R, out = [];
+    const MSG = {fx: ['Valyuta kursi eng katta bosim', "Import mahsulotlarni oldindan qat'iy narxli shartnoma bilan oling, mahalliy yetkazib beruvchilarni ko'paytiring, so'mdagi narxni tez yangilash tartibini joriy qiling."],
+      inf: ['Inflyatsiya daromadni yeydi', "Xarid narxlarini har oy kuzating, sotuv narxini kichik qadamlar bilan moslang."],
+      price: ["Narx o'zgarishi sotuvni kamaytiradi", "Talab narxga sezgir. Narxni bosqichma-bosqich, to'plam (set) va katta qadoq orqali oshiring."],
+      ads: ['Reklamani qisqartirish sotuvni tushiradi', "Byudjetni to'liq kesmang: mijozni eng arzon olib kelayotgan kanalni (blogerlar, Instagram) saqlab qoling."],
+      comp: ['Raqobat bosimi kuchli', "Doimiy mijozlar uchun Keto keshbek, tez yetkazish va maslahat sifatini kuchaytiring."],
+      dem: ['Bozor talabi sekinlashmoqda', "Assortimentni yangilang, o'sayotgan segmentlarga (B2B, viloyatlarga pochta) o'ting."],
+      promo: ['Aksiya kamaytirilsa sotuv tushadi', "Aksiyani butunlay to'xtatmang, chegirma o'rniga sovg'a yoki Keto bilan foydani saqlang."]};
+    const s = [...tor].sort((a, b) => a.v - b.v), neg = s[0], pos = s[s.length - 1];
+    if (neg.v < -.005) out.push([`${MSG[neg.k][0]} (${pct(neg.v)})`, MSG[neg.k][1]]);
+    if (pos.v > .005) out.push([`Eng kuchli o'sish drayveri: ${NM[pos.k]} (${pct(pos.v)})`, pos.k === 'promo' ? "Aksiya sotuvni oshiradi, lekin chegirma marjani yeydi: aksiya haftasi foydasini alohida hisoblang." : "Resursni shu yo'nalishga ko'paytiring va natijani har hafta o'lchang."]);
+    if (f.A.useP && !P.promo) out.push([`Aksiya haftasi tarixda sotuvni ≈ ${Math.exp(f.A.bp).toFixed(1)} barobar oshirgan`, "«Aksiya haftalari» slayderini surib, kelgusi aksiyalarning ta'sirini ko'ring. Bu faqat bitta aksiyadan o'lchangan: taxminiy."]);
+    if (pD > .2) out.push([`Pasayish xavfi: ${Math.round(pD * 100)}%`, "3 oylik qat'iy xarajatga teng zaxira yarating, ombor xaridini bosqichma-bosqich qiling."]);
+    let iM = 0, im = 0; q.forEach((o, i) => { if (o.p50 > q[iM].p50) iM = i; if (o.p50 < q[im].p50) im = i; });
+    out.push([`Eng yuqori hafta: ${wlabY(fut[iM].t)} (≈ ${fmt(q[iM].p50)} so'm)`, "Ombor, kuryer va reklamani 2–3 hafta oldin tayyorlang."]);
+    out.push([`Eng past hafta: ${wlabY(fut[im].t)} (≈ ${fmt(q[im].p50)} so'm)`, "Shu haftaga aksiya yoki kanal posti rejalang, ortiqcha xaridni kechiktiring."]);
+    const ram = fut.find(w => w.ram > 0);
+    if (ram) out.push([`Ramazon: ${wlabY(ram.t)} haftasidan`, "Saharlik va iftorlik uchun keto to'plamlari, oldindan buyurtma va yetkazishni tayyorlang. Ta'sir hali taxmin: Ramazondan keyin haqiqiy raqam bilan aniqlashadi."]);
+    if (S.length < 52) out.push([`Tarix hali ${S.length} hafta`, "Model yosh: oraliqlar keng. Har hafta yangi sotuv qo'shilgan sari aniqlik oshadi, bir yildan keyin yillik mavsumiylik ham o'rganiladi."]);
+    return out;
+  }
+  function finance() {
+    if (!R || R.error) return;
+    const A = Math.max(0, +$('pzf_sum').value) * 1e6, n = Math.max(1, Math.round(+$('pzf_n').value) || 1), r = Math.max(0, +$('pzf_r').value) / 1200,
+      mk = Math.max(0, +$('pzf_mk').value) / 100, mg = Math.max(.01, +$('pzf_mg').value / 100);
+    const bank = r ? A * r / (1 - Math.pow(1 + r, -n)) : A / n, mur = A * (1 + mk) / n;
+    const p10w = R.q.reduce((s, o) => s + o.p10, 0) / R.q.length, prof = p10w * 52 / 12 * mg;
+    const lv = x => x < .35 ? ['pz-ok', 'Barqaror'] : x < .6 ? ['pz-warn', 'Ehtiyot'] : ['pz-bad', 'Xavfli'];
+    const cell = pay => { const [c, t] = lv(pay / prof); return `<span class="pz-tag ${c}">${t}</span> <span class="small">foydaning ${Math.round(pay / prof * 100)}%</span>`; };
+    $('pzFin').innerHTML = `<tr><td data-l="Variant"><b>Bank krediti</b></td><td data-l="Shariat"><span class="pz-tag pz-bad">Ribo (foiz)</span></td><td class="n num" data-l="Oylik to'lov">${fmt(bank)}</td><td class="n num" data-l="Ortiqcha">${fmt(bank * n - A)}</td><td data-l="Yomon ssenariyda">${cell(bank)}</td></tr>
+<tr><td data-l="Variant"><b>Murobaha</b><br><span class="small mut">Bank tovarni sotib olib, ustama bilan bo'lib-bo'lib sotadi</span></td><td data-l="Shariat"><span class="pz-tag pz-ok">Halol savdo</span></td><td class="n num" data-l="Oylik to'lov">${fmt(mur)}</td><td class="n num" data-l="Ortiqcha">${fmt(A * mk)}</td><td data-l="Yomon ssenariyda">${cell(mur)}</td></tr>
+<tr><td data-l="Variant"><b>Mushoraka</b><br><span class="small mut">Investor sherik bo'ladi, foyda va zarar bo'linadi</span></td><td data-l="Shariat"><span class="pz-tag pz-ok">Halol sheriklik</span></td><td class="n" data-l="Oylik to'lov">Foydaga bog'liq</td><td class="n" data-l="Ortiqcha">Qat'iy emas</td><td data-l="Yomon ssenariyda"><span class="pz-tag pz-ok">Moslashuvchan</span> <span class="small">yomon oyda to'lov kamayadi</span></td></tr>`;
+    $('pzFinNote').textContent = `Yomon ssenariyda (P10) oylik sof foyda ≈ ${fmt(prof)} so'm (haftalik P10 o'rtachasi × 4,33 × marja). To'lov foydaning 35% idan oshmasa, barqaror hisoblanadi.`;
+  }
+  function halScore() {
+    const c = [...el.querySelectorAll('.pz-hal')], n = c.filter(x => x.checked).length;
+    $('pzHal').innerHTML = `<span class="pz-tag ${n === c.length ? 'pz-ok' : n >= 3 ? 'pz-warn' : 'pz-bad'}">${n} / ${c.length}</span> ${n === c.length ? 'Barcha shartlar bajarilgan.' : "Belgilanmagan bandlarni ko'rib chiqing."}`;
+  }
+  function axisY(lo, hi, Y, L, W, Rr, n) {
+    let g = ''; for (let i = 0; i <= n; i++) { const v = lo + (hi - lo) * i / n, y = Y(v); g += `<line x1="${L}" x2="${W - Rr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--ink-3)">${(v / 1e6).toFixed(v < 1e7 ? 1 : 0)}</text>`; }
+    return g;
+  }
+  function drawFan() {
+    const s = $('pzFan'); if (!R || R.error) { s.innerHTML = ''; return; }
+    const W = s.clientWidth, H = s.clientHeight; if (!W || !H) return;
+    const sm = W < 520, hist = R.S.slice(sm ? -16 : -40), q = R.q, nh = hist.length, N = nh + q.length, L = sm ? 34 : 42, Rr = 10, T = 14, B = 28;
+    const all = [...hist.map(p => p.raw), ...q.map(o => o.p90), ...q.map(o => o.p10)], lo = Math.max(0, Math.min(...all) * .85), hi = Math.max(...all) * 1.04;
+    const X = i => L + i * (W - L - Rr) / (N - 1), Y = v => T + (hi - v) / (hi - lo) * (H - T - B), pts = [...hist, ...R.fut], cw = (W - L - Rr) / (N - 1);
+    let g = '';
+    pts.forEach((p, i) => { if (p.ram > 0) g += `<rect x="${X(i) - cw / 2}" y="${T}" width="${cw}" height="${H - T - B}" fill="var(--pz-ram)"/>`; });
+    g += axisY(lo, hi, Y, L, W, Rr, 4);
+    const i0 = nh - 1, v0 = hist[i0].raw, area = (a, b) => { let d = `M${X(i0)},${Y(v0)}`; q.forEach((o, h) => d += `L${X(nh + h)},${Y(o[a])}`); for (let h = q.length - 1; h >= 0; h--) d += `L${X(nh + h)},${Y(q[h][b])}`; return d + 'Z'; };
+    g += `<path d="${area('p90', 'p10')}" fill="var(--pz-b1)"/><path d="${area('p75', 'p25')}" fill="var(--pz-b2)"/>`;
+    g += `<line x1="${X(i0)}" x2="${X(i0)}" y1="${T}" y2="${H - B}" stroke="var(--ink-3)" stroke-dasharray="3 4"/><text x="${X(i0) + 6}" y="${T + 11}" font-size="11" fill="var(--ink-3)">Prognoz</text>`;
+    g += `<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${hist.map((p, i) => X(i) + ',' + Y(p.raw)).join(' ')}"/>`;
+    g += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.6" points="${X(i0)},${Y(v0)} ${q.map((o, h) => X(nh + h) + ',' + Y(o.p50)).join(' ')}"/>`;
+    pts.forEach((p, i) => { if (p.promo > 0) g += `<text x="${X(i)}" y="${H - B - 3}" text-anchor="middle" font-size="10" fill="var(--accent)">▲</text>`; });
+    const stp = Math.max(1, Math.ceil(N / (sm ? 5 : 10)));
+    for (let i = 0; i < N; i += stp) { const x = X(i); if (x + 18 > W) continue; g += `<text x="${x}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink-3)">${wlab(pts[i].t)}</text>`; }
+    g += `<line id="pzHv" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--red)" opacity="0"/><circle id="pzHc" r="4" fill="var(--red)" opacity="0"/>`;
+    s.innerHTML = g;
+    s.onpointermove = e => {
+      const bx = s.getBoundingClientRect(), i = clamp(Math.round((e.clientX - bx.left - L) / cw), 0, N - 1), x = X(i), hv = $('pzHv'), hc = $('pzHc');
+      hv.setAttribute('x1', x); hv.setAttribute('x2', x); hv.setAttribute('opacity', 1); hc.setAttribute('cx', x); hc.setAttribute('opacity', 1);
+      const p = pts[i], tags = (p.promo > 0 ? ' · aksiya haftasi' : '') + (p.ram > 0 ? ' · Ramazon' : '');
+      if (i < nh) { hc.setAttribute('cy', Y(p.raw)); $('pzRead').textContent = `${wlabY(p.t)} haftasi: haqiqiy sotuv ${fmt(p.raw)} so'm, ${p.orders} ta buyurtma${tags}`; }
+      else { const o = q[i - nh]; hc.setAttribute('cy', Y(o.p50)); $('pzRead').textContent = `${wlabY(p.t)} haftasi: bazaviy ${fmt(o.p50)} so'm · 80% oraliq ${fmt(o.p10)} – ${fmt(o.p90)}${tags}`; }
+    };
+    s.onpointerleave = () => { $('pzHv').setAttribute('opacity', 0); $('pzHc').setAttribute('opacity', 0); };
+  }
+  function drawBt() {
+    const s = $('pzBt'), W = s.clientWidth, H = s.clientHeight, b = R && !R.error && R.bt, hB = cfg.model.backtest_horizon;
+    $('pzBtIntro').textContent = `Oxirgi haftalarni yashirib, model ularni faqat oldingi tarixdan ${hB} hafta oldinga bashorat qildi (${cfg.model.backtest_origins} ta boshlanish nuqtasi). Keyin haqiqiy sotuv bilan solishtirildi.`;
+    if (!W || !H) return;
+    if (!b) { s.innerHTML = `<text x="8" y="28" fill="var(--ink-2)" font-size="13">Backtest uchun kamida ${cfg.model.min_train_weeks + hB} to'liq hafta kerak</text>`; $('pzBtNote').textContent = ''; return; }
+    const h = b.last.tr.slice(-12), act = [...h, ...b.last.te], N = act.length, nh = h.length, L = 34, Rr = 10, T = 10, B = 26;
+    const all = [...act.map(p => p.raw), ...b.last.q.map(o => o.p90), ...b.last.q.map(o => o.p10)], lo = Math.max(0, Math.min(...all) * .9), hi = Math.max(...all) * 1.04;
+    const X = i => L + i * (W - L - Rr) / (N - 1), Y = v => T + (hi - v) / (hi - lo) * (H - T - B), i0 = nh - 1, v0 = h[i0].raw;
+    let d = `M${X(i0)},${Y(v0)}`; b.last.q.forEach((o, k) => d += `L${X(nh + k)},${Y(o.p90)}`); for (let k = hB - 1; k >= 0; k--) d += `L${X(nh + k)},${Y(b.last.q[k].p10)}`;
+    let g = axisY(lo, hi, Y, L, W, Rr, 3) + `<path d="${d}Z" fill="var(--pz-b1)"/>`;
+    g += `<polyline fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-dasharray="6 4" points="${X(i0)},${Y(v0)} ${b.last.q.map((o, k) => X(nh + k) + ',' + Y(o.p50)).join(' ')}"/>`;
+    g += `<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${act.map((p, i) => X(i) + ',' + Y(p.raw)).join(' ')}"/>`;
+    for (let i = 0; i < N; i += 3) if (X(i) + 18 <= W) g += `<text x="${X(i)}" y="${H - 7}" text-anchor="middle" font-size="11" fill="var(--ink-3)">${wlab(act[i].t)}</text>`;
+    s.innerHTML = g;
+    $('pzBtNote').innerHTML = `<b>O'rtacha xato: ${(b.mape * 100).toFixed(1)}%</b> (1 hafta oldinga ${(b.byH[0] * 100).toFixed(0)}%, ${hB} hafta oldinga ${(b.byH[hB - 1] * 100).toFixed(0)}%). ${b.pts} ta tekshiruvning ${Math.round(b.cov * 100)}% ida haqiqiy sotuv 80% oraliq ichida bo'ldi${b.cov < .7 ? ': oraliq tor edi, shuning uchun kengaytirildi' : b.cov > .9 ? ': oraliq keng edi, shuning uchun toraytirildi' : ''}. Grafikda oxirgi sinov: qora chiziq haqiqiy, uzuq chiziq prognoz. Test tashqi omillarsiz, faqat tarix bilan.`;
+  }
+
+  const later = (() => { let tm = null; return (ms = 150) => { clearTimeout(tm); tm = setTimeout(go, ms); }; })();
+  el.querySelector('.pz-side').addEventListener('input', () => later());
+  el.querySelector('.pz-side').addEventListener('change', () => later());
+  $('pzRerun').onclick = () => { seed++; go(); };
+  $('pzReset').onclick = () => { SL.forEach(s => $('pz_' + s[0]).value = s[5]); go(); };
+  FIN.forEach(k => $('pzf_' + k).addEventListener('input', () => { finance(); save(); }));
+  el.querySelectorAll('.pz-hal').forEach(c => c.addEventListener('change', () => { halScore(); save(); }));
+  $('pzCopy').onclick = () => {
+    if (!R || R.error) return;
+    const t = [$('pzFind').textContent, $('pzSub').textContent, '', 'Ssenariylar:', ...[...$('pzScen').rows].map(r => '- ' + [...r.cells].map(c => c.textContent).join(' | ')),
+      '', 'Oyma-oy (P10 / P50 / P90):', ...R.months.map(m => `- ${MOF[m.m]} ${m.y}: ${fmt(m.p10)} / ${fmt(m.p50)} / ${fmt(m.p90)}`),
+      '', "Omillar ta'siri:", ...R.tor.map(t => `- ${NM[t.k]}: ${pct(t.v)}`), '', 'Tavsiyalar:', ...recs().map(([a, b]) => `- ${a}. ${b}`)].join('\n');
+    navigator.clipboard.writeText(t).then(() => $('pzCst').textContent = 'Nusxalandi', () => $('pzCst').textContent = "Nusxalab bo'lmadi");
+  };
+  if (root.ResizeObserver) { const ro = new ResizeObserver(() => { drawFan(); drawBt(); }); ro.observe($('pzFigW')); ro.observe($('pzBtW')); }
+  halScore(); go();
+}
+
+const api = {mount, run, series, fits, future, simulate, backtest, tornado, qset, rng, monthKey};
+if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Prognoz = api;
+})(typeof window !== 'undefined' ? window : globalThis);

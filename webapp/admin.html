@@ -917,6 +917,7 @@ body.kuryer-mode .kb-admin-only{display:none!important}
   <div class="tabs">
     <button class="tab active" data-view="dashboard">📊 Dashboard</button>
     <button class="tab" data-view="faollik">📈 Faollik</button>
+    <button class="tab" data-view="prognoz">🔮 Prognoz</button>
     <button class="tab" data-view="izohlar">💬 Izohlar</button>
     <button class="tab" data-view="mijozlar">🧑‍🤝‍🧑 Mijozlar</button>
     <button class="tab" data-view="order-costs">🧾 Buyurtma tannarxi</button>
@@ -1085,6 +1086,11 @@ body.kuryer-mode .kb-admin-only{display:none!important}
   </section>
 
   <!-- ===== ORDER COST REVIEW VIEW ===== -->
+  <!-- ===== PROGNOZ VIEW (webapp/prognoz.js) ===== -->
+  <section class="view" id="view-prognoz">
+    <div id="prognozRoot"><div class="empty" style="padding:18px">Yuklanmoqda…</div></div>
+  </section>
+
   <section class="view" id="view-faollik">
     <p class="hint" style="margin:0 0 6px">
       Bot va saytda odamlar nima qilyapti. Admin va do'kon akkauntlari hisobga olinmaydi, vaqt — Toshkent vaqti.
@@ -2959,7 +2965,7 @@ $('#dashCustomDateBtn').addEventListener('click', () => {
 });
 
 /* ===== tabs ===== */
-const VIEWS=['dashboard','faollik','izohlar','mijozlar','order-costs','courier','products','sets','promos','keto','bloggers','reklama','retention','expenses','pickup'];
+const VIEWS=['dashboard','faollik','prognoz','izohlar','mijozlar','order-costs','courier','products','sets','promos','keto','bloggers','reklama','retention','expenses','pickup'];
 function switchView(v){
   if(!VIEWS.includes(v))v='dashboard';
   if(!window.KURYER_MODE){
@@ -2975,6 +2981,7 @@ function switchView(v){
   if(v==='courier'){loadCourier();kbPollOn();}else{kbPollOff();}
   if(v==='dashboard'){loadDashboard();loadFaStrip();loadIzohStrip();loadAdStrip();}
   if(v==='faollik')loadFaollik();
+  if(v==='prognoz')loadPrognoz();
   if(v==='izohlar')loadIzohlar();
   if(v==='mijozlar')loadMijozlar();
   if(v==='order-costs')$('#orderCostId').focus();
@@ -4399,6 +4406,24 @@ async function loadFaActivity(){
   faColumns('#faHours',null,hrs.map(h=>({val:+h.users,cls:topH.includes(h.hour)?'top ev':'',tip:`${String(h.hour).padStart(2,'0')}:00 — ${h.users} odam, ${h.events} harakat`})));
   $('#faHoursAxis').innerHTML=['0','6','12','18','23'].map(x=>`<span>${x}:00</span>`).join('');
 }
+/* ===== 🔮 Prognoz: haftalik sotuv simulyatori (owner, 2026-12-06) =====
+   Matematika va ko'rinish webapp/prognoz.js da; bu yerda faqat bir marta
+   yuklab, ma'lumot bilan ishga tushiriladi. Sahifa yangilansa, ma'lumot ham. */
+let prognozMounted=false;
+async function loadPrognoz(){
+  if(prognozMounted)return;
+  const box=$('#prognozRoot');
+  try{
+    if(!window.Prognoz){
+      await new Promise((ok,no)=>{const s=document.createElement('script');s.src='/static/prognoz.js';
+        s.onload=ok;s.onerror=()=>no(new Error('prognoz.js yuklanmadi'));document.head.appendChild(s);});
+    }
+    const d=await api('/admin/api/forecast-history');
+    window.Prognoz.mount(box,d);
+    prognozMounted=true;
+  }catch(err){box.innerHTML=`<div class="empty" style="padding:18px">${esc(err.message)}</div>`;}
+}
+
 async function loadFaollik(){
   await Promise.all([
     loadFaSite().catch(e=>toast('⚠️ Sayt: '+e.message)),

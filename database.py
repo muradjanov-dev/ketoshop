@@ -4066,6 +4066,53 @@ async def get_daily_sales(period: str | dict = "30d", max_days: int = 90) -> lis
     return out
 
 
+async def get_weekly_sales() -> dict:
+    """Every Tashkent week (Monday start) from the first sale to now — the
+    history the «🔮 Prognoz» tab forecasts from (owner, 2026-12-06).
+
+    Same orders as «Buyurtma qiymati» (SALE_SQL on created_at), minus
+    source='test'. B2B and the internal accounts' own (non-manual, non-B2B)
+    orders are split out so the page can leave them out; manual and B2B
+    orders carry the admin's user_id, so they never count as internal.
+    Weeks without a sale are there with zeros. The current week is still
+    open and marked so: the model does not learn from a half week.
+    """
+    from datetime import datetime, timedelta, timezone
+    now_local = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=DISPLAY_TZ_OFFSET_HOURS)
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            f"""SELECT date_trunc('week', created_at + make_interval(hours => $1))::date AS week,
+                       COUNT(*) AS orders, COALESCE(SUM(total), 0) AS value,
+                       COALESCE(SUM(total) FILTER (WHERE source = 'b2b'), 0) AS b2b_value,
+                       COUNT(*) FILTER (WHERE source = 'b2b') AS b2b_orders,
+                       COALESCE(SUM(total) FILTER (
+                           WHERE COALESCE(source, '') NOT IN ('manual', 'b2b')
+                             AND user_id = ANY($2::bigint[])), 0) AS internal_value
+                  FROM orders
+                 WHERE {SALE_SQL} AND COALESCE(source, '') <> 'test'
+                 GROUP BY 1 ORDER BY 1""",
+            DISPLAY_TZ_OFFSET_HOURS, list(LEADERBOARD_EXCLUDED_USER_IDS))
+    this_week = (now_local - timedelta(days=now_local.weekday())).date()
+    by_week = {r["week"]: r for r in rows}
+    out = []
+    if by_week:
+        week = min(by_week)
+        while week <= this_week:
+            r = by_week.get(week)
+            out.append({
+                "week": week.isoformat(),
+                "orders": int(r["orders"]) if r else 0,
+                "value": int(r["value"] or 0) if r else 0,
+                "b2b_value": int(r["b2b_value"] or 0) if r else 0,
+                "b2b_orders": int(r["b2b_orders"]) if r else 0,
+                "internal_value": int(r["internal_value"] or 0) if r else 0,
+                "partial": week == this_week,
+            })
+            week += timedelta(days=7)
+    return {"weeks": out, "today": now_local.date().isoformat(),
+            "days_into_week": now_local.weekday() + 1}
+
+
 async def get_orders_by_region(period: str | dict = "all", top_products: int = 3) -> list[dict]:
     """Orders broken down by Uzbek region, busiest first.
 
