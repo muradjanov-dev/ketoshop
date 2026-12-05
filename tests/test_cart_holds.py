@@ -479,8 +479,13 @@ class WarningTimingTest(unittest.TestCase):
             first, _, _ = run(ac.build_reminder(ALI, 1, "uz"))
         self.assertIn("gacha siz uchun band", text)
         self.assertIn("sotuvga qaytadi", text)
-        self.assertIn("😊 <i>", first)                       # the 4 h reminder also says until when
-        self.assertIn("gacha siz uchun band", first)
+        self.assertIn("gacha siz uchun band turadi", first)   # the 4 h reminder also says until when
+        # Egasi, 2026-12-05: "muloyimroq bo'lsin" — iltimos ohangi, buyruq va undov yo'q.
+        for msg in (text, first):
+            self.assertIn("😊", msg)
+            self.assertIn("rasmiylashtirsangiz bo'ladi", msg)
+            self.assertNotIn("!", msg)
+            self.assertNotIn("rasmiylashtirmasangiz", msg)
 
 
 class HeldWaitlistTest(unittest.TestCase):

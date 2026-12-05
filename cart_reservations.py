@@ -102,19 +102,20 @@ def release_text(items: list[dict], lang: str) -> str:
     hours = database.RESERVE_HOURS
     # Egasi, 2026-12-04: "savat broni tugagan mijozlarga bron tugagani haqida muloyim xabar ber" —
     # buyruq ohangisiz (soft requests): avval bron tugagani, keyin nima qilsa bo'lishi.
+    # 2026-12-05: "muloyimroq bo'lsin" — iliq, minnatdor ohang.
     return "\n".join([
-        _t("🛒 <b>Savatingizdagi bron muddati tugadi</b>",
-           "🛒 <b>Бронь вашей корзины закончилась</b>", lang),
+        _t("🌿 <b>Savatingizdagi bron muddati tugadi</b>",
+           "🌿 <b>Бронь вашей корзины закончилась</b>", lang),
         "",
-        _t(f"Bu mahsulotlarni {hours} soat siz uchun saqlab turgan edik:",
-           f"Эти товары мы {hours} ч держали для вас:", lang),
+        _t(f"Bu mahsulotlarni {hours} soat davomida siz uchun ehtiyotlab saqlab turdik:",
+           f"Эти товары мы бережно держали для вас {hours} ч:", lang),
         *lines,
         "",
-        _t("Bron tugagani uchun ular sotuvga qaytarildi — endi boshqa xaridorlarga ham ko'rinadi. "
-           f"Hali kerak bo'lsa, savatga qayta qo'shsangiz bo'ladi: omborda bo'lsa, yana {hours} soat siz uchun "
+        _t("Bron tugagani uchun ular sotuvga qaytarildi. "
+           f"Hali kerak bo'lsa, savatga qayta qo'shsangiz bo'ladi — omborda bo'lsa, yana {hours} soat siz uchun "
            "saqlab qo'yamiz 😊",
-           "Бронь закончилась, поэтому они вернулись в продажу и снова доступны другим покупателям. "
-           f"Если ещё нужны, можно добавить их в корзину снова: если они есть на складе, снова закрепим "
+           "Бронь закончилась, поэтому они вернулись в продажу. "
+           f"Если ещё нужны, их можно снова добавить в корзину — если они есть на складе, мы снова закрепим "
            f"их за вами на {hours} ч 😊", lang),
         "",
         _t("Buyurtma bergan yoki to'lov qilgan bo'lsangiz, xavotir olmang — buyurtmangiz o'z joyida. "
