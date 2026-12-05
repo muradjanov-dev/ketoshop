@@ -141,31 +141,33 @@ async def build_reminder(user_id: int, stage: int, lang: str) -> tuple[str, Inli
     if len(lines) > MAX_LINES:
         shown.append(_t(f"… va yana {len(lines) - MAX_LINES} ta", f"… и ещё {len(lines) - MAX_LINES}", lang))
 
+    # Egasi, 2026-12-05: "muloyimroq bo'lsin" — eslatma iltimos va g'amxo'rlik ohangida, shoshiltirmasdan.
     if stage != WARN_STAGE:
-        head = _t("🛒 <b>Savatingiz Sizni kutyapti!</b>",
-                  "🛒 <b>Ваша корзина ждёт вас!</b>", lang)
-        intro = _t("Tanlagan mahsulotlaringizni savatda saqlab qo'ydik:",
-                   "Мы сохранили выбранные вами товары:", lang)
-        push = _t("Buyurtma 1 daqiqada rasmiylashtiriladi 👇",
-                  "Заказ оформляется за 1 минуту 👇", lang)
+        head = _t("🛒 <b>Tanlagan mahsulotlaringiz savatda sizni kutib turibdi</b> 😊",
+                  "🛒 <b>Выбранные вами товары ждут вас в корзине</b> 😊", lang)
+        intro = _t("Ularni siz uchun ehtiyotlab saqlab turibmiz:",
+                   "Мы бережно сохранили их для вас:", lang)
+        push = _t("Qulay bo'lsa, buyurtmani bir daqiqada rasmiylashtirsangiz bo'ladi 👇",
+                  "Если вам удобно, заказ можно оформить за минуту 👇", lang)
         until = await database.cart_hold_until(user_id)
         if until:
             import cart_reservations
             when = cart_reservations.hold_end_text(until, "ru" if lang == "ru" else "uz")
-            head += "\n" + _t(f"😊 <i>{when} gacha siz uchun band</i>", f"😊 <i>закреплена за вами до {when}</i>", lang)
+            head += "\n" + _t(f"<i>{when} gacha siz uchun band turadi</i>",
+                              f"<i>Они закреплены за вами до {when}</i>", lang)
     else:
         until = await database.cart_hold_until(user_id)
         if until:
             # The warning before the hold ends (Savat broni).
             import cart_reservations
             when = cart_reservations.hold_end_text(until, "ru" if lang == "ru" else "uz")
-            head = _t(f"⏳ <b>Savatingiz {when} gacha siz uchun band</b>",
-                      f"⏳ <b>Ваша корзина закреплена за вами до {when}</b>", lang)
+            head = _t(f"🌿 <b>Eslatib qo'yamiz: savatingiz {when} gacha siz uchun band</b>",
+                      f"🌿 <b>Напоминаем: корзина закреплена за вами до {when}</b>", lang)
             intro = _t("Savatingizda:", "В корзине:", lang)
-            push = _t("Shu vaqtgacha rasmiylashtirmasangiz, bu mahsulotlar boshqa xaridorlar uchun "
-                      "sotuvga qaytadi. Buyurtma bir necha bosishda 👇",
-                      "Если не оформить заказ до этого времени, товары вернутся в продажу для других "
-                      "покупателей. Оформление — в пару нажатий 👇", lang)
+            push = _t("Shu vaqtdan keyin bron tugab, mahsulotlar sotuvga qaytadi. Hali kerak bo'lsa, "
+                      "bir necha bosishda rasmiylashtirsangiz bo'ladi 😊 👇",
+                      "После этого бронь закончится, и товары вернутся в продажу. Если они ещё нужны, "
+                      "заказ можно оформить в пару нажатий 😊 👇", lang)
         else:
             head = _t("🛒 <b>Savatingizdagi mahsulotlar shu yerda turibdi</b>",
                       "🛒 <b>Товары по-прежнему в вашей корзине</b>", lang)
