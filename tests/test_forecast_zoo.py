@@ -53,9 +53,14 @@ class ZooTest(unittest.TestCase):
         data = synth(weeks=34)
         res = fe.run(data, {**fe.DEFAULT_P, "rad": "uz"}, 1, paths=200)
         zoo = fz.evaluate(data, res, [])
-        self.assertEqual(len(zoo["leaderboard"]), len(fz.BASE) + len(fz.ENS))
+        self.assertGreaterEqual(len(zoo["leaderboard"]), len(fz.BASE) + len(fz.ENS))
+        models = {r["model"] for r in zoo["leaderboard"]}
+        # no driver is thrown out: each candidate is its own model, plus all of them together
+        self.assertIn("regA_all", models)
+        self.assertTrue({"drv_" + k for k in res["sel"]["cands"]} <= models)
+        self.assertTrue(all(r["weight"] > 0 for r in zoo["leaderboard"] if r["model"] not in fz.ENS and r["score"]))
         self.assertTrue(all(r["bt_mape"] is not None for r in zoo["leaderboard"]))
-        self.assertEqual(set(zoo["future"]), set(fz.BASE + fz.ENS))
+        self.assertEqual(set(zoo["future"]), models)
         self.assertTrue(all(len(v) == 26 and all(x > 0 for x in v) for v in zoo["future"].values()))
         if zoo["chosen"] == "production":
             self.assertEqual(zoo["zoo_shift"], {})
