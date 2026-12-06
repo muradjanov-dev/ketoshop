@@ -43,8 +43,8 @@ QAT'IY QOIDALAR:
   e'tibor 4 haftalikka" deb ochiq ayt.
 - Markdown belgilarisiz oddiy matn, quyidagi bo'limlar (sarlavhalar aynan shunday):
 📌 Qisqacha
-📈 Ehtimollar (4 hafta va 3 oy)
-✅ Nimaga asoslangan
+📈 Ehtimollar (3 kun, 4 hafta va 3 oy — "keyingi_3_kun" bo'lsa uni ham)
+✅ Nimaga asoslangan ("buyurtmalar_soni_va_chek" bo'lsa: o'sish xaridor ko'payganidanmi yoki chek kattalashganidanmi)
 ⚠️ Xavflar
 🎯 Nimaga e'tibor berish kerak (qaysi mahsulotlar va qaysi jihatlar biznesni o'stiradi — har biri fakt va ehtimol bilan, "osish_nuqtalari" va "ichki_tizimlar" dan)
 💡 Imkoniyatlar (nosog'lom ovqat zararlari haqidagi yangiliklardan kanal posti va reklama g'oyalari ham)
@@ -100,6 +100,22 @@ def build_input(res: dict, data: dict, tuning: dict, extra: dict) -> dict:
         out["raqobatchilar"] = {"soni": len(comps), "eng_faollari": [
             {"kanal": c.get("title") or c.get("username"), "obunachi": c.get("subscribers"), "aksiya_postlari_4_hafta": c.get("promo_4w") or 0}
             for c in sorted(comps, key=lambda c: c.get("promo_4w") or 0, reverse=True)[:5]]}
+    d3 = tuning.get("d3") or {}
+    if d3.get("ready"):
+        out["keyingi_3_kun"] = {"bazaviy_mln": _r(d3["p50"] / 1e6), "yomon_P10_mln": _r(d3["p10"] / 1e6), "yaxshi_P90_mln": _r(d3["p90"] / 1e6),
+                                "oxirgi_3_kun_mln": _r(d3["last3"] / 1e6), "eng_yaxshi_model": d3.get("best_name"),
+                                "model_xatosi_foiz": _r((d3["leaderboard"][0].get("score") or 0) * 100)}
+    try:
+        import forecast_split
+        sp = forecast_split.decompose(data.get("weeks") or [])
+    except Exception:
+        sp = {}
+    if sp.get("ready"):
+        out["buyurtmalar_soni_va_chek"] = {
+            "chakana_buyurtmalar_oxirgi_4_hafta": sp["orders_last4"], "chakana_buyurtmalar_oldingi_4_hafta": sp["orders_prev4"],
+            "ortacha_chek_oxirgi_ming": _r((sp["aov_last4"] or 0) / 1e3, 0), "ortacha_chek_oldingi_ming": _r((sp["aov_prev4"] or 0) / 1e3, 0),
+            "osish_buyurtmalar_sonidan_mln": _r((sp.get("delta_from_orders") or 0) / 1e6), "osish_chekdan_mln": _r((sp.get("delta_from_aov") or 0) / 1e6),
+            "katta_buyurtmalar_ozgarishi_mln": _r((sp.get("delta_from_large") or 0) / 1e6), "katta_buyurtmalar_ulushi_foiz": round(sp["large_share"] * 100)}
     ia = extra.get("internal") or {}
     if ia.get("growth_points"):
         out["osish_nuqtalari"] = [{"nima": g["title"], "fakt": g["fact"], "ehtimol_foiz": round(g["p"] * 100),

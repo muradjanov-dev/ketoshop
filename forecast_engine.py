@@ -768,6 +768,11 @@ async def daily_run(today: date | None = None) -> dict:
                 res = await asyncio.to_thread(run, data, DEFAULT_P, 1)
         except Exception:
             logger.warning("forecast zoo failed", exc_info=True)
+    try:  # ⏱ 3 kunlik prognoz va har kungi jonli tekshiruv (forecast_3d.py)
+        import forecast_3d
+        tuning["d3"] = await forecast_3d.run(store=True)
+    except Exception:
+        logger.warning("forecast 3d failed", exc_info=True)
     snap = 0
     if not res.get("error"):
         async with database.pool.acquire() as conn:

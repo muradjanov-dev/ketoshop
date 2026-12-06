@@ -328,6 +328,15 @@ async def weekly_extras(conn, first_week: date, this_week: date) -> dict:
                 out[r["week"]]["fx_" + r["ccy"].lower()] = round(float(r["rate"]), 4)
     except Exception:
         logger.warning("forecast extras: fx unavailable", exc_info=True)
+    try:  # 🧩 chakana va katta buyurtmalar (forecast_split.py)
+        import forecast_split
+        cfg = json.loads((__import__("pathlib").Path(__file__).parent / "forecast_config.json").read_text(encoding="utf-8"))
+        days = await forecast_split.daily(conn, forecast_split.threshold(cfg))
+        for wk, v in forecast_split.weekly(days).items():
+            if wk in out:
+                out[wk].update(v)
+    except Exception:
+        logger.warning("forecast extras: split unavailable", exc_info=True)
     try:
         import channel_discovery
         await channel_discovery.ensure_tables()

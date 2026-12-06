@@ -1515,6 +1515,14 @@ async def api_forecast_history(request: web.Request):
     data["channels"] = await channel_discovery.for_panel()
     import tg_account
     data["channels"]["tg_account"] = await tg_account.status()
+    try:  # ⏱ 3 kunlik prognoz va 🧩 buyurtmalar soni × o'rtacha chek (faqat o'qiydi)
+        import forecast_3d
+        import forecast_split
+        data["d3"] = await forecast_3d.run(store=False)
+        data["split"] = forecast_split.decompose(data["weeks"])
+    except Exception as exc:
+        logger.warning("3d/split failed: %s", exc)
+        data["d3"], data["split"] = {"error": str(exc)}, {"ready": False}
     try:  # 🏭 ichki tizimlar va 🎯 o'sish nuqtalari — har ochilganda yangidan (faqat o'qiydi)
         import internal_analytics
         data["internal"] = await internal_analytics.run()
