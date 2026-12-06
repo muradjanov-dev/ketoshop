@@ -39,6 +39,7 @@ import json
 import logging
 import os
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 import aiohttp
@@ -101,6 +102,7 @@ RECHECK_KEY_H = "meta_comments_recheck_2026_11_27h"
 # 2026-12-02 (egasi: "ai pulimiz tugab ko'p xabarlar javobsiz qolipti ... hamma javobsizlarga javob ber"): AI to'xtagan
 # va kartochkada qolib ketgan hamma ochiq izoh qayta ko'riladi.
 RECHECK_KEY_I = "meta_comments_recheck_2026_12_02i"
+AUTHORLESS_KEY = "meta_comments_authorless_2026_12_07"   # o'z javoblarimizni bir marta yopish
 MAX_ADS = 100
 TEXT_MAX = 1500
 REPLY_MAX = 900                       # Instagram izohi ~2200 belgi; javob qisqa
@@ -223,8 +225,14 @@ async def identity(session: aiohttp.ClientSession, force: bool = False,
 def is_own(c: dict, ident: dict) -> bool:
     """Bizning hisobdan yozilganmi. Webhook'da Instagram hisob id si entry.id
     da keladi (account_id) — token ishlamay qolsa ham o'z javobimiz kartochka
-    bo'lib qaytmaydi."""
+    bo'lib qaytmaydi.
+
+    2026-12-07: Instagram bizning javoblarimizni ro'yxatda MUALLIFSIZ (from ham, username ham yo'q) qaytaradi —
+    ular "yangi izoh" bo'lib, AI o'z javobiga javob yozib pul sarflardi (bir kechada 1499 so'rov). Muallifsiz
+    izohga baribir javob yozib bo'lmaydi — o'zimizniki deb hisoblaymiz."""
     sender = str(c.get("from_id") or "")
+    if c.get("platform") == "ig" and not sender and not (c.get("username") or "").strip():
+        return True
     if c.get("platform") == "fb":
         return sender == PAGE_ID
     ours = {i for i in (ident.get("ig_id"), c.get("account_id")) if i}
@@ -576,10 +584,10 @@ async def auto_send(bot: Bot | None, key: int, delay: float | None = None, notif
     except GraphError as e:
         await database.claim_meta_comment(key, ("sending",), "new")
         if guarded(e):
-            # Instagram himoyasi (tun / soatlik chegara / pauza) — keyingi aylanmada qayta.
-            # ai_confident NULL bo'lmasa catch_up uni ko'rmas va izoh abadiy javobsiz qolardi
-            # (2026-11-27: 21 ta izoh shunday qolib ketgan).
-            await database.update_meta_comment(key, ai_confident=None)
+            # Instagram himoyasi (tun / soatlik chegara / pauza) — keyingi aylanmada qayta YUBORILADI.
+            # 2026-12-07: avval ai_confident NULL qilinardi va catch_up AI ni qaytadan chaqirib, tayyor javobni
+            # yana pulga yozdirardi (har aylanishda). Endi javob saqlanadi, catch_up uni AI siz yuboradi
+            # (database.list_meta_comments_ready).
             return
         row = await database.update_meta_comment(key, note=f"❌ AI yubora olmadi: {e}")
         if notify:
@@ -715,6 +723,27 @@ async def retry_failed_once(bot: Bot | None) -> int:
 
 CATCH_UP_PARALLEL = 4
 _catch_lock = asyncio.Lock()
+# Sug'urta (2026-12-07): izohlar uchun AI loyihasi soatiga ko'pi bilan shuncha — har qanday kutilmagan sikl
+# ham pulni yeb qo'ymasin. Odatdagi oqim soatiga 5–30 ta.
+DRAFTS_PER_HOUR = 120
+_drafted: list[float] = []
+
+
+def draft_budget_left(now: float | None = None) -> int:
+    now = time.time() if now is None else now
+    _drafted[:] = [t for t in _drafted if now - t < 3600]
+    return DRAFTS_PER_HOUR - len(_drafted)
+
+
+async def resend_ready(bot: Bot | None, limit: int = 40) -> int:
+    """Tayyor javobi bor, lekin himoya sabab yuborilmagan izohlar — AI siz qayta yuborish."""
+    rows = await database.list_meta_comments_ready(limit)
+    for row in rows:
+        try:
+            await auto_send(bot, row["id"], delay=0, notify=False)
+        except Exception:
+            logger.exception("resend failed for %s", row.get("comment_id"))
+    return len(rows)
 
 
 async def catch_up(bot: Bot | None) -> dict:
@@ -730,11 +759,19 @@ async def catch_up(bot: Bot | None) -> dict:
         stats["guard"] = 1           # tun / pauza / soatlik chegara — AI'ni behuda chaqirmaymiz
         return stats
     async with _catch_lock:
+        try:
+            stats["resent"] = await resend_ready(bot)
+        except Exception:
+            logger.exception("comment resend failed")
         sem = asyncio.Semaphore(CATCH_UP_PARALLEL)
         tried: set[int] = set()
 
         async def one(row):
             async with sem:
+                if draft_budget_left() <= 0:
+                    stats["budget"] = stats.get("budget", 0) + 1
+                    return
+                _drafted.append(time.time())
                 try:
                     result = await route(bot, row, notify=False, wait=True)
                 except Exception:
@@ -1192,6 +1229,9 @@ async def scheduler_loop(bot: Bot) -> None:
             if await database.claim_release_notes(key):
                 n = await database.reset_meta_comments_open()
                 logger.info("comments: %d open comment(s) queued for a re-answer (%s)", n, key)
+        if await database.claim_release_notes(AUTHORLESS_KEY):
+            n = await database.skip_authorless_meta_comments()
+            logger.info("comments: %d authorless (our own) comment(s) closed (%s)", n, AUTHORLESS_KEY)
     except Exception:
         logger.exception("comments re-check reset failed")
     try:

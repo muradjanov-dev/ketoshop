@@ -129,7 +129,9 @@ class SafePaceTest(unittest.TestCase):
 class StuckCommentsTest(unittest.TestCase):
     """2026-11-27: himoya bloklagan izohlar va "sending"da qotganlar abadiy javobsiz qolardi."""
 
-    def test_guard_block_puts_the_comment_back_for_catch_up(self):
+    def test_guard_block_keeps_the_draft_for_a_resend(self):
+        # 2026-12-07: avval ai_confident=None qilinib, AI har aylanishda javobni qaytadan (pulga) yozardi.
+        # Endi javob saqlanadi va catch_up uni AI siz qayta yuboradi (resend_ready).
         import database
         row = {"id": 5, "status": "new", "ai_draft": "Javob", "text": "narxi?", "platform": "ig",
                "comment_id": "c5"}
@@ -144,7 +146,7 @@ class StuckCommentsTest(unittest.TestCase):
                 patch.object(database, "update_meta_comment", update), \
                 patch.object(mc, "send_cards", AsyncMock()) as cards:
             _run(mc.auto_send(None, 5, delay=0))
-        update.assert_awaited_once_with(5, ai_confident=None)
+        update.assert_not_awaited()
         cards.assert_not_awaited()
 
     def test_catch_up_waits_while_writing_is_not_allowed(self):
