@@ -264,6 +264,24 @@ class ProductMediaTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(self.sent()), want_count)
                 self.assertEqual(self.sent()[0].caption, text if want_count == 1 else None)
 
+    async def test_long_text_replies_to_its_photo(self):
+        """Owner, 2026-12-06: the text part replies to the photo part — one card."""
+        self.session.requests.clear()
+        text = "<b>" + "a" * 1500 + "</b>"
+        await product_card.send_product_message(self.bot, 7, product(), text, None)
+        photo, message = self.sent()
+        self.assertIsInstance(photo, SendPhoto)
+        self.assertIsNone(photo.caption)
+        self.assertIsInstance(message, SendMessage)
+        self.assertEqual(message.reply_parameters.message_id, 1)          # the photo's message id
+        self.assertTrue(message.reply_parameters.allow_sending_without_reply)
+
+    async def test_no_photo_no_reply(self):
+        self.session.requests.clear()
+        await product_card.send_product_message(self.bot, 7, product(image_url=None), "x" * 1500, None)
+        (message,) = self.sent()
+        self.assertIsNone(message.reply_parameters)
+
     async def test_message_boundary_counts_entities_after_html_parsing(self):
         for count, want_count in ((4096, 1), (4097, 2)):
             with self.subTest(count=count):
