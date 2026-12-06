@@ -1003,9 +1003,60 @@ async def _catalog_text() -> str:
     return text
 
 
+# ───────────── kesh buzilmasin (egasi, 2026-12-06: "ai o'qitsak ham keshdan o'qisin") ─────────────
+# Katalog, aksiya va o'rgatilgan bilimlar (_dynamic_block) promptda qoidalardan keyin, suhbat tarixidan OLDIN
+# turadi. Ular o'zgarsa (narx, qoldiq, /ai_orgat), avval har ochiq suhbatning butun tarixi keshdan chiqib, to'liq
+# narxda qayta o'qilardi. Endi suhbat boshlanganda blok "qotiriladi"; keyingi o'zgarishlar shu suhbatga qisqa
+# "yangilanish" qatori bo'lib, mijoz xabari bilan birga boradi — prefiks o'zgarmaydi, kesh buzilmaydi. Yangi
+# suhbatlar yangi blokni oladi. Farq juda katta bo'lsa (DELTA_MAX_CHARS) — bir marta yangilaymiz.
+DELTA_MAX_CHARS = 3000
+CACHE_BUCKETS = 4        # mijozlar 4 ta kesh kalitida: yuk oshganda ham bitta serverga tiqilmaydi
+
+
+def dynamic_delta(old: str, new: str) -> str | None:
+    """Eski va yangi blok farqi — modelga qisqa yangilanish. Bo'sh: farq yo'q; None: juda katta."""
+    if old == new:
+        return ""
+    old_lines, new_lines = old.splitlines(), new.splitlines()
+    old_set, new_set = set(old_lines), set(new_lines)
+    gone = [l for l in old_lines if l.strip() and l not in new_set]
+    added = [l for l in new_lines if l.strip() and l not in old_set]
+    if not gone and not added:
+        return ""
+    parts = ["[DO'KON MA'LUMOTI YANGILANDI — tizimdagi KATALOG / AKSIYA / BILIMLAR dan shu qatorlar USTUN:"]
+    if gone:
+        parts.append("Endi amal qilmaydi (o'chdi yoki o'zgardi):\n" + "\n".join(f"- {l}" for l in gone))
+    if added:
+        parts.append("Yangi yoki o'zgargan holi:\n" + "\n".join(f"+ {l}" for l in added))
+    note = "\n".join(parts) + "]"
+    return None if len(note) > DELTA_MAX_CHARS else note
+
+
+def _pin_dynamic(state: dict, catalog: str, user: str | None) -> tuple[str, str | None]:
+    """(promptga boradigan blok, mijoz xabari [+ yangilanish]). Suhbat davomida blok o'zgarmaydi."""
+    fresh = (not (state.get("prev_id") or state.get("contents") or state.get("messages"))
+             or int(state.get("turns") or 0) >= ai_provider.OPENAI_CHAIN_LIMIT)
+    if fresh or "dyn" not in state:
+        state["dyn"] = state["dyn_told"] = catalog
+        return catalog, user
+    if user is None:                          # vosita natijasi — yangilanish keyingi xabarda aytiladi
+        return state["dyn"], user
+    note = dynamic_delta(state.get("dyn_told") or state["dyn"], catalog)
+    if note is None:                          # juda ko'p o'zgardi — bir marta to'liq yangilaymiz
+        state["dyn"] = state["dyn_told"] = catalog
+        return catalog, user
+    if note:
+        state["dyn_told"] = catalog
+        user = f"{note}\n\n{user}"
+    return state["dyn"], user
+
+
 async def _step(state: dict, rules: str, catalog: str, tools, **kwargs):
     """PROVIDER.step + sarfni bazaga yozish. Hisob yozilmay qolsa ham suhbat
     to'xtamasin — xarajat statistikasi javobdan muhim emas."""
+    catalog, user = _pin_dynamic(state, catalog, kwargs.get("user"))
+    if "user" in kwargs:
+        kwargs["user"] = user
     try:
         turn = await PROVIDER.step(state, rules, catalog, tools, **kwargs)
     except Exception as exc:
@@ -3362,6 +3413,7 @@ async def _respond(bot: Bot, message: Message, user_text: str, tools=None) -> st
     session = _session(user_id)
     session["last"] = time.time()
     state = session.setdefault("ai", {})
+    state.setdefault("cache_key", f"ketoshop-sotuv-{user_id % CACHE_BUCKETS}")
     session["turns"] = int(session.get("turns") or 0) + 1
     if not session.get("profiled"):
         session["profiled"] = True

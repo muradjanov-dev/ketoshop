@@ -848,10 +848,11 @@ async def ask_ai(instructions: str, user: str) -> dict | None:
     if _openai_client is None or _openai_client[0] != key:
         _openai_client = (key, openai.AsyncOpenAI(api_key=key, timeout=60.0, max_retries=2))
     try:
-        resp = await _openai_client[1].responses.create(
+        resp = await ai_provider.create_cached(
+            _openai_client[1], "ketoshop-direct",
             model=model, instructions=instructions,
             input=[{"role": "user", "content": [{"type": "input_text", "text": user}]}],
-            reasoning={"effort": "low"}, max_output_tokens=MAX_TOKENS, prompt_cache_key="ketoshop-direct",
+            reasoning={"effort": "low"}, max_output_tokens=MAX_TOKENS,
             text={"format": {"type": "json_schema", "name": "direct_javob", "schema": SCHEMA, "strict": True}})
     except (openai.RateLimitError, openai.APIStatusError, openai.APIConnectionError) as e:
         logger.warning("ig direct AI error (%s): %s", model, e)

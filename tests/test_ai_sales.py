@@ -2158,7 +2158,8 @@ class AiGroupModeTest(_ProviderSwap):
         reply = _run(ai_sales._group_respond(self.CHAT, "Aziz", "bodom uni bormi?"))
         self.assertIn("botga", reply)
         self.assertIsNone(provider.calls[0]["tools"])     # guruhda savat/buyurtma yo'q
-        self.assertEqual(provider.calls[0]["state"], {})  # zanjirsiz — tarix to'lanmaydi
+        # zanjirsiz — tarix to'lanmaydi (holatda faqat qotirilgan katalog bor, 2026-12-06)
+        self.assertFalse({"prev_id", "messages", "contents"} & set(provider.calls[0]["state"]))
         self.assertIn("SOTUV JOYI EMAS", provider.calls[0]["rules"])
 
     def test_skip_means_silence(self):

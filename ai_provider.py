@@ -88,6 +88,36 @@ def estimate_cost(model: str, input_tokens: int, cached_tokens: int, output_toke
 # tokeni bo'lib hisoblanadi. Savdo suhbati qisqa, lekin cheksiz qolmasin.
 OPENAI_CHAIN_LIMIT = 60
 
+# ───────────────────────── kesh (egasi, 2026-12-06) ─────────────────────────
+# "o'zgarish kiritilsa ham keyinchalik kesh buzilib ketmasin ... har qanday o'zgarish qilib ai o'qitsak ham
+# keshdan maksimal arzon uslubda o'qisin". Oddiy kesh 5–10 daqiqa jimlikdan keyin o'chadi: mijoz 15 daqiqadan
+# keyin yozsa, butun suhbat to'liq narxda qayta o'qilardi. prompt_cache_retention="24h" — prefiks bir sutka
+# saqlanadi (narxi o'sha). Model yoki API qabul qilmasa — bir marta ogohlantirib, usiz davom etamiz.
+CACHE_RETENTION = os.getenv("AI_CACHE_RETENTION", "24h").strip()
+_retention_ok = True
+
+
+def cache_args(key: str) -> dict:
+    """responses.create ga: kesh kaliti va (iloji bo'lsa) 24 soatlik saqlash."""
+    out = {"prompt_cache_key": key}
+    if _retention_ok and CACHE_RETENTION:
+        out["extra_body"] = {"prompt_cache_retention": CACHE_RETENTION}
+    return out
+
+
+async def create_cached(client, key: str, **kwargs):
+    """client.responses.create + cache_args. "prompt_cache_retention" rad etilsa — o'chirib, qayta yuboradi
+    (suhbat hech qachon kesh sozlamasi sababli to'xtamaydi)."""
+    global _retention_ok
+    try:
+        return await client.responses.create(**kwargs, **cache_args(key))
+    except Exception as exc:
+        if _retention_ok and "prompt_cache_retention" in str(exc):
+            _retention_ok = False
+            logger.warning("prompt_cache_retention rejected — continuing with the default cache: %s", exc)
+            return await client.responses.create(**kwargs, **cache_args(key))
+        raise
+
 
 @dataclass
 class ToolCall:
@@ -284,16 +314,16 @@ class OpenAIProvider:
             "input": items,
             "reasoning": {"effort": self.effort},
             "max_output_tokens": max_tokens,
-            # Kesh (egasi, 2026-11-28: "keshdan ol qulay bo'lsa va arzon bo'lsa") — bir xil qoidalar va
-            # katalog prefiksi bitta kesh kalitida: qayta o'qilgan tokenlar ~20 barobar arzon.
-            "prompt_cache_key": "ketoshop-sotuv",
         }
         if tools:
             kwargs["tools"] = self.render_tools(tools)
         if state.get("prev_id"):
             kwargs["previous_response_id"] = state["prev_id"]
 
-        response = await self._get_client().responses.create(**kwargs)
+        # Kesh (egasi, 2026-11-28 / 12-06): bir xil qoidalar va katalog prefiksi kesh kalitida, 24 soat.
+        # Kalit — suhbat holatida (ai_sales: mijozlar bir necha guruhga bo'lingan, yuk ko'payganda ham
+        # har guruh o'z serverida issiq turadi).
+        response = await create_cached(self._get_client(), state.get("cache_key") or "ketoshop-sotuv", **kwargs)
         state["prev_id"] = response.id
         state["turns"] = state.get("turns", 0) + 1
 

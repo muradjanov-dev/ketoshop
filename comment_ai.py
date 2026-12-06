@@ -829,11 +829,11 @@ async def _ask_openai(key: str, model: str, instructions: str, user: str, effort
     if image:
         content.append({"type": "input_image", "image_url": image, "detail": "low"})
     try:
-        resp = await client.responses.create(
+        resp = await ai_provider.create_cached(
+            client, "ketoshop-izoh" if schema is None else "ketoshop-izoh-qayta",
             model=model, instructions=instructions,
             input=[{"role": "user", "content": content}],
             reasoning={"effort": effort}, max_output_tokens=MAX_TOKENS,
-            prompt_cache_key="ketoshop-izoh" if schema is None else "ketoshop-izoh-qayta",
             text={"format": {"type": "json_schema", "name": "izoh_javob" if schema is None else "izoh_qayta",
                              "schema": schema or SCHEMA, "strict": True}},
         )
