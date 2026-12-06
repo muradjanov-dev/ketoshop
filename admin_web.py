@@ -1513,6 +1513,8 @@ async def api_forecast_history(request: web.Request):
     data["campaigns"] = await forecast_data.campaigns()
     import channel_discovery
     data["channels"] = await channel_discovery.for_panel()
+    import tg_account
+    data["channels"]["tg_account"] = await tg_account.status()
     try:  # 🏭 ichki tizimlar va 🎯 o'sish nuqtalari — har ochilganda yangidan (faqat o'qiydi)
         import internal_analytics
         data["internal"] = await internal_analytics.run()
@@ -1557,6 +1559,46 @@ async def api_market_signal_status(request: web.Request):
     if not await market_signals.set_status(int(request.match_info["id"]), status):
         return _json({"error": "Signal topilmadi"}, status=404)
     return _json({"ok": True, "status": status})
+
+
+@require_auth
+async def api_tg_account(request: web.Request):
+    """GET /admin/api/tg-account — 📡 kanal qidirish uchun ulangan Telegram akkaunt holati (sirlar qaytmaydi)."""
+    import tg_account
+    return _json(await tg_account.status())
+
+
+@require_auth
+async def api_tg_account_start(request: web.Request):
+    """POST /admin/api/tg-account/start {api_id, api_hash, phone} — Telegram kod yuboradi (o'sha akkaunt ilovasiga)."""
+    import tg_account
+    b = await _body(request)
+    try:
+        return _json(await tg_account.start_login(b.get("api_id"), str(b.get("api_hash") or ""), str(b.get("phone") or "")))
+    except ValueError as exc:
+        return _json({"error": str(exc)}, status=400)
+    except Exception as exc:
+        logger.warning("tg account start failed: %s", exc)
+        return _json({"error": f"Telegram javob bermadi: {type(exc).__name__}"}, status=502)
+
+
+@require_auth
+async def api_tg_account_code(request: web.Request):
+    """POST /admin/api/tg-account/code {code, password?} — ulash; sessiya shifrlangan holda saqlanadi."""
+    import tg_account
+    b = await _body(request)
+    try:
+        return _json(await tg_account.finish_login(str(b.get("code") or ""), b.get("password") or None))
+    except ValueError as exc:
+        return _json({"error": str(exc)}, status=400)
+
+
+@require_auth
+async def api_tg_account_logout(request: web.Request):
+    """POST /admin/api/tg-account/logout — akkauntni uzadi va sessiyani o'chiradi."""
+    import tg_account
+    await tg_account.cancel_login()
+    return _json({"ok": await tg_account.logout()})
 
 
 @require_auth
@@ -2853,6 +2895,10 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/order-gaps", api_order_gaps)
     app.router.add_get("/admin/api/forecast-history", api_forecast_history)
     app.router.add_post("/admin/api/forecast/daily-run", api_forecast_daily_run)
+    app.router.add_get("/admin/api/tg-account", api_tg_account)
+    app.router.add_post("/admin/api/tg-account/start", api_tg_account_start)
+    app.router.add_post("/admin/api/tg-account/code", api_tg_account_code)
+    app.router.add_post("/admin/api/tg-account/logout", api_tg_account_logout)
     app.router.add_post("/admin/api/channels/run", api_channels_run)
     app.router.add_post(r"/admin/api/channels/{username:[A-Za-z0-9_]+}", api_channel_set)
     app.router.add_post("/admin/api/market-signals/run", api_market_signals_run)

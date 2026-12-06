@@ -331,13 +331,37 @@ async def run_once(full: bool = True) -> dict:
                     await conn.execute("""INSERT INTO market_channels (username, discovered_from) VALUES ($1, $2)
                                           ON CONFLICT (username) DO NOTHING""", n, src)
             rep["seeds"] = len(seeds)
+            similar_to = [r["username"] for r in await conn.fetch(
+                """SELECT username FROM market_channels WHERE status = 'active' OR is_competitor
+                    ORDER BY is_competitor DESC, relevance DESC NULLS LAST LIMIT 200""")] if full else []
+        if full:
+            # 📡 Telegram API (alohida akkaunt ulangan bo'lsa, tg_account.py): qidiruv va "o'xshash kanallar".
+            try:
+                import tg_account
+                tg = await tg_account.discover(cfg.get("search_queries", []), similar_to, int(cfg.get("max_similar", 60)))
+                rep["tg_api"] = {k: tg[k] for k in ("connected", "searched", "similar_checked", "flood_wait", "error")}
+                rep["tg_api"]["found"] = len(tg["found"])
+                async with database.pool.acquire() as conn:
+                    for ch in tg["found"]:
+                        r = await conn.fetchrow(
+                            """INSERT INTO market_channels (username, discovered_from, mentions, title, subscribers) VALUES ($1, $2, 1, $3, $4)
+                               ON CONFLICT (username) DO UPDATE SET mentions = market_channels.mentions + 1,
+                                   subscribers = COALESCE(EXCLUDED.subscribers, market_channels.subscribers)
+                               RETURNING (xmax = 0) AS inserted""",
+                            ch["username"], ch["from"][:120], ch["title"][:300], ch["subscribers"])
+                        rep["new_candidates"] += 1 if r and r["inserted"] else 0
+            except Exception:
+                logger.warning("tg api discovery step failed", exc_info=True)
+        async with database.pool.acquire() as conn:
             # Faol kanallar + raqobatchilar — har kuni; nomzodlar — ko'p eslatilganlari birinchi.
             active = [] if not full else [r["username"] for r in await conn.fetch(
                 "SELECT username FROM market_channels WHERE status = 'active' OR is_competitor ORDER BY relevance DESC NULLS LAST LIMIT $1",
                 int(cfg.get("max_active", 1000)))]
             cands = [r["username"] for r in await conn.fetch(
                 """SELECT username FROM market_channels WHERE status = 'candidate' AND checked_at IS NULL
-                    ORDER BY COALESCE(discovered_from IN ('config', 'admin', 'o''z kanalimiz', 'bloger'), FALSE) DESC, mentions DESC, first_seen
+                    ORDER BY COALESCE(discovered_from IN ('config', 'admin', 'o''z kanalimiz', 'bloger')
+                                      OR discovered_from LIKE 'Telegram qidiruvi%' OR discovered_from LIKE 'o''xshash%', FALSE) DESC,
+                             mentions DESC, first_seen
                     LIMIT $1""", int(cfg.get("check_per_run", 400)))]
         targets = list(dict.fromkeys(active + cands))
         sem = asyncio.Semaphore(int(cfg.get("concurrency", 4)))
