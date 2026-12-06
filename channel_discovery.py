@@ -481,6 +481,13 @@ async def classify_and_activate(cfg: dict | None = None) -> dict:
                     s["username"], _now(), s["relevance"], s["category"], s["uz_audience"], s["competitor"], s["reason"])
         out["classified"] += len(scored)
     async with database.pool.acquire() as conn:
+        # O'z kanalimiz bozor signali ham, kuzatiladigan kanal ham emas (prod 06.12: uning postlari "tashqi signal" bo'lib qolgan edi).
+        from config import REQUIRED_CHANNEL_USERNAME
+        own = (REQUIRED_CHANNEL_USERNAME or "").lower()
+        if own:
+            await conn.execute("UPDATE market_channels SET status = 'own', is_competitor = FALSE WHERE username = $1", own)
+            await conn.execute("""UPDATE market_signals SET relevant = FALSE, note = 'O''z kanalimiz — tashqi signal emas'
+                                   WHERE source = $1 AND status = 'new'""", "Telegram @" + own)
         n_active = await conn.fetchval("SELECT COUNT(*) FROM market_channels WHERE status = 'active'")
         room = max(0, int(cfg.get("max_active", 1000)) - int(n_active or 0))
         res = await conn.fetch(

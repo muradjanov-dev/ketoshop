@@ -434,12 +434,27 @@ def origins(S, cfg, ex, sig, sig_effect=None):
 
 
 def point_mape(S, cfg, ex, sig, sig_effect=None):
-    e = m = 0
+    """Xato = WAPE (Σ|xato| / Σ haqiqiy) — prognoz.js pointMape bilan bir xil."""
+    e = d = 0
     for R in origins(S, cfg, ex, sig, sig_effect):
         for h, p in enumerate(R["te"]):
-            e += abs(p["v"] - math.exp(R["c"][h]["a"] + R["c"][h]["p"])) / p["v"]
-            m += 1
-    return e / m if m else None
+            e += abs(p["v"] - math.exp(R["c"][h]["a"] + R["c"][h]["p"]))
+            d += p["v"]
+    return e / d if d else None
+
+
+def point_parts(S, cfg, ex, sig):
+    """prognoz.js pointParts: backtest nuqtalarining ikki yarmi alohida (WAPE)."""
+    R = origins(S, cfg, ex, sig)
+    half = len(R) // 2
+    acc = [[0, 0], [0, 0]]
+    for i, r in enumerate(R):
+        for h, p in enumerate(r["te"]):
+            a = acc[0 if i < half else 1]
+            a[0] += abs(p["v"] - math.exp(r["c"][h]["a"] + r["c"][h]["p"]))
+            a[1] += p["v"]
+    d = acc[0][1] + acc[1][1]
+    return {"tot": (acc[0][0] + acc[1][0]) / d if d else None, "parts": [a[0] / a[1] if a[1] else None for a in acc]}
 
 
 def select(S, cfg, sig):
@@ -453,23 +468,25 @@ def select(S, cfg, sig):
         mu = _js_sum(v) / n
         if nz >= 8 and math.sqrt(_js_sum([(b - mu) ** 2 for b in v]) / n) > 1e-6:
             cands.append(k)
-    ex, base, tried = [], point_mape(S, cfg, [], sig), []
-    best = base
+    b0 = point_parts(S, cfg, [], sig)
+    ex, base, tried = [], b0["tot"], []
+    best = b0
     for rnd in range(2):
         pick = None
         for k in cands:
             if k in ex:
                 continue
-            m = point_mape(S, cfg, ex + [k], sig)
+            m = point_parts(S, cfg, ex + [k], sig)
+            stable = all(v is None or bp is None or v < bp for v, bp in zip(m["parts"], best["parts"]))
             if rnd == 0:
-                tried.append({"k": k, "mape": m})
-            if m < best * .97 and (pick is None or m < pick[1]):
+                tried.append({"k": k, "mape": m["tot"], "stable": stable})
+            if m["tot"] < best["tot"] * .97 and stable and (pick is None or m["tot"] < pick[1]["tot"]):
                 pick = (k, m)
         if not pick:
             break
         ex.append(pick[0])
         best = pick[1]
-    return {"ex": ex, "base": base, "best": best, "tried": tried, "cands": cands}
+    return {"ex": ex, "base": base, "best": best["tot"], "tried": tried, "cands": cands}
 
 
 def backtest(S, cfg, P, ex, sig):
@@ -477,16 +494,16 @@ def backtest(S, cfg, P, ex, sig):
     runs = origins(S, cfg, ex or [], sig or [])
     if not runs:
         return None
-    eA = eB = m = 0
+    eA = eB = d = 0
     for R in runs:
         for h, p in enumerate(R["te"]):
-            eA += abs(p["v"] - math.exp(R["c"][h]["a"] + R["c"][h]["p"])) / p["v"]
-            eB += abs(p["v"] - math.exp(R["c"][h]["b"] + R["c"][h]["p"])) / p["v"]
-            m += 1
-    eA, eB = max(.01, eA / m), max(.01, eB / m)
+            eA += abs(p["v"] - math.exp(R["c"][h]["a"] + R["c"][h]["p"]))
+            eB += abs(p["v"] - math.exp(R["c"][h]["b"] + R["c"][h]["p"]))
+            d += p["v"]
+    eA, eB = max(.01, eA / d), max(.01, eB / d)
     wA = (1 / eA) / (1 / eA + 1 / eB)
     P0 = {**P, **ZERO}
-    z, by_h, ape, cov = [], [0.0] * hB, 0, 0
+    z, by_h, by_hd, ape, ape_d, cov = [], [0.0] * hB, [0.0] * hB, 0, 0, 0
     for R in runs:
         paths = simulate(R["tr"], R["f"], cfg, P0, R["fut"], 400, 11 + R["o"], 1, wA)
         R["q"] = [qset([p[h] for p in paths]) for h in range(len(R["fut"]))]
@@ -498,14 +515,16 @@ def backtest(S, cfg, P, ex, sig):
             z.append(zz)
             if zz <= 1:
                 cov += 1
-            er = abs(p["v"] - q["p50"]) / p["v"]
+            er = abs(p["v"] - q["p50"])
             ape += er
+            ape_d += p["v"]
             by_h[h] += er
+            by_hd[h] += p["v"]
     pts = len(z)
     need = quant(sorted(z), .8)
     kk = clamp(need, .7, 2.5) if pts >= 24 else clamp(need, 1, 2.5)
-    return {"wA": wA, "eA": eA, "eB": eB, "mape": ape / pts, "cov": cov / pts, "pts": pts, "k": kk,
-            "origins": len(runs), "byH": [v / len(runs) for v in by_h]}
+    return {"wA": wA, "eA": eA, "eB": eB, "mape": ape / ape_d, "cov": cov / pts, "pts": pts, "k": kk,
+            "origins": len(runs), "byH": [v / dd if dd else 0 for v, dd in zip(by_h, by_hd)]}
 
 
 def run(data, P, seed=1, paths=None):
@@ -590,7 +609,7 @@ def live_stats(rows, today_week: str | None = None) -> dict:
         b = [r for r in pts if lo <= r["h"] <= hi]
         if not b:
             continue
-        by[name] = {"n": len(b), "mape": _js_sum([abs(r["actual"] - r["p50"]) / r["actual"] for r in b]) / len(b),
+        by[name] = {"n": len(b), "mape": _js_sum([abs(r["actual"] - r["p50"]) for r in b]) / _js_sum([r["actual"] for r in b]),
                     "coverage": sum(1 for r in b if r["p10"] <= r["actual"] <= r["p90"]) / len(b),
                     "bias": _js_sum([math.log(r["actual"] / r["p50"]) for r in b]) / len(b)}
     # Oraliq: k_used=1 bo'lgandagi "xom" kenglikka nisbatan kerakli k (har surat o'z k sini saqlaydi).

@@ -83,18 +83,20 @@ class AnalyseTest(unittest.TestCase):
     def test_probability_is_deterministic_and_needs_data(self):
         up = [1e6 * 1.1 ** i for i in range(12)]
         self.assertEqual(ia.growth_probability(up), ia.growth_probability(up))
-        self.assertGreater(ia.growth_probability(up)["p_up"], .8)
+        self.assertGreaterEqual(ia.growth_probability(up)["p_up"], .85)
         self.assertIsNone(ia.growth_probability([0, 0, 0, 0, 0, 1e6])["p_up"])
         down = list(reversed(up))
-        self.assertLess(ia.growth_probability(down)["p_up"], .2)
+        self.assertLessEqual(ia.growth_probability(down)["p_up"], .15)
         import math
         fe = __import__("forecast_engine")
         ps = []
-        for seed in range(5, 15):  # pure noise: on average about a coin flip, never near-certain
+        for seed in range(5, 45):  # pure noise: on average about a coin flip, never near-certain
             r = fe.rng(seed)
             ps.append(ia.growth_probability([1e6 * math.exp(0.15 * fe.gauss(r)) for _ in range(12)])["p_up"])
         self.assertTrue(.3 < sum(ps) / len(ps) < .7, ps)
-        self.assertLess(max(ps), .97)
+        self.assertLessEqual(max(ps), .9)
+        self.assertGreaterEqual(min(ps), .1)
+        self.assertLessEqual(sum(1 for p in ps if p >= .85 or p <= .15), 10)  # few strong claims on pure noise
 
     def test_empty(self):
         self.assertEqual(ia.analyse([], {}, {}, NOW), {"empty": True})
