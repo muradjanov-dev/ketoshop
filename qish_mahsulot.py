@@ -23,7 +23,7 @@ ITEMS: list[tuple[tuple[str, ...], str, str]] = [
     (("dolchin", "koritsa", "корица", "долчин"),
      "Issiq choy va bo'tqaga — isituvchi ziravor.",
      "В горячий чай и кашу — согревающая пряность."),
-    (("zig'ir", "зиғир", "льнян", "льна"),
+    (("zig'ir", "зиғир", "льнян", " льна"),       # " льна": not «миндальная», «натуральная»
      "Omega-3 va tola manbai — qishki menyu uchun.",
      "Источник омега-3 и клетчатки — для зимнего меню."),
     (("chia", "чиа"),
@@ -71,7 +71,7 @@ def _norm(text: str | None) -> str:
 
 def place(product: dict) -> int | None:
     """Ro'yxatdagi o'rni (0 — eng foydali) yoki None."""
-    hay = f"{_norm(product.get('name'))} {_norm(product.get('name_ru'))}"
+    hay = f" {_norm(product.get('name'))} {_norm(product.get('name_ru'))}"
     for i, (words, _uz, _ru) in enumerate(ITEMS):
         if any(w in hay for w in words):
             return i

@@ -27,6 +27,11 @@ class ListTest(unittest.TestCase):
         self.assertIsNotNone(qm.place(product(6, "Xandonpista pastasi 200gr")))
         for name in ("Bodom uni 1000gr", "Steviya 2 kg", "Kepakli bug'doy uni", "Glyutensiz spagetti Barilla"):
             self.assertIsNone(qm.place(product(9, name)), name)
+        # Russian names: «миндальная», «натуральная» hold "льна" but are not flax.
+        self.assertIsNone(qm.place(dict(product(9, "Bodom uni 1000gr"), name_ru="Миндальная мука 1000г")))
+        self.assertEqual(qm.place(dict(product(9, "Табиий ҳамиртуруш— закваска"), name_ru="Натуральная закваска")),
+                         len(qm.ITEMS) - 2)
+        self.assertEqual(qm.place(dict(product(9, "Urug'"), name_ru="Семена льна 600г")), 3)
 
     def test_line_in_the_buyers_language(self):
         p = product(1, "Lasos baliq tushonkasi 750ml")
