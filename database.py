@@ -9484,6 +9484,29 @@ async def meta_comment_open_breakdown() -> dict:
     return out
 
 
+async def list_meta_comments_ready(limit: int = 40) -> list[dict]:
+    """AI javobi tayyor (ishonchli), lekin Instagram himoyasi (tun / chegara) sabab hali yuborilmagan izohlar —
+    qayta yuborish uchun, AI ni qayta chaqirmasdan (2026-12-07)."""
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT * FROM meta_comments WHERE status = 'new' AND ai_confident IS TRUE "
+            "AND COALESCE(ai_draft, '') <> '' AND COALESCE(note, '') NOT LIKE '❌ AI yubora olmadi%' "
+            "ORDER BY COALESCE(created_at, received_at) LIMIT $1", limit)
+    return [_comment_row(r) for r in rows]
+
+
+async def skip_authorless_meta_comments() -> int:
+    """Muallifsiz (from_id ham, username ham yo'q) javobsiz izohlar — bizning o'z javoblarimiz, Instagram ularni
+    muallifsiz qaytaradi. Bir marta 'skipped' qilinadi (2026-12-07: 711 ta, AI o'ziga javob yozib pul sarflagan)."""
+    async with pool.acquire() as conn:
+        result = await conn.execute(
+            "UPDATE meta_comments SET status = 'skipped', ai_confident = FALSE, "
+            "note = 'O''z javobimiz (muallifsiz) — AI javob yozmaydi' "
+            "WHERE status IN ('new', 'pending') AND platform = 'ig' "
+            "AND COALESCE(from_id, '') = '' AND COALESCE(username, '') = ''")
+    return int(result.split()[-1]) if result else 0
+
+
 async def list_meta_comments_failed(limit: int = 200) -> list[dict]:
     """AI javobi bor, lekin Meta'ga yuborib bo'lmagan javobsiz izohlar."""
     async with pool.acquire() as conn:
