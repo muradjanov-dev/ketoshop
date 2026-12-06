@@ -41,7 +41,7 @@ class EffectTest(unittest.TestCase):
     def test_spike_after_post_is_found(self):
         post = T0 + timedelta(days=45, hours=6)
         e = pi.window_effect(hourly(spike_at=post, spike=3), post, 24)
-        self.assertEqual(e["weeks"], 4)
+        self.assertEqual((e["weeks"], e["days"]), (4, 7))
         self.assertGreater(e["lift"], .5)
         self.assertGreater(e["p_up"], .85)
 
@@ -49,6 +49,13 @@ class EffectTest(unittest.TestCase):
         ps = [pi.window_effect(hourly(seed=s), T0 + timedelta(days=45, hours=6), 24)["p_up"] for s in range(10, 30)]
         self.assertTrue(.3 < sum(ps) / len(ps) < .7, ps)
         self.assertLessEqual(max(ps), .9)
+
+    def test_business_growth_alone_is_not_a_post_effect(self):
+        # prod 06.12: sales grew ~60% in 4 weeks → every post looked "+60%, 90%". Growth without a spike must stay ~neutral.
+        r = fe.rng(7)
+        grow = {T0 + timedelta(hours=h): max(0.0, 3 * (1 + h / (24 * 30)) + fe.gauss(r)) for h in range(24 * 60)}
+        ps = [pi.window_effect(grow, T0 + timedelta(days=d, hours=6), 24)["p_up"] for d in range(36, 56)]
+        self.assertTrue(.3 < sum(ps) / len(ps) < .7, ps)
 
     def test_baseline_only_from_logged_weeks(self):
         s = {T0 + timedelta(days=40, hours=h): 1.0 for h in range(24 * 12)}   # logging started 12 days before the post
