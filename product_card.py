@@ -14,7 +14,7 @@ from urllib.parse import urljoin
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyParameters
 
 import database
 from database import (
@@ -195,10 +195,14 @@ async def send_product_message(bot: Bot, chat_id: int, product: dict,
 
     Extremely long cards are split as plain text to avoid cutting HTML tags.
     The actionable keyboard stays on the final message, next to the price.
+    The text after a photo is sent as a reply to it, so the two read as one
+    card (owner, 2026-12-06: "matn qismi rasm qismini reply qilib
+    jo'natadigan qila olamizmi?").
     """
     plain = strip_markup(text)
     photo = product_photo(product)
     in_caption = _telegram_length(plain) <= 1024
+    reply = {}
     if photo:
         try:
             sent = await _send_with_retry(bot.send_photo,
@@ -209,10 +213,13 @@ async def send_product_message(bot: Bot, chat_id: int, product: dict,
         else:
             if in_caption:
                 return sent
+            if getattr(sent, "message_id", None):
+                reply = {"reply_parameters": ReplyParameters(message_id=sent.message_id,
+                                                             allow_sending_without_reply=True)}
 
     if _telegram_length(plain) <= 4096:
         return await _send_with_retry(bot.send_message, chat_id, text, reply_markup=keyboard,
-                                      parse_mode="HTML", disable_web_page_preview=True)
+                                      parse_mode="HTML", disable_web_page_preview=True, **reply)
 
     parts, start, size = [], 0, 0
     for index, char in enumerate(plain):
@@ -225,7 +232,7 @@ async def send_product_message(bot: Bot, chat_id: int, product: dict,
     for index, part in enumerate(parts):
         sent = await _send_with_retry(bot.send_message,
             chat_id, part, reply_markup=keyboard if index == len(parts) - 1 else None,
-            parse_mode=None, disable_web_page_preview=True)
+            parse_mode=None, disable_web_page_preview=True, **(reply if index == 0 else {}))
     return sent
 
 
