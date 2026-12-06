@@ -104,8 +104,40 @@ async def pick_product() -> tuple[dict | None, int]:
         logger.warning("Spotlight: monthly sales lookup failed", exc_info=True)
         sold_month = {}
 
+    # ❄️ Qish oylarida — avval sovuqqa mos eng foydali mahsulot (qish_mahsulot.py,
+    # egasi 2026-12-06). Yo'q bo'lsa — odatdagi tartib.
+    winter = await _winter_pick(sold_month)
+    if winter:
+        return winter, cycle
+
     best = max(candidates, key=lambda p: rank(p, sold_month))
     return best, cycle
+
+
+async def _winter_pick(sold_month: dict[int, float]) -> dict | None:
+    import qish_mahsulot
+    if not qish_mahsulot.is_winter(_now_tk().date()):
+        return None
+    try:
+        everything = await database.get_product_of_day_candidates(-1)      # sotuvda borlarning hammasi
+        if not any(qish_mahsulot.place(p) is not None for p in everything):
+            return None
+        recent = await database.get_product_of_day_recent(qish_mahsulot.RECENT_DAYS)
+        return qish_mahsulot.pick(everything, recent, lambda p: score(p, sold_month))
+    except Exception:
+        logger.warning("Spotlight: winter pick failed — the usual order", exc_info=True)
+        return None
+
+
+def _extra(product: dict, lang: str, day=None) -> str | None:
+    """Kartochka ostidagi blok: ❄️ qishki izoh (qish bo'lsa) + bugungi retsept."""
+    import product_ideas
+    import qish_mahsulot
+    day = day or _now_tk().date()
+    parts = [qish_mahsulot.line(product, lang) if qish_mahsulot.is_winter(day) else None,
+             product_ideas.recipe_block(product, lang, _recipe_seed(day))]
+    parts = [p for p in parts if p]
+    return "\n\n".join(parts) or None
 
 
 def rank(product: dict, sold_month: dict[int, float]) -> tuple:
@@ -152,10 +184,7 @@ async def broadcast(bot: Bot, product: dict, day=None) -> tuple[int, int]:
     # (owner, 2026-10-16). It is what turns a product announcement into
     # something worth reading, and it carries the product with it instead of
     # selling it. It replaced the one-line "Bugungi g'oya".
-    import product_ideas
-    seed = _recipe_seed(day)
-    captions = product_card.CaptionCache(
-        product, extra_for=lambda lang: product_ideas.recipe_block(product, lang, seed))
+    captions = product_card.CaptionCache(product, extra_for=lambda lang: _extra(product, lang, day))
     sent = failed = 0
     import push_cap
     for uid in user_ids:
@@ -211,10 +240,8 @@ async def post_to_channel(bot: Bot, product: dict, day=None) -> bool:
         # No single reader to rate, so the channel advertises the entry-level
         # cashback every buyer is guaranteed — never more than they'd get.
         rate = gamification.EARN_RATE if await gamification.is_enabled() else None
-        import product_ideas
         caption = await product_card.build_caption(
-            product, CHANNEL_LANG, rate,
-            product_ideas.recipe_block(product, CHANNEL_LANG, _recipe_seed(day)))
+            product, CHANNEL_LANG, rate, _extra(product, CHANNEL_LANG, day))
         import channel_voice
         caption = await channel_voice.rewrite(caption, "kun_mahsuloti", 1024 - 120)
         caption = await with_price(caption, product)
