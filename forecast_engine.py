@@ -792,7 +792,12 @@ async def daily_run(today: date | None = None) -> dict:
         try:  # 🤖 AI xulosa — forecast_summary.py (raqamlar kod bilan tekshiriladi)
             import channel_discovery
             import forecast_summary
-            extra = {"stock_now": await forecast_data.stock_now(product_rev), "margin": await forecast_data.margin(),
+            try:
+                import post_impact
+                posts_panel = await post_impact.for_panel()
+            except Exception:
+                posts_panel = {}
+            extra = {"posts": posts_panel, "stock_now": await forecast_data.stock_now(product_rev), "margin": await forecast_data.margin(),
                      "channels": await channel_discovery.for_panel()}
             try:  # 🏭 ichki tizimlar va 🎯 o'sish nuqtalari (internal_analytics.py)
                 import internal_analytics

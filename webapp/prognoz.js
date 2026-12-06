@@ -426,6 +426,9 @@ function mount(el, data, opts) {
     <h3 style="margin-top:10px">Raqobatchilar</h3><div id="pzComp"></div>
     <details><summary id="pzChSum">Kuzatilayotgan kanallar</summary><div class="pz-chips" id="pzChChips"></div><div id="pzChList"></div></details>
   </div>
+  <div class="pz-card" id="pzPostCard"><h2>📣 Postlar ta'siri</h2>
+    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har bir post (kanal — keyingi 24 soat, Instagram — 48 soat) oldingi 4 haftaning aynan shu kuni va soati bilan solishtiriladi: yangi foydalanuvchilar, bot va saytdagi harakat, buyurtmalar, Instagram havolasidan kirish, kanal obunachilari. Hafta kuni va kun vaqti ta'siri shu bilan chiqib ketadi. Yaqin vaqtda boshqa post ham bo'lsa, ta'sirni ajratib bo'lmaydi — belgilanadi.</p>
+    <div id="pzPostHead"></div><div class="pz-chips" id="pzPostTabs"></div><div id="pzPost"></div></div>
   <div class="pz-card" id="pzIaCard"><h2>🏭 Ichki tizimlar</h2>
     <p class="small mut" style="margin:0 0 6px;max-width:80ch">Distribyutsiya, kanallar, mijozlar va mahsulotlar — oxirgi 4 hafta va oldingi 4 hafta, tushumdagi ulushi va o'sish ehtimoli bilan. Bekor qilingan buyurtmalar faqat «bekor qilinish» ko'rsatkichida hisoblanadi.</p>
     <div class="pz-chips" id="pzIaTabs"></div><div id="pzIa"></div></div>
@@ -483,7 +486,7 @@ function mount(el, data, opts) {
     $('pzMeth').textContent = `Ansambl og'irligi: A ${Math.round(wA * 100)}%, B ${Math.round((1 - wA) * 100)}%${bt ? ` (backtest xatosi: A ${(bt.eA * 100).toFixed(0)}%, B ${(bt.eB * 100).toFixed(0)}%)` : ' (backtest yo\'q, teng)'}. Oraliq kengligi ×${k.toFixed(2)} (backtest'dagi qamrov bo'yicha kalibrlangan). ${promoTxt} Ramazon ta'siri hali tarixda yo'q, shuning uchun soha taxmini ishlatiladi: +${Math.round(cfg.industry.ram * 100)}%. ${cfg.ramadan_note || ''}`;
     const sel = R.sel || {ex: []};
     $('pzMeth').textContent += sel.ex.length ? ` Modelga kirgan drayverlar: ${sel.ex.map(k => DRV[k]).join(', ')} (backtest xatosi ${(sel.base * 100).toFixed(0)}% → ${(sel.best * 100).toFixed(0)}%).` : " Ichki drayverlar va signal indeksi sinaldi, hech biri backtest xatosini sezilarli kamaytirmadi — modelga kirmadi.";
-    renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo(); renderGp(); renderIa(); renderD3(); renderSplit();
+    renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo(); renderGp(); renderIa(); renderD3(); renderSplit(); renderPosts();
     $('pzOos').textContent = `📦 Tovar tugashi prognozni buzmaydi: model sotuvni emas, talabni o'rganadi` +
       (R.lostWeeks ? ` (oxirgi 12 haftada ${R.lostWeeks} haftada tugagan mahsulotlar bor edi, ≈ ${fmt(R.lost12)} so'm yo'qotilgan sotuv talabga qaytarildi).` : '.') +
       (R.oosNow > .001 ? ` Hozir tugagan mahsulotlar sotuvning ${(R.oosNow * 100).toFixed(1)}% ini beradi — keyingi hafta prognozi shuncha, undan keyingisi yarmicha kamaytirilgan.` : '');
@@ -618,6 +621,35 @@ function mount(el, data, opts) {
     }
   }
   el.querySelector('#pzIaCard').addEventListener('click', e => { const b = e.target.closest('button[data-ia]'); if (b) { iaTab = b.dataset.ia; renderIa(); } });
+  let postTab = 'kinds';
+  function renderPosts() {
+    const d = data.posts || {};
+    if (d.error) { $('pzPost').innerHTML = `<p class="small" style="color:var(--red)">O'qilmadi: ${esc(d.error)}</p>`; return; }
+    const lf = v => v == null ? '—' : `<span style="color:${v >= 0 ? 'var(--green)' : 'var(--red)'}">${v >= 0 ? '+' : ''}${Math.round(v * 100)}%</span>`;
+    const mem = d.members_now != null ? `${d.members_now}${d.members_7d != null ? ` (7 kunda ${d.members_now - d.members_7d >= 0 ? '+' : ''}${d.members_now - d.members_7d})` : ''}` : "yozilmoqda";
+    $('pzPostHead').innerHTML = `<div class="pz-kpis" style="margin:4px 0 4px"><div class="pz-kpi"><span class="small mut">Kanal obunachilari</span><b class="num">${esc(String(mem))}</b><span class="small">har soatda yoziladi</span></div>
+      <div class="pz-kpi"><span class="small mut">Instagram obunachilari</span><b class="num">${d.ig_followers != null ? d.ig_followers : '—'}</b><span class="small">${d.ig_insights ? 'kunlik yangi obunachilar bor' : "kunlik yangi obunachi uchun Meta'da insights ruxsati kerak"}</span></div>
+      <div class="pz-kpi"><span class="small mut">Tahlil qilingan postlar</span><b class="num">${(d.tg || []).length + (d.ig || []).length}</b><span class="small">kanal ${(d.tg || []).length} · Instagram ${(d.ig || []).length}</span></div></div>`;
+    $('pzPostTabs').innerHTML = Object.entries({kinds: "Post turlari", tg: 'Telegram kanal', ig: 'Instagram'}).map(([k, t]) => `<button data-pt="${k}" class="${k === postTab ? 'on' : ''}">${t}</button>`).join('');
+    if (postTab === 'kinds') {
+      const block = (rows, title) => rows && rows.length ? `<h3 style="margin:8px 0 4px">${title}</h3><div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Post turi</th><th class="n">Postlar</th><th class="n">Yangi foydalanuvchilar</th><th class="n">Faollik oshirish ehtimoli</th><th class="n">Ijobiy postlar</th></tr></thead><tbody>${rows.map(k =>
+        `<tr><td data-l="Turi">${esc(k.name)}</td><td class="n num" data-l="Postlar">${k.posts}</td><td class="n num" data-l="Yangi">${lf(k.users_lift)}</td><td class="n" data-l="Ehtimol">${k.p_up == null ? `<span class="small mut">ma'lumot kam (${k.days || 0} kun)</span>` : probTag(k.p_up)}</td><td class="n num" data-l="Ijobiy">${Math.round(k.positive_share * 100)}%</td></tr>`).join('')}</tbody></table></div>` : '';
+      $('pzPost').innerHTML = (block(d.tg_kinds, 'Telegram kanal') + block(d.ig_kinds, 'Instagram')) || `<p class="small mut">Postlar hali yig'ilmoqda (birinchi yig'ish bot ishga tushgandan ~3 daqiqa keyin, keyin har 6 soatda).</p>`;
+      return;
+    }
+    const rows = postTab === 'tg' ? (d.tg || []) : (d.ig || []);
+    const metr = postTab === 'tg' ? ['users', 'bot', 'site', 'orders', 'members'] : ['users', 'ig_opens', 'site', 'orders'];
+    const M = d.metrics || {};
+    $('pzPost').innerHTML = rows.length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Post</th>${metr.map(m => `<th class="n">${esc(M[m] || m)}</th>`).join('')}<th class="n">Ta'sir ehtimoli</th></tr></thead><tbody>${rows.slice(0, 60).map(r => {
+      const e = r.effects || {};
+      const stat = postTab === 'tg' ? (r.views != null ? `${fmt(r.views)} ko'rish` : '') : `❤️ ${r.likes ?? '—'} · 💬 ${r.comments ?? '—'}${r.ig_new_followers != null ? ` · +${r.ig_new_followers} obunachi` : ''}`;
+      return `<tr><td data-l="Post"><a href="${esc(r.url || '#')}" target="_blank" rel="noopener noreferrer">${esc((r.text || '').slice(0, 80) || '(rasm/video)')}</a>
+          <div class="small mut">${esc(wlabY(Date.parse(String(r.posted_at).slice(0, 19) + 'Z')))} · ${esc((({retsept: 'Retsept', aksiya: 'Aksiya', fakt: 'Fakt', savol: 'Savol', top: 'TOP-10', mijoz: 'Mijoz fikri', mahsulot: 'Mahsulot'})[r.kind]) || 'Boshqa')} · ${esc(stat)}${r.overlap ? ` · ⚠️ yaqinida yana ${r.overlap} ta post` : ''}</div></td>
+        ${metr.map(m => `<td class="n num" data-l="${esc(M[m] || m)}">${e[m] ? (m === 'members' ? `${e[m].actual >= 0 ? '+' : ''}${Math.round(e[m].actual)}` : lf(e[m].lift)) : '—'}</td>`).join('')}
+        <td class="n" data-l="Ehtimol">${probTag(r.p_up)}</td></tr>`;
+    }).join('')}</tbody></table></div><p class="small mut" style="margin:6px 0 0">Foiz — odatdagidan farq; ehtimol — post faollikni oshirgan bo'lish ehtimoli (yashil ≥ 65%, qizil ≤ 35%).</p>` : `<p class="small mut">Postlar hali yig'ilmoqda.</p>`;
+  }
+  el.querySelector('#pzPostCard').addEventListener('click', e => { const b = e.target.closest('button[data-pt]'); if (b) { postTab = b.dataset.pt; renderPosts(); } });
   function renderD3() {
     const d = data.d3 || {};
     if (d.error || !d.ready) { $('pzD3').innerHTML = `<p class="small mut">${esc(d.error || `Kunlik tarix hali qisqa (${d.days || 0} kun, 35 kerak).`)}</p>`; return; }
