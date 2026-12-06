@@ -9,8 +9,8 @@ YIG'ISH (faqat o'qiydi, o'z jadvallariga yozadi):
   * Instagram — botdagi Meta ulanishi (meta_comments.identity): postlar (vaqt, matn, like, izoh), obunachilar soni har kuni
     (ig_followers_daily); ruxsat bo'lsa kunlik yangi obunachilar (insights follower_count, oxirgi 30 kun).
 
-TAHLIL: har post uchun keyingi 24 soat (Instagram — 48 soat) ko'rsatkichlari OLDINGI 4 HAFTANING AYNAN SHU KUN VA SOATI
-bilan solishtiriladi (hafta kuni va kun vaqti ta'siri chiqib ketadi): yangi foydalanuvchilar, bot va saytdagi harakat,
+TAHLIL: har post uchun keyingi 24 soat (Instagram — 48 soat) ko'rsatkichlari OLDINGI 7 KUNNING AYNAN SHU SOATLARI bilan
+(hafta kuni koeffitsienti bilan) solishtiriladi — biznes o'sishi, hafta kuni va kun vaqti ta'siri chiqib ketadi: yangi foydalanuvchilar, bot va saytdagi harakat,
 buyurtmalar, Instagram havolasi orqali do'kon ochilishi, kanal obunachilari o'zgarishi (soatlik tarix bo'lsa).
 Lift = haqiqiy / odatdagi − 1; ehtimol = Φ(z), z = (haqiqiy − odatdagi) / max(tebranish, √odatdagi), 50% tomonga 20%
 tortilgan. Yaqin vaqtda boshqa post ham bo'lsa — "bir nechta post" belgisi (ta'sirni ajratib bo'lmaydi).
@@ -226,22 +226,43 @@ def _phi(z: float) -> float:
     return 0.5 * (1 + math.erf(z / math.sqrt(2)))
 
 
-def window_effect(series: dict[datetime, float], start: datetime, hours: int, weeks: int = 4) -> dict | None:
-    """series: UTC soat → qiymat. start dan `hours` soat jami va oldingi `weeks` haftaning aynan shu kun/soatidagi jami."""
+def window_effect(series: dict[datetime, float], start: datetime, hours: int, weeks: int = 4, recent_days: int = 7) -> dict | None:
+    """series: UTC soat → qiymat. start dan `hours` soat jami vs ODDIY DARAJA: oldingi 14 kunning aynan shu soatlari, chiziqli
+    trend post kuniga davom ettirilgan (14 kundan kam bo'lsa — oldingi 7 kun o'rtachasi)
+    (biznes o'sishi chiqib ketadi — prod 06.12: 4 hafta oldingi bilan solishtirilganda HAMMA post "+60%" chiqqan edi),
+    hafta kuni koeffitsienti bilan (oxirgi `weeks` haftada shu hafta kuni o'rtachasi ÷ hamma kunlar o'rtachasi).
+    Kanalda deyarli har kuni post bor — demak bu "post bor/yo'q" emas, "odatdagi kunga nisbatan" ta'sir."""
     def total(t0):
         return sum(series.get(t0 + timedelta(hours=h), 0.0) for h in range(hours))
     if not series:
         return None
-    first = min(series)  # bu ko'rsatkich yozila boshlagan soat — undan oldingi haftalar bazaga kirmaydi
+    first = min(series)  # bu ko'rsatkich yozila boshlagan soat — undan oldingi kunlar bazaga kirmaydi
     a = total(start)
-    base = [total(start - timedelta(days=7 * k)) for k in range(1, weeks + 1) if start - timedelta(days=7 * k) >= first]
-    if not base:
+    pts = [(-k, total(start - timedelta(days=k))) for k in range(1, 2 * recent_days + 1) if start - timedelta(days=k) >= first]
+    rec = [v for x, v in pts if x >= -recent_days]
+    if len(rec) < 3:
         return None
-    mu = sum(base) / len(base)
-    sd = math.sqrt(sum((b - mu) ** 2 for b in base) / max(1, len(base) - 1)) if len(base) > 1 else 0.0
+    same = [total(start - timedelta(days=7 * j)) for j in range(1, weeks + 1) if start - timedelta(days=7 * j) >= first]
+    alld = [total(start - timedelta(days=d)) for d in range(1, 7 * weeks + 1) if start - timedelta(days=d) >= first]
+    m_all = sum(alld) / len(alld) if alld else 0.0
+    f = min(2.0, max(.5, (sum(same) / len(same)) / m_all)) if len(same) >= 2 and m_all > 0 else 1.0
+    if len(pts) >= 7:
+        # oxirgi 14 kun chiziqli trendi post kuniga davom ettiriladi — tez o'sishda ham "o'sish = post ta'siri" bo'lmasin
+        n = len(pts)
+        mx = sum(x for x, _ in pts) / n
+        my = sum(v for _, v in pts) / n
+        sxx = sum((x - mx) ** 2 for x, _ in pts) or 1
+        b = sum((x - mx) * (v - my) for x, v in pts) / sxx
+        m_rec = max(0.0, my - b * mx)                      # x = 0 — post kuni
+        resid = [v - (my + b * (x - mx)) for x, v in pts]
+        sd = math.sqrt(sum(r * r for r in resid) / max(1, n - 2)) * f
+    else:
+        m_rec = sum(rec) / len(rec)
+        sd = math.sqrt(sum((v - m_rec) ** 2 for v in rec) / (len(rec) - 1)) * f
+    mu = m_rec * f
     z = (a - mu) / max(sd, math.sqrt(max(mu, 1.0)))
     return {"actual": a, "baseline": mu, "lift": (a / mu - 1) if mu > 0 else None, "z": z,
-            "p_up": .5 + .8 * (_phi(z) - .5), "weeks": len(base)}
+            "p_up": .5 + .8 * (_phi(z) - .5), "weeks": len(same), "days": len(rec), "weekday_factor": f}
 
 
 def analyse(series: dict[str, dict[datetime, float]], posts: list[dict], now: datetime, platform: str) -> list[dict]:
