@@ -158,7 +158,7 @@ class DailyRunTest(unittest.TestCase):
                 return None
 
             async def fetchrow(self, sql, *a):
-                writes.append(("zoo" if "forecast_model_snapshots" in sql else "snap", a))
+                writes.append(("zoo" if "forecast_model_snapshots" in sql else "snap" if "forecast_snapshots" in sql else "other", a))
                 return {"id": len(writes)}
 
             async def execute(self, sql, *a):

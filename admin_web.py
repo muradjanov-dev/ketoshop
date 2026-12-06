@@ -1528,6 +1528,12 @@ async def _build_forecast_history() -> dict:
     except Exception as exc:
         logger.warning("3d/split failed: %s", exc)
         data["d3"], data["split"] = {"error": str(exc)}, {"ready": False}
+    try:  # 📣 qaysi post obunachi/faollik olib keldi (post_impact.py, faqat o'qiydi)
+        import post_impact
+        data["posts"] = await post_impact.for_panel()
+    except Exception as exc:
+        logger.warning("post impact failed: %s", exc)
+        data["posts"] = {"error": str(exc)}
     try:  # 🏭 ichki tizimlar va 🎯 o'sish nuqtalari — har ochilganda yangidan (faqat o'qiydi)
         import internal_analytics
         data["internal"] = await internal_analytics.run()
