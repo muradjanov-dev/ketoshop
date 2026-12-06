@@ -283,7 +283,10 @@ def analyse(series: dict[str, dict[datetime, float]], posts: list[dict], now: da
         if not eff:
             continue
         near = sum(1 for x in times if x != t and abs((x - t).total_seconds()) < 12 * 3600)
-        prim = [eff[m]["z"] for m in ("users", "bot", "site", "ig_opens", "members") if m in eff]
+        # Post o'zi ta'sir qila oladigan narsa bilan baholanadi (prod 06.12: yangi foydalanuvchilar asosan reklama/Instagram'dan —
+        # kanal postlariga bog'lansa, reklama kuni o'sha kungi 8 ta postning hammasini "eng yaxshi" qilib qo'ygan edi).
+        keys = ("bot", "site", "members") if platform == "tg" else ("ig_opens", "users")
+        prim = [eff[m]["z"] for m in keys if m in eff]
         zmean = sum(prim) / len(prim) if prim else 0.0
         out.append({**p, "effects": eff, "score_z": zmean, "p_up": .5 + .8 * (_phi(zmean) - .5), "overlap": near})
     return sorted(out, key=lambda r: r["posted_at"], reverse=True)
@@ -302,13 +305,15 @@ def by_kind(rows: list[dict]) -> list[dict]:
         per_day: dict = {}
         for r in rs:
             per_day.setdefault((r["posted_at"] + TK).date(), []).append(r["score_z"])
-        day_z = [sum(v) / len(v) for v in per_day.values()]
-        zbar = sum(day_z) / len(day_z)
+        day_z = sorted(sum(v) / len(v) for v in per_day.values())
+        # mediana — bitta-ikkita juda kuchli kun (reklama, bloger) butun turni "ijobiy" qilib qo'ymasin
+        mid = len(day_z) // 2
+        zbar = day_z[mid] if len(day_z) % 2 else (day_z[mid - 1] + day_z[mid]) / 2
         n_eff = len(day_z)
-        lifts = [r["effects"].get("users", {}).get("lift") for r in rs]
-        lifts = [x for x in lifts if x is not None]
+        main = "users" if any("ig_opens" in r["effects"] for r in rs) else "bot"
+        lifts = sorted(x for x in (r["effects"].get(main, {}).get("lift") for r in rs) if x is not None)
         out.append({"kind": k, "name": KIND_UZ.get(k, k), "posts": n,
-                    "users_lift": sum(lifts) / len(lifts) if lifts else None,
+                    "users_lift": lifts[len(lifts) // 2] if lifts else None, "lift_metric": main,
                     # 5 kundan kam bo'lsa — xulosa yo'q (bitta-ikkita kun tasodif bo'lishi mumkin)
                     "p_up": .5 + .8 * (_phi(zbar * math.sqrt(n_eff) / 2) - .5) if n_eff >= 5 else None, "days": n_eff,
                     "positive_share": sum(1 for z in zs if z > 0) / n})

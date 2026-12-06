@@ -64,7 +64,7 @@ class EffectTest(unittest.TestCase):
         self.assertIsNone(pi.window_effect({}, T0, 24))
 
     def test_analyse_skips_open_windows_flags_overlap_and_groups_kinds(self):
-        series = {"users": hourly(spike_at=T0 + timedelta(days=45), spike=3), "bot": hourly(seed=8)}
+        series = {"bot": hourly(spike_at=T0 + timedelta(days=45), spike=3), "users": hourly(seed=8)}
         posts = [{"id": 1, "posted_at": T0 + timedelta(days=45), "kind": "retsept"},
                  {"id": 2, "posted_at": T0 + timedelta(days=45, hours=5), "kind": "fakt"},     # 5 h later → overlap
                  {"id": 3, "posted_at": T0 + timedelta(days=59, hours=20), "kind": "aksiya"}]  # window not finished
@@ -74,7 +74,8 @@ class EffectTest(unittest.TestCase):
         self.assertTrue(all(r["overlap"] == 1 for r in rows))
         kinds = {k["kind"]: k for k in pi.by_kind(rows)}
         self.assertEqual(set(kinds), {"retsept", "fakt"})
-        self.assertGreater(kinds["retsept"]["users_lift"], .3)
+        self.assertGreater(kinds["retsept"]["users_lift"], .3)   # median lift of the channel's own metric (bot)
+        self.assertEqual(kinds["retsept"]["lift_metric"], "bot")
         self.assertIsNone(kinds["retsept"]["p_up"])          # one day only — no verdict
 
     def test_loop_started_and_api_wired(self):
