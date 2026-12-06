@@ -1773,7 +1773,10 @@ async def api_ai_usage(request: web.Request):
         days = int(request.query.get("days") or 7)
     except ValueError:
         return _json({"error": "days raqam bo'lsin"}, status=400)
-    return _json({"rows": await database.get_ai_usage_days(days)})
+    import ai_provider
+    # Kesh holati (2026-12-06): 24 soatlik saqlash API tomonidan qabul qilindimi.
+    return _json({"rows": await database.get_ai_usage_days(days),
+                  "cache_retention": ai_provider.CACHE_RETENTION if ai_provider._retention_ok else "default"})
 
 
 @require_auth

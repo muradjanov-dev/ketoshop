@@ -24,9 +24,12 @@ class CacheKeyTest(unittest.TestCase):
 
     def test_comment_calls_send_cache_key(self):
         src = open(comment_ai.__file__, encoding="utf-8").read()
-        self.assertIn('prompt_cache_key="ketoshop-izoh"', src)
+        self.assertIn('"ketoshop-izoh"', src)
+        self.assertIn("ai_provider.create_cached(", src)          # kalit + 24 soatlik kesh (2026-12-06)
         import ig_direct
-        self.assertIn('prompt_cache_key="ketoshop-direct"', open(ig_direct.__file__, encoding="utf-8").read())
+        direct = open(ig_direct.__file__, encoding="utf-8").read()
+        self.assertIn('"ketoshop-direct"', direct)
+        self.assertIn("ai_provider.create_cached(", direct)
 
 
 class ShortTest(unittest.TestCase):
