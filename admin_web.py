@@ -1760,6 +1760,20 @@ async def api_fikr_blast(request: web.Request):
 
 
 @require_auth
+async def api_product_of_day_next(request: web.Request):
+    """GET /admin/api/product-of-day/next — read-only: which product the next
+    «Kun mahsuloti» would be if it were picked now (product_of_day.pick_product)."""
+    import product_of_day
+    import qish_mahsulot
+    product, cycle = await product_of_day.pick_product()
+    if not product:
+        return _json({"product": None})
+    return _json({"product": {"id": product["id"], "name": product.get("name"), "price": product.get("price")},
+                  "cycle": cycle, "winter_line": qish_mahsulot.line(product, "uz"),
+                  "send_hour": product_of_day.SEND_HOUR})
+
+
+@require_auth
 async def api_site_analytics(request: web.Request):
     """GET /admin/api/site-analytics?period=today|7d|30d|90d — read-only:
     how the Mini App is used (database.get_site_analytics)."""
@@ -2865,6 +2879,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/shop-links", api_shop_links)
     app.router.add_get("/admin/api/feedback", api_feedback)
     app.router.add_get("/admin/api/feedback-coverage", api_feedback_coverage)
+    app.router.add_get("/admin/api/product-of-day/next", api_product_of_day_next)
     app.router.add_get("/admin/api/fikr-blast", api_fikr_blast)
     app.router.add_get("/admin/api/portraits", api_portraits)
     app.router.add_get("/admin/api/ai-dialogs", api_ai_dialogs)

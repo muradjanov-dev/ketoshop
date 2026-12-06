@@ -7204,6 +7204,15 @@ async def get_product_of_day_candidates(cycle: int) -> list[dict]:
         return [dict(r) for r in rows]
 
 
+async def get_product_of_day_recent(days: int) -> set[int]:
+    """Products that were the spotlight in the last `days` days (qish_mahsulot.py)."""
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT DISTINCT product_id FROM product_of_day_log "
+            "WHERE sent_at > (now() AT TIME ZONE 'utc') - make_interval(days => $1)", days)
+    return {r["product_id"] for r in rows}
+
+
 async def record_product_of_day(product_id: int, cycle: int, sent: int, failed: int,
                                 channel_ok: bool, day=None):
     """Log that this product has had its turn in this cycle, so it can never
