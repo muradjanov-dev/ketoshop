@@ -809,6 +809,7 @@ async def daily_run(today: date | None = None) -> dict:
         await conn.execute(
             "INSERT INTO forecast_tuning_log (day, data) VALUES ($1, $2) ON CONFLICT (day) DO UPDATE SET data = $2",
             made_on, json.dumps(tuning))
+    __import__("forecast_cache").clear()  # panel keyingi ochilishda yangi ma'lumotni olsin
     logger.info("forecast daily: snapshot %s rows, live points %s, model %s", snap, live["points"], tuning["model"])
     return tuning
 
