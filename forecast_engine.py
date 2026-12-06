@@ -206,9 +206,11 @@ def series(data, mode, sig=None):
             v -= w.get("internal_value", 0)
         t = to_d(w["week"])
         v = max(0, v)
+        oos = clamp(w.get("oos_share") or 0, 0, .5)  # prognoz.js bilan bir xil: talab = sotuv ÷ (1 − tugagan ulush)
+        dem = v / (1 - oos)
         du = cfg["model"].get("discount_unit") or .1
         disc = clamp((w.get("disc_share") or 0) / du, 0, 1.5)
-        S.append({"week": w["week"], "t": t, "v": v, "raw": v, "orders": w.get("orders"), "ram": cover(t, ram),
+        S.append({"week": w["week"], "t": t, "v": dem, "raw": v, "lost": dem - v, "orders": w.get("orders"), "ram": cover(t, ram),
                   "promo": max(cover(t, pro), disc),
                   "x": {"users": math.log1p(w.get("new_users") or 0), "blog": math.log1p(w.get("blogger_users") or 0),
                         "adu": math.log1p(w.get("ad_users") or 0), "spend": math.log1p((w.get("ad_spend") or 0) / 1e5),
@@ -403,7 +405,7 @@ def simulate(S, f, cfg, P, fut, N, seed, k, wA, shift=0):
             sh *= dec
             if r() < pm:
                 sh += math.log(1 - (.1 + .25 * r()))
-            path[h] = math.exp(L + ram_term(f, w) + bp * w["promo"] + sum_e(E) + sh + shift + (w.get("zs") or 0))
+            path[h] = math.exp(L + ram_term(f, w) + bp * w["promo"] + sum_e(E) + sh + shift + (w.get("zs") or 0) + (w.get("oosl") or 0))
         paths.append(path)
     return paths
 
@@ -545,6 +547,10 @@ def run(data, P, seed=1, paths=None):
     zs = tu.get("zoo_shift") or {}  # 🏆 modellar reytingi tanlagan model markazi (forecast_zoo.py)
     for w in fut:
         w["zs"] = zs.get(w["week"], 0)
+    cur = next((w for w in (data.get("weeks") or []) if w.get("partial")), None)
+    oos_now = clamp(cur["oos_share"] if cur and cur.get("oos_share") is not None else S[-1]["x"]["oos"], 0, .5)
+    for h, w in enumerate(fut):
+        w["oosl"] = math.log(1 - oos_now * (1 if h == 0 else .5)) if h < 2 else 0
     sim = simulate(S, f, cfg, P, fut, paths or cfg["model"]["paths"], seed, k, wA, shift)
     q = [qset([p[h] for p in sim]) for h in range(H)]
     totals = {}

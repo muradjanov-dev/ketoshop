@@ -89,9 +89,12 @@ function series(data, mode, sig) {
   const S = (data.weeks || []).filter(w => !w.partial).map((w, i, W) => {
     let v = w.value; if (mode !== 'all') v -= w.b2b_value; if (mode === 'clean') v -= w.internal_value;
     const t = toD(w.week); v = Math.max(0, v);
+    // Tovar tugagan hafta prognozni buzmasin (egasi 06.12): model sotuvni emas, TALABNI o'rganadi —
+    // sotuv ÷ (1 − tugagan mahsulotlarning sotuvdagi ulushi). raw — haqiqiy sotuv (grafik va taqqoslash uchun).
+    const oos = clamp(w.oos_share || 0, 0, .5), dem = v / (1 - oos);
     // Aksiya tizimdan: buyurtmalardagi chegirma ulushi (tushumning discount_unit qismi = bitta to'liq aksiya haftasi).
     const du = cfg.model.discount_unit || .1, disc = clamp((w.disc_share || 0) / du, 0, 1.5);
-    return {week: w.week, t, v, raw: v, orders: w.orders, ram: cover(t, ram), promo: Math.max(cover(t, pro), disc),
+    return {week: w.week, t, v: dem, raw: v, lost: dem - v, orders: w.orders, ram: cover(t, ram), promo: Math.max(cover(t, pro), disc),
       x: {users: Math.log1p(w.new_users || 0), blog: Math.log1p(w.blogger_users || 0), adu: Math.log1p(w.ad_users || 0),
         spend: Math.log1p((w.ad_spend || 0) / 1e5), news: sigIndex(sig, t), gift: w.gift_share || 0, oos: w.oos_share || 0,
         meta: Math.log1p((w.meta_impr || 0) / 1000), mspend: Math.log1p(w.meta_spend_usd || 0), compx: Math.log1p(w.comp_index || 0),
@@ -188,7 +191,7 @@ function simulate(S, f, cfg, P, fut, N, seed, k, wA, shift) {
       if (useA) { e = A.phi * e + inn * k * g(); lv += A.rw * k * g(); L = b[0] + b[1] * (A.n - 1 + dsum(f.d, h + 1)) + ds * dsum(f.d, h + 1) + lv + e + exTerm(A, w); }
       else { const eb = B.sig * k * g(); L = lb + eb; lb += B.alpha * eb; }
       sh *= dec; if (r() < pm) sh += Math.log(1 - (.1 + .25 * r()));
-      path[h] = Math.exp(L + ramTerm(f, w) + bp * w.promo + sumE(E) + sh + shift + (w.zs || 0));
+      path[h] = Math.exp(L + ramTerm(f, w) + bp * w.promo + sumE(E) + sh + shift + (w.zs || 0) + (w.oosl || 0));
     }
     paths[i] = path;
   }
@@ -297,6 +300,9 @@ function run(data, P, seed) {
   const {sel, bt} = memo[mk], ex = sel.ex, H = P.H, wA = bt ? bt.wA : .5, k = liveK(bt ? bt.k : 1, tu), shift = tu.bias || 0;
   const f = fits(S, cfg, ex), fut = future(S, cfg, P, H, ex, sig), zs = tu.zoo_shift || {};
   fut.forEach(w => { w.zs = zs[w.week] || 0; }); // 🏆 reyting tanlagan model markazi (forecast_zoo.py)
+  // Hozir tugagan mahsulotlar: 1-hafta to'liq, 2-hafta yarmi kamaytiriladi, keyin tovar keladi deb olinadi.
+  const curW = (data.weeks || []).find(w => w.partial), oosNow = clamp(curW && curW.oos_share != null ? curW.oos_share : S[S.length - 1].x.oos, 0, .5);
+  fut.forEach((w, h) => { w.oosl = h < 2 ? Math.log(1 - oosNow * (h === 0 ? 1 : .5)) : 0; });
   const sim = simulate(S, f, cfg, P, fut, cfg.model.paths, seed, k, wA, shift);
   const q = fut.map((_, h) => qset(sim.paths.map(p => p[h])));
   const T = H, last = S.slice(-T), histT = last.reduce((s, p) => s + p.raw, 0) * T / last.length;
@@ -308,7 +314,8 @@ function run(data, P, seed) {
     return {key, y: Math.floor(key / 12), m: key % 12, actual: base, actualWeeks: act.length, weeks: idx.length,
       partial: act.length + idx.length < thursdaysIn(key), ...qset(sums)};
   });
-  return {P, S, cfg, f, fut, q, H, T, histT, tq, months, bt, sel, sig, wA, k, shift, tu,
+  const lost12 = S.slice(-12).reduce((s, p) => s + p.lost, 0), lostWeeks = S.slice(-12).filter(p => p.lost > 0).length;
+  return {P, S, cfg, f, fut, q, H, T, histT, tq, months, bt, sel, sig, wA, k, shift, tu, oosNow, lost12, lostWeeks,
     pG: tots.filter(v => v > histT).length / tots.length, pD: tots.filter(v => v < .9 * histT).length / tots.length,
     tor: tornado(f, cfg, P, fut, wA)};
 }
@@ -377,6 +384,7 @@ function mount(el, data, opts) {
       <div class="pz-fig" id="pzFigW"><svg id="pzFan" role="img" aria-label="Haftalik sotuv tarixi va 1000 ssenariyli prognoz oralig'i"></svg></div>
       <div class="pz-leg small"><span><i style="background:var(--ink);height:3px"></i>Haqiqiy sotuv</span><span><i style="background:var(--accent);height:3px"></i>Bazaviy prognoz (P50)</span><span><i style="background:var(--pz-b2)"></i>50% ehtimol</span><span><i style="background:var(--pz-b1)"></i>80% ehtimol</span><span><i style="background:var(--pz-ram)"></i>Ramazon</span><span>▲ aksiya haftasi</span></div>
       <p id="pzRead" class="small num" style="margin:8px 0 0;min-height:1.5em;white-space:normal">Grafik ustida yuring: har bir hafta raqami shu yerda chiqadi.</p>
+      <p class="small mut" id="pzOos" style="margin:4px 0 0"></p>
       ${cur ? `<p class="small mut" style="margin:4px 0 0">Joriy hafta (${wlab(toD(cur.week))}dan, ${data.days_into_week} kun) hali tugamagan: hozircha ${fmt(cur.value)} so'm. Model uni o'rganmaydi, prognoz shu haftadan boshlanadi.</p>` : ''}
     </div>
     <div class="pz-card"><h2>Oyma-oy</h2><p class="small mut" style="margin:0 0 6px">Hafta payshanbasi qaysi oyda bo'lsa, o'sha oyga yoziladi. Tugagan haftalar haqiqiy sotuv bilan.</p>
@@ -472,6 +480,9 @@ function mount(el, data, opts) {
     const sel = R.sel || {ex: []};
     $('pzMeth').textContent += sel.ex.length ? ` Modelga kirgan drayverlar: ${sel.ex.map(k => DRV[k]).join(', ')} (backtest xatosi ${(sel.base * 100).toFixed(0)}% → ${(sel.best * 100).toFixed(0)}%).` : " Ichki drayverlar va signal indeksi sinaldi, hech biri backtest xatosini sezilarli kamaytirmadi — modelga kirmadi.";
     renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo(); renderGp(); renderIa();
+    $('pzOos').textContent = `📦 Tovar tugashi prognozni buzmaydi: model sotuvni emas, talabni o'rganadi` +
+      (R.lostWeeks ? ` (oxirgi 12 haftada ${R.lostWeeks} haftada tugagan mahsulotlar bor edi, ≈ ${fmt(R.lost12)} so'm yo'qotilgan sotuv talabga qaytarildi).` : '.') +
+      (R.oosNow > .001 ? ` Hozir tugagan mahsulotlar sotuvning ${(R.oosNow * 100).toFixed(1)}% ini beradi — keyingi hafta prognozi shuncha, undan keyingisi yarmicha kamaytirilgan.` : '');
     renderAi(); drawFan(); drawBt();
   }
   let chFilter = 'active';
