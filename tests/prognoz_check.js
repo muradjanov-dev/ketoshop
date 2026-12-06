@@ -125,4 +125,19 @@ const P = {mode: 'all', rad: 'uz', H: 26, fx: 5, inf: 0, price: 0, ads: 0, comp:
   // no look-ahead: signals published after a backtest origin are not visible to it
   assert.equal(Z.sigIndex(sig, Date.parse('2026-12-07T00:00:00Z'), Date.parse('2026-11-30T00:00:00Z')), 0);
 }
+// stock-outs: the model learns demand, and only the next 2 weeks are lowered for what is out now
+{
+  const d = synth({weeks: 30, noise: 0.05});
+  d.weeks.forEach((w, i) => { w.oos_share = (i === 20 || i === 21) ? 0.4 : 0; });
+  const S = Z.series(d, 'all');
+  const w20 = S.find(p => p.week === d.weeks[20].week);
+  assert.ok(Math.abs(w20.v - w20.raw / 0.6) < 1e-6 && w20.lost > 0, 'out-of-stock week is lifted to demand');
+  const base = Z.run(d, P, 9);
+  d.weeks[d.weeks.length - 1].oos_share = 0.2;   // the open week: 20% of sales is out of stock right now
+  const cut = Z.run(d, P, 9);
+  assert.ok(Math.abs(cut.q[0].p50 / base.q[0].p50 - 0.8) < 1e-6, `week 1 ×0.8: ${cut.q[0].p50 / base.q[0].p50}`);
+  assert.ok(Math.abs(cut.q[1].p50 / base.q[1].p50 - 0.9) < 1e-6, 'week 2 ×0.9');
+  assert.ok(Math.abs(cut.q[2].p50 / base.q[2].p50 - 1) < 1e-9, 'week 3 untouched');
+  assert.ok(cut.lostWeeks >= 0 && cut.oosNow === 0.2);
+}
 console.log('prognoz_check: ok');
