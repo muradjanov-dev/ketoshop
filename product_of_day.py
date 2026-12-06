@@ -130,14 +130,22 @@ async def _winter_pick(sold_month: dict[int, float]) -> dict | None:
 
 
 def _extra(product: dict, lang: str, day=None) -> str | None:
-    """Kartochka ostidagi blok: ❄️ qishki izoh (qish bo'lsa) + bugungi retsept."""
+    """Kartochka ostidagi blok: bugungi retsept."""
     import product_ideas
+    return product_ideas.recipe_block(product, lang, _recipe_seed(day or _now_tk().date()))
+
+
+def with_winter(caption: str, product: dict, lang: str, day=None) -> str:
+    """❄️ qishki qator — mahsulot nomidan keyingi qatorda, tepada (egasi,
+    2026-12-06: "mahsulot nomidan keyingi qatorga qo'y tepaga")."""
     import qish_mahsulot
-    day = day or _now_tk().date()
-    parts = [qish_mahsulot.line(product, lang) if qish_mahsulot.is_winter(day) else None,
-             product_ideas.recipe_block(product, lang, _recipe_seed(day))]
-    parts = [p for p in parts if p]
-    return "\n\n".join(parts) or None
+    if not caption or not qish_mahsulot.is_winter(day or _now_tk().date()):
+        return caption
+    line = qish_mahsulot.line(product, lang)
+    if not line or line in caption:
+        return caption
+    head, sep, rest = caption.partition("\n")
+    return f"{head}\n{line}{sep}{rest}" if sep else f"{head}\n{line}"
 
 
 def rank(product: dict, sold_month: dict[int, float]) -> tuple:
@@ -153,10 +161,10 @@ def rank(product: dict, sold_month: dict[int, float]) -> tuple:
 # ──────────────────────────────── sending ───────────────────────────────────
 
 async def _send_to_user(bot: Bot, user_id: int, product: dict, lang: str,
-                        captions: product_card.CaptionCache) -> bool:
+                        captions: product_card.CaptionCache, day=None) -> bool:
     import gamification
     rate = await gamification.buyer_rate(user_id)
-    caption = await captions.get(lang, rate)
+    caption = with_winter(await captions.get(lang, rate), product, lang, day)
     try:
         await product_card.send_card(bot, user_id, product, lang, rate=rate, caption=caption)
         return True
@@ -190,7 +198,7 @@ async def broadcast(bot: Bot, product: dict, day=None) -> tuple[int, int]:
     for uid in user_ids:
         if not await push_cap.claim(uid, "kun_mahsuloti"):
             continue
-        ok = await _send_to_user(bot, uid, product, langs.get(uid, "uz"), captions)
+        ok = await _send_to_user(bot, uid, product, langs.get(uid, "uz"), captions, day)
         sent += ok
         failed += not ok
         await asyncio.sleep(SEND_DELAY)
@@ -245,6 +253,7 @@ async def post_to_channel(bot: Bot, product: dict, day=None) -> bool:
         import channel_voice
         caption = await channel_voice.rewrite(caption, "kun_mahsuloti", 1024 - 120)
         caption = await with_price(caption, product)
+        caption = with_winter(caption, product, CHANNEL_LANG, day)
         caption = f"{caption.rstrip()}\n\n{channel_link_line(product['id'])}"
         await product_card.send_product_message(bot, REQUIRED_CHANNEL_ID, product, caption, None)
         return True

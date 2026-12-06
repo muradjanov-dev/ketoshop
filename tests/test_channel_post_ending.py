@@ -1,6 +1,7 @@
 """How channel posts end, and the price in the product post (owner, 2026-11-30).
 Nothing is sent."""
 import asyncio
+import datetime
 import os
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -114,7 +115,7 @@ class PriceTest(unittest.TestCase):
                 patch.object(bot_discount, "display_price", AsyncMock(return_value=None)), \
                 patch("gamification.is_enabled", AsyncMock(return_value=False)), \
                 patch("product_ideas.recipe_block", MagicMock(return_value=None)):
-            self.assertTrue(run(product_of_day.post_to_channel(MagicMock(), dict(self.P))))
+            self.assertTrue(run(product_of_day.post_to_channel(MagicMock(), dict(self.P), datetime.date(2026, 10, 16))))   # not winter
         caption = sent.await_args.args[3]
         self.assertIn("қисқа матн\n\n💰 Нархи: <b>30 000 сўм</b>\n\n👉", caption)
 

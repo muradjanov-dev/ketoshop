@@ -84,9 +84,10 @@ def line(product: dict, lang: str) -> str | None:
     if i is None:
         return None
     _words, uz, ru = ITEMS[i]
+    # «Qishda: Qishda quyosh kam…» edi (egasi 06.12 ko'rdi) — so'z ikki marta chiqmasin.
     if lang == "ru":
-        return f"❄️ Зимой: {ru}"
-    text = f"❄️ Qishda: {uz}"
+        return f"❄️ {ru}" if ru.startswith("Зимой") else f"❄️ Зимой: {ru}"
+    text = f"❄️ {uz}" if uz.startswith("Qishda") else f"❄️ Qishda: {uz}"
     if lang == "uz_cyr":
         from translit import lat_to_cyr
         text = lat_to_cyr(text)

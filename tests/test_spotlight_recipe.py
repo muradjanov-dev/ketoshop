@@ -54,7 +54,7 @@ class SpotlightTest(unittest.TestCase):
     def test_every_buyer_gets_the_recipe_in_their_language(self):
         texts = {}
 
-        async def fake_send(bot, uid, prod, lang, captions):
+        async def fake_send(bot, uid, prod, lang, captions, day=None):
             texts[uid] = await captions.get(lang, None)
             return True
 
