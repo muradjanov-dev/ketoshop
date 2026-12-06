@@ -343,9 +343,13 @@ def evaluate(data: dict, res: dict, live_rows: list[dict]) -> dict:
         r["weight"] = round(w.get(r["model"], 0) / tw, 4) if r["model"] not in ENS else None
     shift = {}
     if chosen != "production":
+        hB = cfg["model"]["backtest_horizon"]
         for h, wk in enumerate(fut):
             d = fc[chosen][h] - fc["production"][h]
-            shift[wk["week"]] = round(max(-MAX_SHIFT, min(MAX_SHIFT, d)), 6)
+            # Reyting faqat 1..hB hafta oldinga tekshirilgan: undan keyin surish so'nadi va 2*hB haftada tugaydi
+            # (prod 06.12: AR(2) "tezlanishi" 26 haftaga cho'zilib, 3 oylik prognozni 672 mln ga chiqargan edi).
+            fade = 1.0 if h < hB else max(0.0, 1 - (h + 1 - hB) / hB)
+            shift[wk["week"]] = round(max(-MAX_SHIFT, min(MAX_SHIFT, d)) * fade, 6)
     return {"leaderboard": board, "chosen": chosen, "scores": scores, "zoo_shift": shift, "models": len(singles(fc)),
             "future": {m: [round(math.exp(v)) for v in fc[m]] for m in fc},
             "weeks": [w["week"] for w in fut], "ensembles": len(ENS)}

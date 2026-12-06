@@ -22,7 +22,9 @@ DATA = {"config": {"model": {"discount_unit": .1}}, "signals": {"signals": [
 class SummaryTest(unittest.TestCase):
     def test_input_has_ready_numbers_and_only_used_signals(self):
         inp = fs.build_input(RES, DATA, {"updated_on": "2026-12-07"}, {"stock_now": [{"name": "Steviya 1 kg", "share": .12}], "margin": {"net_pct": 14.2}})
-        self.assertEqual(inp["prognoz"][0]["bazaviy_P50_mln"], 41.6)
+        self.assertEqual(inp["prognoz"][0]["jami_bazaviy_P50_mln"], 41.6)
+        self.assertEqual(inp["prognoz"][0]["haftasiga_bazaviy_mln"], 10.4)
+        self.assertEqual(inp["prognoz"][0]["otgan_4_haftadagi_jami_mln"], 38.4)
         self.assertEqual(inp["prognoz"][1]["osish_ehtimoli_foiz"], 71)
         self.assertEqual(inp["isbotlangan_omillar"][0]["omil"], "Yangi foydalanuvchilar")
         self.assertEqual(inp["sinalgan_lekin_isbotlanmagan"], ["Dollar kursi"])

@@ -66,6 +66,9 @@ class ZooTest(unittest.TestCase):
             self.assertEqual(zoo["zoo_shift"], {})
         else:
             self.assertTrue(all(abs(v) <= fz.MAX_SHIFT for v in zoo["zoo_shift"].values()))
+            # validated horizon only: no shift from week 2*hB on
+            hB = data["config"]["model"]["backtest_horizon"]
+            self.assertTrue(all(zoo["zoo_shift"][w] == 0 for w in zoo["weeks"][2 * hB:]))
         # the shift is applied by the main run
         data["tuning"] = {"zoo_shift": {w: 0.1 for w in zoo["weeks"]}}
         shifted = fe.run(data, {**fe.DEFAULT_P, "rad": "uz"}, 1, paths=200)
