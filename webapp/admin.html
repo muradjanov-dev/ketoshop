@@ -6487,5 +6487,118 @@ function bootKuryer(){
 if(window.KURYER_MODE){bootKuryer();}
 else{(async()=>{try{await boot();}catch(e){showLogin();}})();}
 </script>
+<!-- ✨ Animatsiyalar (owner, 2026-12-06: "statistik vizuallarni yanada jozibali ko'rsatish uchun ... sayt ochilishini
+     sekinlashtirmasin"). Kutubxonasiz (bir necha KB), faqat transform/opacity (telefonni qizdirmaydi), har joyda bir marta,
+     element ekranga kirganda; "harakatni kamaytirish" yoqilgan bo'lsa — umuman yo'q. Kuryer taxtasiga tegmaydi
+     (12 s yangilanadi, qayta animatsiya qilinmasin). Render funksiyalari o'zgarmaydi: yangi qo'shilgan elementlarni
+     MutationObserver topadi. -->
+<style>
+  .anim-pre{opacity:0;transform:translateY(10px)}
+  .anim-in{animation:animUp .5s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes animUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .anim-bar{transform-origin:50% 100%;animation:animBar .65s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes animBar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  .anim-line{animation:animLine 1.2s cubic-bezier(.4,0,.2,1) both}
+  @keyframes animLine{from{stroke-dashoffset:var(--anim-len)}to{stroke-dashoffset:0}}
+  .anim-fade{animation:animFade .9s ease-out both}
+  @keyframes animFade{from{opacity:0}to{opacity:1}}
+  .kpi-card,.pz-kpi{transition:transform .2s ease,box-shadow .2s ease}
+  .kpi-card:hover{transform:translateY(-2px)}
+  @media (prefers-reduced-motion:reduce){
+    .anim-pre{opacity:1!important;transform:none!important}
+    .anim-in,.anim-bar,.anim-line,.anim-fade{animation:none!important}
+    .kpi-card,.pz-kpi{transition:none}.kpi-card:hover{transform:none}
+  }
+</style>
+<script>
+(function(){
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!('IntersectionObserver' in window) || !('MutationObserver' in window)) return;
+  const done = new Set();                          // shu sahifa ochilishida animatsiya qilingan joylar
+  const SKIP = '#view-courier, .kb-board, .kb-routeview';
+  const keyOf = el => { const c = el.parentElement && el.parentElement.closest('[id]'); const sib = el.parentElement ? [...el.parentElement.children].indexOf(el) : 0; return (c ? c.id : '?') + '|' + (el.className || '') + '|' + sib; };
+
+  // "1 234 567 so'm", "151.9 mln", "62%", "12,5" — sondan oldingi/keyingi matn va formati saqlanadi
+  function countUp(el){
+    if (el.children.length || !el.isConnected) return;
+    const txt = el.textContent, m = txt.match(/\d[\d\s ]*(?:[.,]\d+)?/);
+    if (!m) return;
+    const tok = m[0].replace(/[\s ]+$/, ''), trail = m[0].slice(tok.length);
+    const target = parseFloat(tok.replace(/[\s ]/g, '').replace(',', '.'));
+    if (!isFinite(target) || target === 0) return;
+    const dec = (tok.match(/[.,](\d+)$/) || [, ''])[1].length, decChar = tok.includes(',') ? ',' : '.';
+    const sep = / /.test(tok) ? ' ' : /\s/.test(tok) ? ' ' : '';
+    const pre = txt.slice(0, m.index), post = txt.slice(m.index + m[0].length);
+    const f = v => { const [i, fr] = v.toFixed(dec).split('.'); const ii = sep ? i.replace(/\B(?=(\d{3})+(?!\d))/g, sep) : i; return fr ? ii + decChar + fr : ii; };
+    const t0 = performance.now(), D = 900;
+    const step = now => {
+      if (!el.isConnected || el.textContent.length === 0) return;
+      const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = k < 1 ? pre + f(target * e) + trail + post : txt;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function play(el){
+    el.classList.remove('anim-pre');
+    el.classList.add('anim-in');
+    const settle = () => { el.classList.remove('anim-in', 'anim-pre'); el.style.animationDelay = ''; };
+    el.addEventListener('animationend', settle, {once: true});
+    setTimeout(settle, 1500);                     // himoya: animatsiya biror sabab bilan yurmasa ham karta ko'rinadi
+    el.querySelectorAll('.val, b.num').forEach(countUp);
+  }
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    io.unobserve(e.target);
+    play(e.target);
+  }), {threshold: .12});
+
+  function cards(root){
+    root.querySelectorAll('.kpi-card, .pz-kpi, .pz-card').forEach(el => {
+      if (el.closest(SKIP) || el.dataset.anim) return;
+      el.dataset.anim = '1';
+      const k = keyOf(el);
+      if (done.has(k)) return;                     // qayta chizilgan (slayder, davr) — sakratmaymiz
+      done.add(k);
+      const i = el.parentElement ? [...el.parentElement.children].indexOf(el) : 0;
+      el.style.animationDelay = Math.min(i, 8) * 55 + 'ms';
+      el.classList.add('anim-pre');
+      io.observe(el);
+    });
+  }
+  function bars(root){
+    const box = root.id === 'dailyChart' ? root : root.querySelector && root.querySelector('#dailyChart');
+    if (!box || box.closest(SKIP)) return;
+    const items = box.querySelectorAll('.d i'), n = items.length;
+    items.forEach((b, i) => { b.style.animationDelay = Math.round(i / Math.max(1, n) * 450) + 'ms'; b.classList.add('anim-bar'); });
+  }
+  function lines(root){
+    const svgs = root.tagName === 'svg' ? [root] : [...(root.querySelectorAll ? root.querySelectorAll('svg[id]') : [])];
+    svgs.forEach(svg => {
+      if (svg.closest(SKIP) || done.has('svg:' + svg.id) || !svg.querySelector('polyline')) return;
+      if (!svg.clientWidth) return;                // yashirin tabda — ko'ringanda chiziladi
+      done.add('svg:' + svg.id);                   // keyingi qayta chizishlarda (slayder, o'lcham) yo'q
+      svg.querySelectorAll('polyline').forEach(l => {
+        let len = 0; try { len = l.getTotalLength(); } catch (e) { return; }
+        if (!len) return;
+        l.style.setProperty('--anim-len', len);
+        l.style.strokeDasharray = len;
+        l.classList.add('anim-line');
+        l.addEventListener('animationend', () => { l.style.strokeDasharray = ''; }, {once: true});
+      });
+      svg.querySelectorAll('path, rect').forEach(p => p.classList.add('anim-fade'));
+    });
+  }
+  function scan(node){
+    if (node.nodeType !== 1) return;
+    cards(node.matches && node.matches('.kpi-card, .pz-kpi, .pz-card') ? node.parentElement || node : node);
+    bars(node);
+    lines(node);
+  }
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(scan))).observe(document.body, {childList: true, subtree: true});
+  scan(document.body);
+})();
+</script>
 </body>
 </html>

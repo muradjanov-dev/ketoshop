@@ -1503,7 +1503,12 @@ async def api_forecast_history(request: web.Request):
     first order plus the simulator's starting assumptions (forecast_config.json:
     elasticities, radius, Ramazon/holiday dates, past promo weeks). The
     «🔮 Prognoz» tab runs the simulation in the browser (webapp/prognoz.js);
-    nothing here writes or sends anything."""
+    nothing here writes or sends anything. Served from forecast_cache (5 min, stale-while-revalidate)."""
+    import forecast_cache
+    return _json(await forecast_cache.get(_build_forecast_history))
+
+
+async def _build_forecast_history() -> dict:
     import forecast_data
     import market_signals
     data = await database.get_weekly_sales()
@@ -1534,13 +1539,14 @@ async def api_forecast_history(request: web.Request):
     import forecast_engine
     data["tuning"] = await forecast_engine.load_tuning()
     data["accuracy"] = await forecast_engine.for_panel(data["weeks"])
-    return _json(data)
+    return data
 
 
 @require_auth
 async def api_forecast_daily_run(request: web.Request):
     """POST /admin/api/forecast/daily-run — run today's check → tune → snapshot now, in the
     background (the same job runs by itself every day at 07:00). Writes only forecast_* tables."""
+    __import__("forecast_cache").clear()
     import forecast_engine
     task = asyncio.get_running_loop().create_task(forecast_engine.daily_run())
     task.add_done_callback(lambda t: (not t.cancelled() and t.exception()
@@ -1560,6 +1566,7 @@ async def _body(request: web.Request) -> dict:
 async def api_market_signal_status(request: web.Request):
     """POST /admin/api/market-signals/{id} {"status": "accepted"|"rejected"|"new"} — the admin
     confirms or rejects one external signal for the forecast (market_signals.py)."""
+    __import__("forecast_cache").clear()
     import market_signals
     status = str((await _body(request)).get("status") or "")
     if status not in ("accepted", "rejected", "new"):
@@ -1593,6 +1600,7 @@ async def api_tg_account_start(request: web.Request):
 @require_auth
 async def api_tg_account_code(request: web.Request):
     """POST /admin/api/tg-account/code {code, password?} — ulash; sessiya shifrlangan holda saqlanadi."""
+    __import__("forecast_cache").clear()
     import tg_account
     b = await _body(request)
     try:
@@ -1604,6 +1612,7 @@ async def api_tg_account_code(request: web.Request):
 @require_auth
 async def api_tg_account_logout(request: web.Request):
     """POST /admin/api/tg-account/logout — akkauntni uzadi va sessiyani o'chiradi."""
+    __import__("forecast_cache").clear()
     import tg_account
     await tg_account.cancel_login()
     return _json({"ok": await tg_account.logout()})
@@ -1612,6 +1621,7 @@ async def api_tg_account_logout(request: web.Request):
 @require_auth
 async def api_channels_run(request: web.Request):
     """POST /admin/api/channels/run — kanal va raqobatchi qidiruvini hozir, fonda (channel_discovery.py)."""
+    __import__("forecast_cache").clear()
     import channel_discovery
     started = channel_discovery.start_background()
     return _json({"ok": True, "started": started, "busy": not started})
@@ -1621,6 +1631,7 @@ async def api_channels_run(request: web.Request):
 async def api_channel_set(request: web.Request):
     """POST /admin/api/channels/{username} {"status": "active"|"rejected"} and/or {"competitor": true|false} —
     the admin's decision overrides the AI's."""
+    __import__("forecast_cache").clear()
     import channel_discovery
     if not 4 <= len(request.match_info["username"]) <= 32:
         return _json({"error": "Kanal nomi noto'g'ri"}, status=400)
@@ -1637,6 +1648,7 @@ async def api_channel_set(request: web.Request):
 @require_auth
 async def api_market_signals_run(request: web.Request):
     """POST /admin/api/market-signals/run — fetch and score now, in the background."""
+    __import__("forecast_cache").clear()
     import market_signals
     started = market_signals.start_background()
     return _json({"ok": True, "started": started, "busy": not started})
@@ -1645,6 +1657,7 @@ async def api_market_signals_run(request: web.Request):
 @require_auth
 async def api_market_source_add(request: web.Request):
     """POST /admin/api/market-signals/sources {"kind": rss|telegram|google|youtube, "value": ...}."""
+    __import__("forecast_cache").clear()
     import market_signals
     b = await _body(request)
     try:
@@ -1657,6 +1670,7 @@ async def api_market_source_add(request: web.Request):
 @require_auth
 async def api_market_source_delete(request: web.Request):
     """POST /admin/api/market-signals/sources/{id}/delete — only admin-added sources."""
+    __import__("forecast_cache").clear()
     import market_signals
     if not await market_signals.delete_source(int(request.match_info["id"])):
         return _json({"error": "Manba topilmadi"}, status=404)

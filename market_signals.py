@@ -498,6 +498,7 @@ async def run_once() -> dict:
         report["recheck"] = await recheck_stored(cfg)
         report.update(await classify_pending(cfg))
         report["seconds"] = round(time.time() - started, 1)
+        __import__("forecast_cache").clear()  # panel keyingi ochilishda yangi ma'lumotni olsin
         logger.info("market signals: %s", report)
         return report
 

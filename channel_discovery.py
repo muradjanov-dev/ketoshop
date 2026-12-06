@@ -435,6 +435,7 @@ async def run_once(full: bool = True) -> dict:
             _, rep["posts_new"] = await market_signals.store_items(signal_items, sc)
         rep.update(await classify_and_activate(cfg))
         rep["seconds"] = round(time.time() - started, 1)
+        __import__("forecast_cache").clear()  # panel keyingi ochilishda yangi ma'lumotni olsin
         logger.info("channel discovery: %s", rep)
         return rep
 
