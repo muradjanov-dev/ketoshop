@@ -206,12 +206,22 @@ function origins(S, cfg, ex, sig) {
   }
   return runs;
 }
+// Xato = WAPE: Σ|xato| / Σ haqiqiy sotuv. Haftalik foiz (MAPE) bitta juda past haftada yuzlab foizga sakrab,
+// hamma modelni 60% xato qilib ko'rsatardi (prod, 2026-12-06). forecast_engine.py da aynan shunday.
 function pointMape(S, cfg, ex, sig) {
-  let e = 0, m = 0;
-  origins(S, cfg, ex, sig).forEach(R => R.te.forEach((p, h) => { e += Math.abs(p.v - Math.exp(R.c[h].a + R.c[h].p)) / p.v; m++; }));
-  return m ? e / m : null;
+  let e = 0, d = 0;
+  origins(S, cfg, ex, sig).forEach(R => R.te.forEach((p, h) => { e += Math.abs(p.v - Math.exp(R.c[h].a + R.c[h].p)); d += p.v; }));
+  return d ? e / d : null;
 }
-// Drayverlarni tanlash: har biri qo'shib ko'riladi, backtest xatosi kamida 3% kamaysa — modelga kiradi (ko'pi bilan 2 ta).
+// Backtest nuqtalarining birinchi va ikkinchi yarmi alohida (WAPE) — barqarorlik tekshiruvi uchun.
+function pointParts(S, cfg, ex, sig) {
+  const R = origins(S, cfg, ex, sig), half = Math.floor(R.length / 2), acc = [[0, 0], [0, 0]];
+  R.forEach((r, i) => r.te.forEach((p, h) => { const a = acc[i < half ? 0 : 1]; a[0] += Math.abs(p.v - Math.exp(r.c[h].a + r.c[h].p)); a[1] += p.v; }));
+  const d = acc[0][1] + acc[1][1];
+  return {tot: d ? (acc[0][0] + acc[1][0]) / d : null, parts: acc.map(a => a[1] ? a[0] / a[1] : null)};
+}
+// Drayverlarni tanlash: har biri qo'shib ko'riladi; jami xato kamida 3% kamaysa VA backtest'ning ikkala yarmida ham
+// kamaysa — modelga kiradi (ko'pi bilan 2 ta). Tasodifiy moslik (masalan, tenge kursi) odatda faqat bir yarmida ishlaydi.
 function select(S, cfg, sig) {
   const M = cfg.model, n = S.length;
   if (n - M.backtest_horizon < M.min_train_weeks) return {ex: [], base: null, best: null, tried: []};
@@ -219,40 +229,42 @@ function select(S, cfg, sig) {
     const v = S.map(p => p.x[k]), nz = v.filter(x => Math.abs(x) > 1e-9).length, mu = v.reduce((a, b) => a + b, 0) / n;
     return nz >= 8 && Math.sqrt(v.reduce((a, b) => a + (b - mu) ** 2, 0) / n) > 1e-6;
   });
-  const ex = [], base = pointMape(S, cfg, [], sig), tried = []; let best = base;
+  const ex = [], b0 = pointParts(S, cfg, [], sig), base = b0.tot, tried = []; let best = b0;
   for (let round = 0; round < 2; round++) {
     let pick = null;
     for (const k of cands) {
       if (ex.includes(k)) continue;
-      const m = pointMape(S, cfg, [...ex, k], sig); if (round === 0) tried.push({k, mape: m});
-      if (m < best * .97 && (!pick || m < pick.m)) pick = {k, m};
+      const m = pointParts(S, cfg, [...ex, k], sig);
+      const stable = m.parts.every((v, i) => v == null || best.parts[i] == null || v < best.parts[i]);
+      if (round === 0) tried.push({k, mape: m.tot, stable});
+      if (m.tot < best.tot * .97 && stable && (!pick || m.tot < pick.m.tot)) pick = {k, m};
     }
     if (!pick) break; ex.push(pick.k); best = pick.m;
   }
-  return {ex, base, best, tried, cands};
+  return {ex, base, best: best.tot, tried, cands};
 }
 function backtest(S, cfg, P, ex, sig) {
   const hB = cfg.model.backtest_horizon, runs = origins(S, cfg, ex || [], sig || []);
   if (!runs.length) return null;
-  let eA = 0, eB = 0, m = 0;
-  runs.forEach(R => R.te.forEach((p, h) => { eA += Math.abs(p.v - Math.exp(R.c[h].a + R.c[h].p)) / p.v; eB += Math.abs(p.v - Math.exp(R.c[h].b + R.c[h].p)) / p.v; m++; }));
-  eA = Math.max(.01, eA / m); eB = Math.max(.01, eB / m);
+  let eA = 0, eB = 0, d = 0;
+  runs.forEach(R => R.te.forEach((p, h) => { eA += Math.abs(p.v - Math.exp(R.c[h].a + R.c[h].p)); eB += Math.abs(p.v - Math.exp(R.c[h].b + R.c[h].p)); d += p.v; }));
+  eA = Math.max(.01, eA / d); eB = Math.max(.01, eB / d);
   const wA = (1 / eA) / (1 / eA + 1 / eB), P0 = {...P, ...ZERO};
-  const z = [], byH = new Array(hB).fill(0); let ape = 0, cov = 0;
+  const z = [], byH = new Array(hB).fill(0), byHd = new Array(hB).fill(0); let ape = 0, apeD = 0, cov = 0;
   runs.forEach(R => {
     const sm = simulate(R.tr, R.f, cfg, P0, R.fut, 400, 11 + R.o, 1, wA);
     R.q = R.fut.map((_, h) => qset(sm.paths.map(p => p[h])));
     R.te.forEach((p, h) => {
       const q = R.q[h], a = Math.log(p.v), c = Math.log(q.p50), half = a >= c ? Math.log(q.p90) - c : c - Math.log(q.p10);
       const zz = Math.abs(a - c) / Math.max(1e-6, half); z.push(zz); if (zz <= 1) cov++;
-      const er = Math.abs(p.v - q.p50) / p.v; ape += er; byH[h] += er;
+      const er = Math.abs(p.v - q.p50); ape += er; apeD += p.v; byH[h] += er; byHd[h] += p.v;
     });
   });
   const pts = z.length, zs = Float64Array.from(z).sort(), need = quant(zs, .8);
   const kk = pts >= 24 ? clamp(need, .7, 2.5) : clamp(need, 1, 2.5);
   const last = runs[runs.length - 1];
-  return {wA, eA, eB, mape: ape / pts, cov: cov / pts, pts, k: kk, origins: runs.length,
-    byH: byH.map(v => v / runs.length), last: {tr: last.tr, te: last.te, q: last.q}};
+  return {wA, eA, eB, mape: ape / apeD, cov: cov / pts, pts, k: kk, origins: runs.length,
+    byH: byH.map((v, i) => byHd[i] ? v / byHd[i] : 0), last: {tr: last.tr, te: last.te, q: last.q}};
 }
 function tornado(f, cfg, P, fut, wA) {
   const ind = cfg.industry, ef = {fx: ind.fx, inf: ind.inf, pe: ind.pe, ad: ind.ad, comp: .03 * (cfg.radius[P.rad] || {c: .4}).c, dem: 1, nw: 1};
@@ -357,7 +369,7 @@ function mount(el, data, opts) {
     <div class="pz-acts"><button class="btn btn-p btn-sm" id="pzRerun">Qayta simulyatsiya</button><button class="btn btn-o btn-sm" id="pzCopy">Hisobotni nusxalash</button><span id="pzCst" class="small mut"></span></div></div>
   <div class="pz-card" id="pzAiCard"><h2>🤖 AI xulosa</h2><div id="pzAi"></div></div>
   <div class="pz-card" id="pzGpCard"><h2>🎯 Nimaga e'tibor berish kerak</h2>
-    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Qaysi mahsulot va qaysi jihat biznesni o'stiradi yoki xavf tug'diradi. Har bandda fakt (oxirgi 4 hafta va oldingisi) va ehtimol bor. Ehtimol oxirgi 12 haftaning trendi va tebranishidan hisoblanadi: keyingi 4 hafta oxirgi 4 haftadan yuqori bo'lish ehtimoli. Ro'yxat «kutilgan ta'sir × ehtimol» bo'yicha tartiblangan.</p>
+    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Qaysi mahsulot va qaysi jihat biznesni o'stiradi yoki xavf tug'diradi. Har bandda fakt (oxirgi 4 hafta va oldingisi) va ehtimol bor. Ehtimol oxirgi 12 haftaning trendi va tebranishidan hisoblanadi: trend o'sish tomonga bo'lish ehtimoli (oxirgi 4 haftada 10% dan ko'p tushgan narsa «o'smoqda» deb ko'rsatilmaydi). Ro'yxat «kutilgan ta'sir × ehtimol» bo'yicha tartiblangan.</p>
     <ol class="pz-recs" id="pzGp"></ol></div>
   <div class="pz-grid"><div>
     <div class="pz-card"><div class="pz-kpis" id="pzKpis"></div>
@@ -392,7 +404,7 @@ function mount(el, data, opts) {
     </details>
   </div>
   <div class="pz-card" id="pzEvCard"><h2>🧪 Nima isbotlangan, nima yo'q</h2>
-    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har bir omil prognozni haqiqatan aniqroq qiladimi — backtest bilan tekshiriladi: oxirgi haftalarni yashirib, omil bilan va omilsiz bashorat qilinadi. Xato kamida 3% kamaysa, omil «isbotlangan» va modelga kiradi. Qolganlari faqat «Agar…» slayderlari uchun, standart prognozga kirmaydi.</p>
+    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har bir omil prognozni haqiqatan aniqroq qiladimi — backtest bilan tekshiriladi: oxirgi haftalarni yashirib, omil bilan va omilsiz bashorat qilinadi. Xato (jami adashish ÷ jami sotuv) kamida 3% kamaysa va backtest'ning ikkala yarmida ham kamaysa, omil «isbotlangan» va modelga kiradi. Qolganlari faqat «Agar…» slayderlari uchun, standart prognozga kirmaydi.</p>
     <div id="pzDrv"></div>
   </div>
   <div class="pz-card" id="pzChCard"><h2>🏪 Raqobatchilar va kanallar</h2>
@@ -663,7 +675,7 @@ function mount(el, data, opts) {
     const tried = Object.fromEntries((sel.tried || []).map(t => [t.k, t.mape]));
     Object.keys(DRV).forEach(k => {
       if (sel.ex.includes(k)) rows.push([DRV[k], 'ok', "✅ isbotlangan, modelda", `Backtest xatosi ${pc(sel.base)} → ${pc(tried[k] != null ? tried[k] : sel.best)} (shu omil bilan)`]);
-      else if (k in tried) rows.push([DRV[k], 'bad', "❌ isbotlanmagan", `Xato ${pc(sel.base)} → ${pc(tried[k])}: ${tried[k] < sel.base ? 'kamaydi, lekin 3% dan kam' : "kamaymadi"} — modelga kirmadi`]);
+      else if (k in tried) { const st = (sel.tried.find(t => t.k === k) || {}).stable; rows.push([DRV[k], 'bad', "❌ isbotlanmagan", `Xato ${pc(sel.base)} → ${pc(tried[k])}: ${tried[k] >= sel.base ? "kamaymadi" : st === false ? "kamaydi, lekin barqaror emas (backtest'ning faqat bir yarmida) — tasodif bo'lishi mumkin" : 'kamaydi, lekin 3% dan kam'} — asosiy prognozga kirmadi, reytingda kuzatiladi`]); }
       else rows.push([DRV[k], 'warn', "⏳ ma'lumot yetarli emas", "Kamida 8 haftalik o'zgaruvchan ma'lumot kerak — yig'ilmoqda"]);
     });
     if (f && f.A.useP) rows.push(['Aksiya (chegirma ulushi)', 'ok', '✅ tarixdan o\'lchangan', `Chegirmali hafta sotuvni ≈ ${Math.exp(f.A.bp).toFixed(1)} barobar oshirgan (buyurtmalardan)`]);

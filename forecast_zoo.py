@@ -266,21 +266,21 @@ def backtest(S, cfg, sel_ex, sig, wA=.5, cands=None) -> dict:
         fut = [{"t": p["t"], "week": p["week"], "ram": p["ram"], "promo": p["promo"],
                 "x": fe.fut_x(tr, p["t"], sel_ex, sig, known), "sig": 0} for p in te]
         fc = forecasts(tr, cfg, fut, sel_ex, sig, wA, cands, known)
-        w = top_weights({m: _mean(v) for m, v in seen.items() if v}) if any(seen.values()) else None
+        w = top_weights({m: v[0] / v[1] for m, v in seen.items() if v[1]}) if any(v[1] for v in seen.values()) else None
         fc.update(_ens(fc, w))
         if models is None:
             models = list(fc)
-            ape = {m: [] for m in models}
-            byh = {m: [[] for _ in range(hB)] for m in models}
-            seen = {m: [] for m in models if m not in ENS}
+            ape = {m: [0.0, 0.0, 0] for m in models}            # Σ|xato|, Σ haqiqiy, soni (WAPE)
+            byh = {m: [[0.0, 0.0] for _ in range(hB)] for m in models}
+            seen = {m: [0.0, 0.0] for m in models if m not in ENS}
         for m in models:
             for h, p in enumerate(te):
-                e = abs(p["v"] - math.exp(fc[m][h])) / p["v"]
-                ape[m].append(e)
-                byh[m][h].append(e)
-                if m not in ENS:
-                    seen[m].append(e)
-    return {m: {"mape": _mean(v) if v else None, "by_h": [(_mean(x) if x else None) for x in byh[m]], "n": len(v)}
+                e = abs(p["v"] - math.exp(fc[m][h]))
+                for acc in (ape[m], byh[m][h]) + ((seen[m],) if m not in ENS else ()):
+                    acc[0] += e
+                    acc[1] += p["v"]
+                ape[m][2] += 1
+    return {m: {"mape": v[0] / v[1] if v[1] else None, "by_h": [(x[0] / x[1] if x[1] else None) for x in byh[m]], "n": v[2]}
             for m, v in ape.items()}
 
 
@@ -291,8 +291,11 @@ def live_errors(rows: list[dict]) -> dict[str, dict]:
     out: dict[str, list[float]] = {}
     for r in rows:
         if r.get("actual") and r["actual"] > 0 and r.get("p50") and 1 <= r["h"] <= 4:
-            out.setdefault(r["model"], []).append(abs(r["actual"] - r["p50"]) / r["actual"])
-    return {m: {"mape": _mean(v), "n": len(v)} for m, v in out.items()}
+            acc = out.setdefault(r["model"], [0.0, 0.0, 0])
+            acc[0] += abs(r["actual"] - r["p50"])
+            acc[1] += r["actual"]
+            acc[2] += 1
+    return {m: {"mape": v[0] / v[1], "n": v[2]} for m, v in out.items()}  # WAPE
 
 
 def leaderboard(bt: dict, live: dict) -> list[dict]:

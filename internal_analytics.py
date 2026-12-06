@@ -12,9 +12,8 @@ Bitta o'qish (bekor qilinmagan va bekor qilingan buyurtmalar, test'siz) → Tosh
   mijozlar         yangi va qaytgan (telefon bo'yicha), o'rtacha chek, to'lov usuli;
   mahsulotlar      har mahsulot tushumi, soni, marjasi (database.line_cost qoidasi), qoldig'i va
                    necha kunga yetishi.
-Har bir segment uchun FAKT (oxirgi 4 hafta va oldingi 4 hafta, ulushi) va EHTIMOL: oxirgi 12 hafta log
-trendi + qoldiqlarni 400 marta qayta tanlash (bootstrap) → keyingi 4 hafta oxirgi 4 haftadan yuqori
-bo'lish ehtimoli. 🎯 O'sish nuqtalari = kutilgan o'zgarish so'mi × ehtimol bo'yicha tartiblangan tavsiyalar.
+Har bir segment uchun FAKT (oxirgi 4 hafta va oldingi 4 hafta, ulushi) va EHTIMOL: oxirgi 12 haftaning so'mdagi
+trendi + qoldiqlarni 400 marta qayta tanlash (bootstrap) → trend o'sish tomonga bo'lish ehtimoli. 🎯 O'sish nuqtalari = kutilgan o'zgarish so'mi × ehtimol bo'yicha tartiblangan tavsiyalar.
 Faqat o'qiydi; natija forecast_tuning ichida (kunlik) va AI xulosaga boradi.
 """
 from __future__ import annotations
@@ -105,39 +104,36 @@ def segments_of(o: dict, first_seen: dict) -> dict[str, str]:
 # ───────────────────────── ehtimol ─────────────────────────
 
 def growth_probability(series: list[float], seed: int = 7, n_boot: int = 400) -> dict:
-    """Oxirgi 12 hafta (log) chiziqli trend + qoldiqlarni qayta tanlash → keyingi 4 hafta jami oxirgi 4 haftadan
-    yuqori bo'lish ehtimoli va kutilgan (mediana) keyingi 4 hafta. Hafta kam bo'lsa — None."""
+    """Oxirgi 12 hafta (so'mda, log emas — 0 li haftalar ko'p bo'lgan mahsulotlarda log buziladi) chiziqli trend;
+    qoldiqlarni qayta tanlab trend qaytadan baholanadi. p_up = trend o'sish tomonga bo'lish ehtimoli (qiyalik > 0).
+    next4 — oxirgi darajadan, qiyalik yarmigacha so'ndirilgan, keyingi 4 hafta jami (mediana, P10, P90)."""
     import forecast_engine as fe
-    y = [math.log1p(max(0.0, v)) for v in series[-12:]]
-    n = len(y)
-    if n < 6 or sum(1 for v in series[-12:] if v > 0) < 3:
+    v = [max(0.0, x) for x in series[-12:]]
+    n = len(v)
+    if n < 6 or sum(1 for x in v if x > 0) < 4:
         return {"p_up": None, "next4": None}
     xs = list(range(n))
     mx = sum(xs) / n
     sxx = sum((x - mx) ** 2 for x in xs) or 1
 
-    def fit(v):
-        m = sum(v) / n
-        bb = sum((x - mx) * (u - m) for x, u in zip(xs, v)) / sxx
+    def fit(y):
+        m = sum(y) / n
+        bb = sum((x - mx) * (u - m) for x, u in zip(xs, y)) / sxx
         return m - bb * mx, bb
-    a, b = fit(y)
-    res = [v - (a + b * x) for x, v in zip(xs, y)]
-    last4 = sum(series[-4:])
+    a, b = fit(v)
+    infl = math.sqrt(n / (n - 2))  # qoldiqlar biroz kichik chiqadi (2 parametr baholangan) — standart tuzatma
+    res = [(u - (a + b * x)) * infl for x, u in zip(xs, v)]
     r = fe.rng(seed)
     ups, sims = 0, []
     for _ in range(n_boot):
-        # qoldiqlarni qayta tanlab trendni ham qaytadan baholaymiz — qiyalik noaniqligi ham ehtimolga kiradi
         ys = [a + b * x + res[int(r() * n)] for x in xs]
         a2, b2 = fit(ys)
-        anchor = a2 + b2 * (n - 1)  # oxirgi haftaning trenddagi darajasidan davom etadi
-        tot = 0.0
-        for h in range(1, 5):
-            # qiyalik yarmigacha so'ndiriladi: 12 haftalik o'sishni to'liq davom ettirish haddan tashqari optimistik
-            tot += max(0.0, math.expm1(anchor + 0.5 * b2 * h + res[int(r() * n)]))
-        sims.append(tot)
-        ups += 1 if tot > last4 else 0
+        ups += 1 if b2 > 0 else 0
+        anchor = a2 + b2 * (n - 1)
+        sims.append(sum(max(0.0, anchor + 0.5 * b2 * h + res[int(r() * n)]) for h in range(1, 5)))
     sims.sort()
-    return {"p_up": ups / n_boot, "next4": sims[len(sims) // 2], "p10": sims[int(.1 * n_boot)], "p90": sims[int(.9 * n_boot)]}
+    # 12 haftalik notekis tarix — ehtimol 50% tomonga 20% tortiladi: eng ko'pi 90% / 10%, "99%" kabi asossiz da'vo yo'q.
+    return {"p_up": .5 + .8 * (ups / n_boot - .5), "next4": sims[len(sims) // 2], "p10": sims[int(.1 * n_boot)], "p90": sims[int(.9 * n_boot)]}
 
 
 def _summ(series: list[float], total_recent: float) -> dict:
@@ -265,15 +261,16 @@ def growth_points(segs: dict, prods: list[dict], ops: list[dict]) -> list[dict]:
         fact = (f"Oxirgi 4 hafta {p['last4'] / 1e6:.1f} mln so'm ({_pct(p['change'])} oldingi 4 haftaga), tushumdagi ulushi "
                 f"{p['share'] * 100:.0f}%" + (f", marjasi {p['margin'] * 100:.0f}%" if p["margin"] is not None else "")
                 + (f", qoldig'i ≈ {p['days_left']:.0f} kunga" if p["days_left"] is not None else ""))
-        if p["p_up"] >= .65 and p["days_left"] is not None and p["days_left"] < 21:
+        falling = p["change"] is not None and p["change"] < -.1   # oxirgi 4 hafta tushgan — "o'smoqda" demaymiz
+        if p["p_up"] >= .65 and not falling and p["days_left"] is not None and p["days_left"] < 21:
             pts.append({"kind": "product", "title": f"{p['name']}: o'smoqda, zaxira tez tugaydi", "action": "Zaxirani hozir to'ldiring va reklamani shu mahsulotga qarating.",
                         "fact": fact, "p": p["p_up"], "value": max(delta, p["last4"] * .1)})
-        elif p["p_up"] >= .65:
+        elif p["p_up"] >= .65 and not falling:
             pts.append({"kind": "product", "title": f"{p['name']}: o'sish ehtimoli yuqori", "action": "Kanal posti, bloger va to'plamlarda oldinga chiqaring.",
                         "fact": fact, "p": p["p_up"], "value": max(delta, 0) * ((p["margin"] or .25) / .25)})
-        elif p["p_up"] <= .35 and p["share"] >= .03:
+        elif (p["p_up"] <= .35 or (p["change"] is not None and p["change"] < -.3)) and p["share"] >= .03:
             pts.append({"kind": "product", "title": f"{p['name']}: tushish xavfi", "action": "Sababini tekshiring: narx, qoldiq, raqobatchi aksiyasi; aksiya yoki to'plam bilan qo'llab-quvvatlang.",
-                        "fact": fact, "p": 1 - p["p_up"], "value": max(-delta, p["last4"] * .1)})
+                        "fact": fact, "p": max(1 - p["p_up"], .5), "value": max(-delta, p["last4"] * .1)})
         if p["days_left"] is not None and p["days_left"] < 10 and p["share"] >= .02 and p["active"]:
             pts.append({"kind": "stock", "title": f"{p['name']}: qoldiq ≈ {p['days_left']:.0f} kunga yetadi", "action": "Tugab qolishidan oldin buyurtma bering — tugagan haftalarda sotuv yo'qoladi.",
                         "fact": fact, "p": .9, "value": p["last4"] * .25})
