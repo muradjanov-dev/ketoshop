@@ -7,3 +7,5 @@ anthropic>=1.0,<2
 openai>=2.30,<3
 cryptography>=42,<47
 Pillow>=10.1,<13
+# 📡 tg_account.py: kanal qidiruvi va o'xshash kanallar (Telegram API, alohida akkaunt)
+telethon>=1.36,<2

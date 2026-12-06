@@ -398,6 +398,7 @@ function mount(el, data, opts) {
   <div class="pz-card" id="pzChCard"><h2>🏪 Raqobatchilar va kanallar</h2>
     <p class="small mut" style="margin:0 0 6px;max-width:80ch">Tizim Telegram kanallarni o'zi topadi: ma'lum kanallar postlaridagi havolalar, @eslatmalar va «Forwarded from» orqali. AI ularni saralaydi, mosini ulaydi (${(effCfg(data).signals.discovery || {}).max_active || 1000} tagacha) va raqobatchi do'konlarni ajratadi. Raqobatchilarning har posti kuzatiladi: obunachilar o'sishi, aksiyalari. Ularning aksiya faolligi prognozda drayver sifatida sinaladi.</p>
     <div id="pzChHead"></div>
+    <details id="pzTgBox"><summary id="pzTgSum">📡 Telegram akkaunt — kanal qidirish</summary><div id="pzTg"></div></details>
     <h3 style="margin-top:10px">Raqobatchilar</h3><div id="pzComp"></div>
     <details><summary id="pzChSum">Kuzatilayotgan kanallar</summary><div class="pz-chips" id="pzChChips"></div><div id="pzChList"></div></details>
   </div>
@@ -464,6 +465,7 @@ function mount(el, data, opts) {
   let chFilter = 'active';
   function renderChannels() {
     const ch = data.channels || {}, c = ch.counts || {}, n = k => c[k] || 0;
+    if (!$('pzTg').childElementCount || !(ch.tg_account || {}).connected === !!$('pzTg').querySelector('[data-tg=logout]')) renderTg();
     const fmtN = v => v == null ? '—' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(v);
     $('pzChHead').innerHTML = ch.error ? `<p class="small" style="color:var(--red)">O'qilmadi: ${esc(ch.error)}</p>` :
       `<div class="pz-kpis" style="margin:6px 0 4px">
@@ -489,6 +491,53 @@ function mount(el, data, opts) {
        <td class="n num" data-l="Moslik">${x.relevance != null ? Math.round(x.relevance * 100) + '%' : '—'}</td><td data-l="Qayerdan" class="small">${esc(x.discovered_from || '')}</td>
        <td data-l="">${opts.post ? `${x.status !== 'active' ? `<button class="btn btn-o btn-sm" data-ch="${esc(x.username)}" data-st="active" title="Kuzatish">✅</button>` : ''}${x.status !== 'rejected' ? `<button class="btn btn-o btn-sm" data-ch="${esc(x.username)}" data-st="rejected" title="Kuzatmaslik">❌</button>` : ''}${!x.is_competitor ? `<button class="btn btn-o btn-sm" data-ch="${esc(x.username)}" data-comp="1" title="Raqobatchi deb belgilash">🏪</button>` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>${list.length > 200 ? `<p class="small mut">Yana ${list.length - 200} ta…</p>` : ''}` : `<p class="small mut">Bu ro'yxat bo'sh.</p>`;
   }
+  function renderTg() {
+    const t = (data.channels || {}).tg_account || {};
+    $('pzTgSum').textContent = t.connected ? `📡 Telegram akkaunt ulangan${t.me ? ': ' + t.me : ''}` : "📡 Telegram akkaunt — kanal qidirish (ulanmagan)";
+    if (t.connected) {
+      $('pzTg').innerHTML = `<p class="small" style="margin:8px 0">✅ Ulangan: <b>${esc(t.me || '')}</b> ${esc(t.phone || '')}. Har kuni 05:30 da Telegram qidiruvi (kalit so'zlar) va faol kanallarga «o'xshash kanallar» olinadi.
+        ${t.last_run_at ? `Oxirgi ish: ${esc(String(t.last_run_at).slice(0, 16).replace('T', ' '))}.` : ''} ${t.last_error ? `<span style="color:var(--red)">Xato: ${esc(t.last_error)}</span>` : ''}</p>
+        <button class="btn btn-o btn-sm" data-tg="logout">Uzish</button>`;
+      return;
+    }
+    $('pzTg').innerHTML = `<div class="small" style="margin:8px 0;max-width:80ch">
+        <p style="margin:0 0 6px">Telegram'ning o'z qidiruvi va «o'xshash kanallar» tavsiyasi faqat oddiy foydalanuvchi akkaunti orqali ishlaydi (bot qila olmaydi). Shuning uchun <b>alohida</b> akkaunt ulanadi — shaxsiy raqamingizni ishlatmang.</p>
+        <ol style="margin:0 0 6px 18px;padding:0"><li>Alohida raqam bilan Telegram akkaunt oching.</li><li>Shu akkaunt bilan <a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">my.telegram.org</a> → «API development tools» → ilova yarating: <b>api_id</b> va <b>api_hash</b> ni oling.</li>
+        <li>Pastga kiriting va «Kod yuborish» bosing — kod o'sha akkauntning Telegram ilovasiga keladi.</li><li>Kodni <b>faqat shu yerga</b> yozing (botga yoki birovga yuborsangiz, Telegram kodni bekor qiladi).</li></ol>
+        <p class="mut" style="margin:0">Sessiya bazada shifrlangan saqlanadi va bu sahifaga qaytmaydi. Akkaunt hech kimga yozmaydi va hech qayerga a'zo bo'lmaydi — faqat qidiradi.</p></div>
+      <div class="pz-fin" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+        <div><label for="pzTgId">api_id</label><input id="pzTgId" inputmode="numeric" autocomplete="off"></div>
+        <div><label for="pzTgHash">api_hash</label><input id="pzTgHash" autocomplete="off" spellcheck="false"></div>
+        <div><label for="pzTgPhone">Telefon raqami</label><input id="pzTgPhone" placeholder="+998 90 123 45 67" autocomplete="off"></div>
+      </div>
+      <button class="btn btn-o btn-sm" data-tg="start">Kod yuborish</button>
+      <div id="pzTgCode" style="margin-top:10px;${t.pending ? '' : 'display:none'}">
+        <div class="pz-fin" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+          <div><label for="pzTgC">Telegram kodi</label><input id="pzTgC" inputmode="numeric" autocomplete="one-time-code"></div>
+          <div><label for="pzTgPw">2 bosqichli parol (bo'lsa)</label><input id="pzTgPw" type="password" autocomplete="off"></div>
+        </div>
+        <button class="btn btn-p btn-sm" data-tg="code">Ulash</button>
+      </div>
+      <p class="small" id="pzTgMsg" style="margin:8px 0 0"></p>`;
+  }
+  el.querySelector('#pzTgBox').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-tg]'); if (!b || !opts.post) return;
+    const msg = t => { const m = $('pzTgMsg'); if (m) m.textContent = t; };
+    b.disabled = true;
+    try {
+      if (b.dataset.tg === 'start') {
+        const r = await opts.post('/admin/api/tg-account/start', {api_id: $('pzTgId').value, api_hash: $('pzTgHash').value, phone: $('pzTgPhone').value});
+        $('pzTgCode').style.display = ''; msg(`Kod ${r.phone || ''} akkauntining Telegram ilovasiga yuborildi (10 daqiqa amal qiladi).`);
+      } else if (b.dataset.tg === 'code') {
+        const r = await opts.post('/admin/api/tg-account/code', {code: $('pzTgC').value, password: $('pzTgPw').value});
+        if (r.need_password) msg("Bu akkauntda 2 bosqichli parol bor — uni ham kiriting va «Ulash» bosing.");
+        else { ((data.channels = data.channels || {}).tg_account = {connected: true, me: r.me}); renderTg(); }
+      } else if (b.dataset.tg === 'logout') {
+        await opts.post('/admin/api/tg-account/logout', {}); (data.channels = data.channels || {}).tg_account = {connected: false}; renderTg();
+      }
+    } catch (err) { msg(err.message || String(err)); }
+    b.disabled = false;
+  });
   el.querySelector('#pzChCard').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.chf) { chFilter = b.dataset.chf; renderChannels(); return; }
