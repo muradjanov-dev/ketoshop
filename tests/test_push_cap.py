@@ -57,7 +57,7 @@ class SendersTest(unittest.TestCase):
         import product_of_day
         sent = []
 
-        async def fake_send(bot, uid, prod, lang, captions):
+        async def fake_send(bot, uid, prod, lang, captions, day=None):
             sent.append(uid)
             return True
 

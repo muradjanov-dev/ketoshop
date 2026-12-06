@@ -35,9 +35,11 @@ class ListTest(unittest.TestCase):
 
     def test_line_in_the_buyers_language(self):
         p = product(1, "Lasos baliq tushonkasi 750ml")
-        self.assertEqual(qm.line(p, "uz"), "❄️ Qishda: Qishda quyosh kam — losos D vitamini va omega-3 manbai.")
-        self.assertTrue(qm.line(p, "ru").startswith("❄️ Зимой: Зимой мало солнца"))
-        self.assertTrue(qm.line(p, "uz_cyr").startswith("❄️ Қишда:"))
+        self.assertEqual(qm.line(p, "uz"), "❄️ Qishda quyosh kam — losos D vitamini va omega-3 manbai.")
+        self.assertTrue(qm.line(p, "ru").startswith("❄️ Зимой мало солнца"))
+        self.assertTrue(qm.line(p, "uz_cyr").startswith("❄️ Қишда қуёш кам"))
+        self.assertEqual(qm.line(product(3, "Dolchin (Koritsa) 70g"), "uz"),
+                         "❄️ Qishda: Issiq choy va bo'tqaga — isituvchi ziravor.")
         self.assertIsNone(qm.line(product(9, "Bodom uni"), "uz"))
 
     def test_season(self):
@@ -77,8 +79,14 @@ class CardTest(unittest.TestCase):
     def test_winter_line_above_the_recipe(self):
         p = product(3, "Tabiiy GHEE 1000ml")
         with patch("product_ideas.recipe_block", return_value="🍳 Retsept"):
-            self.assertEqual(pod._extra(p, "uz", date(2026, 12, 7)), qm.line(p, "uz") + "\n\n🍳 Retsept")
-            self.assertEqual(pod._extra(p, "uz", date(2026, 4, 7)), "🍳 Retsept")      # not winter
+            self.assertEqual(pod._extra(p, "uz", date(2026, 12, 7)), "🍳 Retsept")    # the recipe only
+        card = "📦 <b>Tabiiy GHEE 1000ml</b>\n\n📝 Tavsif\n\n🍳 Retsept"
+        self.assertEqual(pod.with_winter(card, p, "uz", date(2026, 12, 7)),
+                         "📦 <b>Tabiiy GHEE 1000ml</b>\n" + qm.line(p, "uz") + "\n\n📝 Tavsif\n\n🍳 Retsept")
+        self.assertEqual(pod.with_winter(card, p, "uz", date(2026, 4, 7)), card)          # not winter
+        once = pod.with_winter(card, p, "uz", date(2026, 12, 7))
+        self.assertEqual(pod.with_winter(once, p, "uz", date(2026, 12, 7)), once)        # never twice
+        self.assertEqual(pod.with_winter(card, product(9, "Bodom uni"), "uz", date(2026, 12, 7)), card)
 
     def test_preview_endpoint_is_read_only_and_behind_the_password(self):
         import admin_web
