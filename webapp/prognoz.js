@@ -304,6 +304,15 @@ function run(data, P, seed) {
   const curW = (data.weeks || []).find(w => w.partial), oosNow = clamp(curW && curW.oos_share != null ? curW.oos_share : S[S.length - 1].x.oos, 0, .5);
   fut.forEach((w, h) => { w.oosl = h < 2 ? Math.log(1 - oosNow * (h === 0 ? 1 : .5)) : 0; });
   const sim = simulate(S, f, cfg, P, fut, cfg.model.paths, seed, k, wA, shift);
+  // Joriy hafta = shu haftada allaqachon sotilgan + qolgan kunlar ulushi (prod 07.12: 6-dekabrdagi prognoz haftani
+  // 28.4 mln degan, holbuki 36.8 mln allaqachon sotilgan edi — model faqat tugagan haftalardan o'rganadi).
+  const nowW = (data.weeks || []).find(w => w.partial && w.week === fut[0].week);
+  if (nowW) {
+    let sold = nowW.value; if (P.mode !== 'all') sold -= nowW.b2b_value || 0; if (P.mode === 'clean') sold -= nowW.internal_value || 0;
+    sold = Math.max(0, sold);
+    const rem = clamp((7 - Math.max(0, (data.days_into_week || 1) - .5)) / 7, 0, 1);
+    sim.paths.forEach(p => { p[0] = sold + p[0] * rem; });
+  }
   const q = fut.map((_, h) => qset(sim.paths.map(p => p[h])));
   const T = H, last = S.slice(-T), histT = last.reduce((s, p) => s + p.raw, 0) * T / last.length;
   const tots = sim.paths.map(p => { let s = 0; for (let h = 0; h < T; h++) s += p[h]; return s; }), tq = qset(tots);

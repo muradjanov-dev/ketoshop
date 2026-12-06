@@ -552,6 +552,18 @@ def run(data, P, seed=1, paths=None):
     for h, w in enumerate(fut):
         w["oosl"] = math.log(1 - oos_now * (1 if h == 0 else .5)) if h < 2 else 0
     sim = simulate(S, f, cfg, P, fut, paths or cfg["model"]["paths"], seed, k, wA, shift)
+    # prognoz.js bilan bir xil: joriy hafta = allaqachon sotilgan + qolgan kunlar ulushi
+    now_w = next((w for w in (data.get("weeks") or []) if w.get("partial") and w["week"] == fut[0]["week"]), None)
+    if now_w:
+        sold = now_w["value"]
+        if P["mode"] != "all":
+            sold -= now_w.get("b2b_value") or 0
+        if P["mode"] == "clean":
+            sold -= now_w.get("internal_value") or 0
+        sold = max(0, sold)
+        rem = clamp((7 - max(0, (data.get("days_into_week") or 1) - .5)) / 7, 0, 1)
+        for p in sim:
+            p[0] = sold + p[0] * rem
     q = [qset([p[h] for p in sim]) for h in range(H)]
     totals = {}
     for T in (4, 13):  # AI xulosa uchun: 4 hafta va 3 oy jami, o'sish va pasayish ehtimoli

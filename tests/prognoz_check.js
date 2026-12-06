@@ -132,6 +132,7 @@ const P = {mode: 'all', rad: 'uz', H: 26, fx: 5, inf: 0, price: 0, ads: 0, comp:
   const S = Z.series(d, 'all');
   const w20 = S.find(p => p.week === d.weeks[20].week);
   assert.ok(Math.abs(w20.v - w20.raw / 0.6) < 1e-6 && w20.lost > 0, 'out-of-stock week is lifted to demand');
+  d.weeks[d.weeks.length - 1].value = 0;          // nothing sold yet in the open week → week 1 is pure forecast
   const base = Z.run(d, P, 9);
   d.weeks[d.weeks.length - 1].oos_share = 0.2;   // the open week: 20% of sales is out of stock right now
   const cut = Z.run(d, P, 9);
@@ -139,5 +140,19 @@ const P = {mode: 'all', rad: 'uz', H: 26, fx: 5, inf: 0, price: 0, ads: 0, comp:
   assert.ok(Math.abs(cut.q[1].p50 / base.q[1].p50 - 0.9) < 1e-6, 'week 2 ×0.9');
   assert.ok(Math.abs(cut.q[2].p50 / base.q[2].p50 - 1) < 1e-9, 'week 3 untouched');
   assert.ok(cut.lostWeeks >= 0 && cut.oosNow === 0.2);
+}
+// the open week = already sold + the remaining days' share (prod 07.12: forecast 28.4 mln while 36.8 was already sold)
+{
+  const d = synth({weeks: 30});
+  const open = d.weeks[d.weeks.length - 1];
+  open.value = 30e6; open.b2b_value = 0; open.internal_value = 0;
+  d.days_into_week = 7;                    // Sunday: only half a day left
+  const R = Z.run(d, P, 3);
+  assert.ok(R.q[0].p10 >= 30e6, `never below what is already sold: ${R.q[0].p10}`);
+  d.days_into_week = 1;                    // Monday morning: mostly forecast
+  const R1 = Z.run(d, P, 3);
+  assert.ok(R1.q[0].p50 > R.q[0].p50 - 30e6 * 0 && R1.q[0].p10 >= 30e6);
+  const plain = synth({weeks: 30}); plain.weeks.pop();   // no open week → untouched
+  assert.ok(Z.run(plain, P, 3).q[0].p50 > 0);
 }
 console.log('prognoz_check: ok');

@@ -69,7 +69,9 @@ class ZooTest(unittest.TestCase):
             # validated horizon only: no shift from week 2*hB on
             hB = data["config"]["model"]["backtest_horizon"]
             self.assertTrue(all(zoo["zoo_shift"][w] == 0 for w in zoo["weeks"][2 * hB:]))
-        # the shift is applied by the main run
+        # the shift is applied by the main run (open week with nothing sold yet → pure forecast, ratio exact)
+        data["weeks"][-1]["value"] = 0
+        res = fe.run(data, {**fe.DEFAULT_P, "rad": "uz"}, 1, paths=200)
         data["tuning"] = {"zoo_shift": {w: 0.1 for w in zoo["weeks"]}}
         shifted = fe.run(data, {**fe.DEFAULT_P, "rad": "uz"}, 1, paths=200)
         self.assertAlmostEqual(shifted["q"][0]["p50"] / res["q"][0]["p50"], math.exp(0.1), places=6)
