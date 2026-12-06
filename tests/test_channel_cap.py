@@ -55,9 +55,15 @@ class PlanTest(unittest.TestCase):
             with patch.object(cc, "_today", return_value=day):
                 self.assertTrue(asyncio.run(cc.claim("mahsulot")))
 
+    def test_the_daily_product_is_outside_the_limit(self):
+        """2026-12-06: "kunlik top mahsulotlar qoidadan tashqarida bo'lsin" — no DB row, always out."""
+        with patch.object(cc, "_today", return_value=date(2026, 12, 6)), \
+                patch.object(database, "pool", MagicMock(acquire=MagicMock(side_effect=AssertionError("no count")))):
+            self.assertTrue(asyncio.run(cc.claim("mahsulot")))
+
     def test_unplanned_and_a_broken_database_stay_quiet(self):
         with patch.object(cc, "_today", return_value=date(2026, 12, 2)):
-            self.assertFalse(asyncio.run(cc.claim("mahsulot")))
+            self.assertFalse(asyncio.run(cc.claim("retsept")))
             with patch.object(database, "pool", MagicMock(acquire=MagicMock(side_effect=RuntimeError("down")))):
                 self.assertFalse(asyncio.run(cc.claim("fakt")))
 

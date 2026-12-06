@@ -290,10 +290,11 @@ async def _tick(bot: Bot):
         return
 
     now_tk = _now_tk()
+    if state["last_sent_date"] == now_tk.date():
+        await _channel_catch_up(bot, state, now_tk)
+        return  # already went out today
     if now_tk.hour < SEND_HOUR:
         return
-    if state["last_sent_date"] == now_tk.date():
-        return  # already went out today
 
     result = await send_today(bot, now_tk.date())
     if result is None:
@@ -313,6 +314,29 @@ async def _tick(bot: Bot):
         f"📣 Kanal: {'yuborildi' if result['channel_ok'] else 'yuborilmadi'}\n"
         f"🔄 Aylanma: {result['cycle'] + 1}-doira",
     )
+
+
+CATCH_UP_UNTIL = 22      # Toshkent: kechroq kanalga qo'yilmaydi
+
+
+async def _channel_catch_up(bot: Bot, state: dict, now_tk: datetime) -> bool:
+    """Bugungi kun mahsuloti mijozlarga ketib, kanalga chiqmagan bo'lsa (masalan,
+    kanal chegarasi to'sgan — 2026-12-06, /kun_now 09:05) — kanalga bir marta
+    qo'yiladi. Kun mahsuloti endi chegaradan tashqarida (channel_cap.EXEMPT)."""
+    pid = state.get("last_product_id")
+    if not REQUIRED_CHANNEL_ID or not pid or now_tk.hour >= CATCH_UP_UNTIL:
+        return False
+    row = await database.get_product_of_day_log(pid)
+    if not row or row.get("channel_ok"):
+        return False
+    if not await database.claim_release_notes(f"kun-mahsuloti-kanal-{now_tk.date().isoformat()}"):
+        return False
+    product = await database.get_product(pid)
+    if not product or not await post_to_channel(bot, product, now_tk.date()):
+        return False
+    await database.record_product_of_day(pid, row["cycle"], row.get("sent") or 0, row.get("failed") or 0, True)
+    await _notify_admins(bot, f"📣 <b>Kun mahsuloti kanalga ham chiqdi:</b> {product.get('name')}")
+    return True
 
 
 async def scheduler_loop(bot: Bot):
