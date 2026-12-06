@@ -10265,21 +10265,22 @@ async function restockWait() {
   if (currentProduct === p) paintRestockBtn();
 }
 
-function toggleFav(product) {
-  trk(() => Trk.ev('fav', 'product', product.id, favorites[product.id] ? 'remove' : 'add'));
-  if (favorites[product.id]) {
-    delete favorites[product.id];
-  } else {
-    favorites[product.id] = {
-      id: product.id,
-      name: product.name,
-      price: product.price,
-      original_price: product.original_price || product.price,
-      discount_percent: product.discount_percent || 0,
-      unit: product.unit,
-      photo_url: product.photo_url || ''
-    };
-  }
+// What a ❤️ keeps of a product. is_set so a kept set opens as a set.
+function favEntry(product) {
+  return {
+    id: product.id,
+    name: product.name,
+    price: product.price,
+    original_price: product.original_price || product.price,
+    discount_percent: product.discount_percent || 0,
+    unit: product.unit,
+    photo_url: product.photo_url || '',
+    is_set: !!product.is_set,
+    out_of_stock: !!product.out_of_stock
+  };
+}
+
+function saveFavorites() {
   try {
     localStorage.setItem('ketoshop_fav', JSON.stringify(favorites));
   } catch (e) {
@@ -10288,7 +10289,58 @@ function toggleFav(product) {
   }
 }
 
-function renderFavPage() {
+function toggleFav(product) {
+  trk(() => Trk.ev('fav', 'product', product.id, favorites[product.id] ? 'remove' : 'add'));
+  if (favorites[product.id]) {
+    delete favorites[product.id];
+  } else {
+    favorites[product.id] = favEntry(product);
+  }
+  saveFavorites();
+}
+
+// The kept copy is from the day ❤️ was tapped, so «Sevimlilar» showed old
+// prices after a price change (owner, 2026-12-06: "hamma yerda o'zgardimi?").
+// Each opening now brings the price, discount and stock from the catalogue.
+// Older copies carry no is_set: they take the only match by id, or the one
+// with the same name when a product and a set share the id.
+async function refreshFavorites() {
+  const kept = Object.values(favorites);
+  if (!kept.length) return false;
+  let products = [], sets = [];
+  try {
+    const [all, st] = await Promise.all([
+      fetchCatalogList('all'),
+      fetchCatalogList('sets').catch(() => ({ products: [] })),
+    ]);
+    products = all.products || [];
+    sets = st.products || [];
+  } catch (_) {
+    return false;                          // offline: the kept copy is still shown
+  }
+  let changed = false;
+  kept.forEach(f => {
+    const same = x => String(x.id) === String(f.id);
+    let fresh = null;
+    if (f.is_set === true) fresh = sets.find(same);
+    else if (f.is_set === false) fresh = products.find(same);
+    else {
+      const both = products.filter(same).map(x => ({ ...x, is_set: false }))
+        .concat(sets.filter(same).map(x => ({ ...x, is_set: true })));
+      fresh = both.length === 1 ? both[0] : (both.find(x => x.name === f.name) || null);
+    }
+    if (!fresh) return;
+    const next = favEntry({ ...fresh, is_set: f.is_set === true || (f.is_set === undefined && !!fresh.is_set) });
+    if (JSON.stringify(next) !== JSON.stringify(f)) {
+      favorites[f.id] = next;
+      changed = true;
+    }
+  });
+  if (changed) saveFavorites();
+  return changed;
+}
+
+function drawFavPage() {
   const grid = document.getElementById('fav-grid');
   const empty = document.getElementById('fav-empty');
   grid.innerHTML = '';
@@ -10301,6 +10353,13 @@ function renderFavPage() {
   empty.style.display = 'none';
   items.forEach(p => {
     grid.appendChild(createProductCard(p, { addBtn: false }));
+  });
+}
+
+function renderFavPage() {
+  drawFavPage();
+  refreshFavorites().then(changed => {
+    if (changed && activePage === 'fav') drawFavPage();
   });
 }
 
