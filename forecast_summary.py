@@ -38,6 +38,9 @@ QAT'IY QOIDALAR:
   Pul "X mln so'm" ko'rinishida, JSON'dagi kabi.
 - Isbotlanmagan omilni "ta'sir qiladi" dema — "isbotlanmagan" de.
 - "100% aniq" dema; prognoz har doim ehtimol.
+- "jami_..." — butun davr uchun JAMI summa; haftalik summani faqat "haftasiga_..." maydonidan ol, ularni aralashtirma.
+- 3 oylik oraliq juda keng bo'lsa (yaxshi holat yomon holatdan 3 barobardan ko'p), buni "3 oylik prognoz noaniq, asosiy
+  e'tibor 4 haftalikka" deb ochiq ayt.
 - Markdown belgilarisiz oddiy matn, quyidagi bo'limlar (sarlavhalar aynan shunday):
 📌 Qisqacha
 📈 Ehtimollar (4 hafta va 3 oy)
@@ -59,8 +62,10 @@ def build_input(res: dict, data: dict, tuning: dict, extra: dict) -> dict:
     out = {"sana": tuning.get("updated_on"), "ssenariy": "bazaviy (slayderlar standart holatda)"}
     tot = res.get("totals") or {}
     names = {4: "keyingi 4 hafta", 13: "keyingi 13 hafta (3 oy)"}
-    out["prognoz"] = [{"davr": names[T], "yomon_P10_mln": _r(t["p10"] / 1e6), "bazaviy_P50_mln": _r(t["p50"] / 1e6),
-                       "yaxshi_P90_mln": _r(t["p90"] / 1e6), "otgan_shuncha_hafta_mln": _r(t["hist"] / 1e6),
+    # Nomlar aniq: davr uchun JAMI va HAFTASIGA alohida (prod 06.12: AI 4 haftalik jamini "haftalik" deb yozgan edi).
+    out["prognoz"] = [{"davr": names[T], "jami_yomon_P10_mln": _r(t["p10"] / 1e6), "jami_bazaviy_P50_mln": _r(t["p50"] / 1e6),
+                       "jami_yaxshi_P90_mln": _r(t["p90"] / 1e6), f"otgan_{T}_haftadagi_jami_mln": _r(t["hist"] / 1e6),
+                       "haftasiga_bazaviy_mln": _r(t["p50"] / T / 1e6), "otgan_haftasiga_mln": _r(t["hist"] / T / 1e6),
                        "osish_ehtimoli_foiz": round(t["p_up"] * 100), "10_foizdan_kop_pasayish_ehtimoli_foiz": round(t["p_down10"] * 100)}
                       for T, t in sorted(tot.items())]
     bt = res.get("bt") or {}
