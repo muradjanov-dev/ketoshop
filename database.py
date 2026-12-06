@@ -7237,6 +7237,15 @@ async def record_product_of_day(product_id: int, cycle: int, sent: int, failed: 
                 product_id)
 
 
+async def get_product_of_day_log(product_id: int) -> dict | None:
+    """The latest spotlight log row of a product (cycle, sent, failed, channel_ok)."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT product_id, cycle, sent, failed, channel_ok, sent_at FROM product_of_day_log "
+            "WHERE product_id = $1 ORDER BY sent_at DESC NULLS LAST LIMIT 1", product_id)
+    return dict(row) if row else None
+
+
 async def get_product_of_day_channel_gap() -> dict:
     """Retail products the channel has never carried as kun mahsuloti:
     `in_stock` are next in line, `out_of_stock` wait for a restock."""

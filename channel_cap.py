@@ -45,6 +45,11 @@ DAYTIME = {
     date(2026, 12, 5): "fikr", date(2026, 12, 6): "fakt", date(2026, 12, 7): "top10", date(2026, 12, 8): "fakt",
     date(2026, 12, 9): "fikr", date(2026, 12, 10): "fakt",
 }
+# Kunlik top mahsulot (kun mahsuloti) chegaradan tashqarida — har kuni chiqadi va
+# rejadagi 2 ta postning o'rnini olmaydi (egasi, 2026-12-06: "kunlik top
+# mahsulotlar qoidadan tashqarida bo'lsin").
+EXEMPT = {"mahsulot"}
+
 # 30.11: qoida yozilganda bot 2 ta qo'yib bo'lgan edi (13:02, 16:06).
 DONE_ALREADY = {date(2026, 11, 30): 2}
 
@@ -91,6 +96,9 @@ async def claim(kind: str) -> bool:
     """Shu avtomatik post bugun chiqsinmi (chiqsa — hisobga yozildi)."""
     day = _today()
     if not active(day):
+        return True
+    if kind in EXEMPT:
+        privileged()                 # chiqadi, hisobga kirmaydi
         return True
     if not planned(kind, day):
         logger.info("Channel cap: %s is not planned for %s", kind, day)
