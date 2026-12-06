@@ -43,7 +43,9 @@ NAMES = {"naive": "Oddiy (oxirgi hafta)", "mean4": "4 hafta o'rtachasi", "mean8"
          "ar2": "AR(2), o'sishlar bo'yicha", "lin12": "12 hafta chiziqli, so'nuvchi", "regA": "Regressiya (trend, aksiya, Ramazon)",
          "regA_drv": "Regressiya + drayverlar", "production": "Hozirgi asosiy prognoz (A+B)",
          "ens_median": "Ansambl: mediana", "ens_weighted": "Ansambl: hamma model, og'irligi 1/xato²",
-         "regA_all": "Regressiya + hamma drayverlar"}
+         "regA_all": "Regressiya + hamma drayverlar",
+         "split_ses": "Bo'laklar: buyurtmalar soni (SES) × chek + katta", "split_holt": "Bo'laklar: buyurtmalar soni (Holt) × chek + katta",
+         "split_mean4": "Bo'laklar: buyurtmalar soni (4 hafta) × chek + katta"}
 BASE = ["naive", "mean4", "mean8", "median8", "drift", "drift8", "ses", "holt", "theta", "ar2", "lin12", "regA", "regA_drv", "production"]
 ENS = ["ens_median", "ens_weighted"]
 SWITCH = 0.97
@@ -181,7 +183,7 @@ SIMPLE = {"naive": m_naive, "mean4": m_mean(4), "mean8": m_mean(8), "median8": m
           "drift8": m_drift(8), "ses": m_ses, "holt": m_holt, "theta": m_theta, "ar2": m_ar2, "lin12": m_lin12}
 
 
-def forecasts(S, cfg, fut, sel_ex, sig, wA=.5, cands=None, known=math.inf) -> dict[str, list[float]]:
+def forecasts(S, cfg, fut, sel_ex, sig, wA=.5, cands=None, known=math.inf, split=None) -> dict[str, list[float]]:
     """Har bir alohida modelning log prognozi (fut uzunligida). fut — forecast_engine.future yoki backtest haftalari.
     cands — sinalgan barcha drayverlar: egasi (06.12) "overfitting bo'lsa ham test uchun ularni chiqarib tashlama" —
     har biri alohida model ("drv_<kalit>") va hammasi birga ("regA_all") bo'lib reytingda kuzatiladi."""
@@ -203,6 +205,12 @@ def forecasts(S, cfg, fut, sel_ex, sig, wA=.5, cands=None, known=math.inf) -> di
         out["regA_drv"] = list(out["regA"])
         c1 = c0
     out["production"] = [wA * c["a"] + (1 - wA) * c["b"] + c["p"] for c in c1]
+    if split:  # 🧩 chakana soni × o'rtacha chek + katta buyurtmalar (forecast_split.py)
+        import forecast_split
+        for m in ("ses", "holt", "mean4"):
+            sf = forecast_split.split_forecast(S, split, H, m)
+            if sf is not None:
+                out["split_" + m] = sf
     if cands:
         fa = fe.fits(S, cfg, cands)
         out["regA_all"] = [c["a"] + c["p"] for c in fe.centres(fa, fut)]
@@ -250,7 +258,7 @@ def top_weights(err: dict[str, float], k: int | None = None) -> dict[str, float]
 
 # ───────────────────────── backtest ─────────────────────────
 
-def backtest(S, cfg, sel_ex, sig, wA=.5, cands=None) -> dict:
+def backtest(S, cfg, sel_ex, sig, wA=.5, cands=None, split=None) -> dict:
     """Har model uchun rolling-origin: 1..hB hafta oldinga APE; ansambl og'irligi faqat oldingi nuqtalardan."""
     import forecast_engine as fe
     M = cfg["model"]
@@ -265,7 +273,8 @@ def backtest(S, cfg, sel_ex, sig, wA=.5, cands=None) -> dict:
         known = tr[-1]["t"] + 7 * fe.DAY
         fut = [{"t": p["t"], "week": p["week"], "ram": p["ram"], "promo": p["promo"],
                 "x": fe.fut_x(tr, p["t"], sel_ex, sig, known), "sig": 0} for p in te]
-        fc = forecasts(tr, cfg, fut, sel_ex, sig, wA, cands, known)
+        fc = forecasts(tr, cfg, fut, sel_ex, sig, wA, cands, known, split)
+        fc = {m: v for m, v in fc.items() if models is None or m in models}
         w = top_weights({m: v[0] / v[1] for m, v in seen.items() if v[1]}) if any(v[1] for v in seen.values()) else None
         fc.update(_ens(fc, w))
         if models is None:
@@ -331,10 +340,12 @@ def evaluate(data: dict, res: dict, live_rows: list[dict]) -> dict:
     sig = fe.active_signals(data)
     wA = res["wA"]
     cands = sel.get("cands") or []
-    bt = backtest(S, cfg, sel["ex"], sig, wA, cands)
+    split = {w["week"]: w for w in (data.get("weeks") or []) if "retail_orders" in w}
+    bt = backtest(S, cfg, sel["ex"], sig, wA, cands, split)
     live = live_errors(live_rows)
     board = leaderboard(bt, live)
-    fc = forecasts(S, cfg, fut, sel["ex"], sig, wA, cands)
+    fc = forecasts(S, cfg, fut, sel["ex"], sig, wA, cands, split=split)
+    fc = {m: v for m, v in fc.items() if m in bt}
     w = top_weights({r["model"]: r["score"] for r in board if r["model"] not in ENS})
     fc.update(_ens(fc, w))
     chosen, scores = choose(board)

@@ -378,6 +378,10 @@ function mount(el, data, opts) {
   <div class="pz-card" id="pzGpCard"><h2>🎯 Nimaga e'tibor berish kerak</h2>
     <p class="small mut" style="margin:0 0 6px;max-width:80ch">Qaysi mahsulot va qaysi jihat biznesni o'stiradi yoki xavf tug'diradi. Har bandda fakt (oxirgi 4 hafta va oldingisi) va ehtimol bor. Ehtimol oxirgi 12 haftaning trendi va tebranishidan hisoblanadi: trend o'sish tomonga bo'lish ehtimoli (oxirgi 4 haftada 10% dan ko'p tushgan narsa «o'smoqda» deb ko'rsatilmaydi). Ro'yxat «kutilgan ta'sir × ehtimol» bo'yicha tartiblangan.</p>
     <ol class="pz-recs" id="pzGp"></ol></div>
+  <div class="pz-two">
+    <div class="pz-card" id="pzD3Card"><h2>⏱ Keyingi 3 kun</h2><div id="pzD3"></div></div>
+    <div class="pz-card" id="pzSplitCard"><h2>🧩 Buyurtmalar soni × o'rtacha chek</h2><div id="pzSplit"></div></div>
+  </div>
   <div class="pz-grid"><div>
     <div class="pz-card"><div class="pz-kpis" id="pzKpis"></div>
       <p class="small mut" style="margin:0 0 4px">Haftalik sotuv, mln so'm · tarix va prognoz</p>
@@ -479,7 +483,7 @@ function mount(el, data, opts) {
     $('pzMeth').textContent = `Ansambl og'irligi: A ${Math.round(wA * 100)}%, B ${Math.round((1 - wA) * 100)}%${bt ? ` (backtest xatosi: A ${(bt.eA * 100).toFixed(0)}%, B ${(bt.eB * 100).toFixed(0)}%)` : ' (backtest yo\'q, teng)'}. Oraliq kengligi ×${k.toFixed(2)} (backtest'dagi qamrov bo'yicha kalibrlangan). ${promoTxt} Ramazon ta'siri hali tarixda yo'q, shuning uchun soha taxmini ishlatiladi: +${Math.round(cfg.industry.ram * 100)}%. ${cfg.ramadan_note || ''}`;
     const sel = R.sel || {ex: []};
     $('pzMeth').textContent += sel.ex.length ? ` Modelga kirgan drayverlar: ${sel.ex.map(k => DRV[k]).join(', ')} (backtest xatosi ${(sel.base * 100).toFixed(0)}% → ${(sel.best * 100).toFixed(0)}%).` : " Ichki drayverlar va signal indeksi sinaldi, hech biri backtest xatosini sezilarli kamaytirmadi — modelga kirmadi.";
-    renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo(); renderGp(); renderIa();
+    renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo(); renderGp(); renderIa(); renderD3(); renderSplit();
     $('pzOos').textContent = `📦 Tovar tugashi prognozni buzmaydi: model sotuvni emas, talabni o'rganadi` +
       (R.lostWeeks ? ` (oxirgi 12 haftada ${R.lostWeeks} haftada tugagan mahsulotlar bor edi, ≈ ${fmt(R.lost12)} so'm yo'qotilgan sotuv talabga qaytarildi).` : '.') +
       (R.oosNow > .001 ? ` Hozir tugagan mahsulotlar sotuvning ${(R.oosNow * 100).toFixed(1)}% ini beradi — keyingi hafta prognozi shuncha, undan keyingisi yarmicha kamaytirilgan.` : '');
@@ -614,6 +618,29 @@ function mount(el, data, opts) {
     }
   }
   el.querySelector('#pzIaCard').addEventListener('click', e => { const b = e.target.closest('button[data-ia]'); if (b) { iaTab = b.dataset.ia; renderIa(); } });
+  function renderD3() {
+    const d = data.d3 || {};
+    if (d.error || !d.ready) { $('pzD3').innerHTML = `<p class="small mut">${esc(d.error || `Kunlik tarix hali qisqa (${d.days || 0} kun, 35 kerak).`)}</p>`; return; }
+    const pc = v => v == null ? '—' : (v * 100).toFixed(0) + '%', top = (d.leaderboard || [])[0] || {};
+    const dd = s => wlab(toD(s));
+    $('pzD3').innerHTML = `<div class="pz-kpis" style="margin:4px 0 6px"><div class="pz-kpi"><span class="small mut">${esc(dd(d.window_start))} – ${esc(dd(d.window_end))}, bazaviy</span><b class="num">${fmt(d.p50)}</b><span class="small">80%: ${fmt(d.p10)} – ${fmt(d.p90)}</span></div>
+        <div class="pz-kpi"><span class="small mut">Oxirgi 3 kun (haqiqiy)</span><b class="num">${fmt(d.last3)}</b><span class="small">${d.last3 ? pct(d.p50 / d.last3 - 1) + ' farq' : ''}</span></div></div>
+      <p class="small" style="margin:0 0 6px">Eng aniq model: <b>${esc(d.best_name)}</b> — xatosi ${pc(top.score)} (${d.backtest_points} ta backtest nuqtasi${top.live_n ? `, ${top.live_n} ta jonli tekshiruv` : ''}).</p>
+      <details><summary>3 kunlik modellar reytingi</summary><div class="pz-scroll"><table class="pz-stack"><thead><tr><th class="n">#</th><th>Model</th><th class="n">Backtest xatosi</th><th class="n">Jonli</th></tr></thead><tbody>${(d.leaderboard || []).map(r =>
+        `<tr><td class="n num" data-l="#">${r.rank}</td><td data-l="Model">${esc(r.name)}</td><td class="n num" data-l="Backtest">${pc(r.bt_wape)}</td><td class="n num" data-l="Jonli">${r.live_n ? `${pc(r.live_wape)} <span class="small mut">(${r.live_n})</span>` : '—'}</td></tr>`).join('')}</tbody></table></div></details>
+      <p class="small mut" style="margin:6px 0 0">Har kuni ertalab har model «bugundan 3 kun» prognozini saqlaydi; oyna tugagach haqiqiy sotuv bilan solishtiriladi — haftalik tekshiruvdan ~2 barobar tez natija.</p>`;
+  }
+  function renderSplit() {
+    const s = data.split || {};
+    if (!s.ready) { $('pzSplit').innerHTML = `<p class="small mut">Kamida 8 tugagan hafta kerak.</p>`; return; }
+    const k = v => v == null ? '—' : Math.round(v / 1000) + ' ming';
+    const parts = [['Xaridor (buyurtma) soni', s.delta_from_orders], ["O'rtacha chek", s.delta_from_aov], ['Katta buyurtmalar (ulgurji, ≥1,5 mln)', s.delta_from_large]].filter(x => x[1] != null);
+    $('pzSplit').innerHTML = `<p class="small" style="margin:0 0 6px">Oxirgi 4 hafta oldingi 4 haftaga nisbatan: chakana buyurtmalar <b>${s.orders_prev4} → ${s.orders_last4}</b>, o'rtacha chek <b>${k(s.aov_prev4)} → ${k(s.aov_last4)}</b>. Katta buyurtmalar tushumning ${Math.round(s.large_share * 100)}% i.</p>
+      <div class="pz-scroll"><table class="pz-stack"><thead><tr><th>O'zgarish qayerdan</th><th class="n">So'm</th></tr></thead><tbody>${parts.map(([n, v]) => `<tr><td data-l="Manba">${esc(n)}</td><td class="n num" data-l="So'm" style="color:${v >= 0 ? 'var(--green)' : 'var(--red)'}">${v >= 0 ? '+' : ''}${fmt(v)}</td></tr>`).join('')}</tbody></table></div>
+      <details><summary>Haftalar bo'yicha</summary><div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Hafta</th><th class="n">Chakana buyurtma</th><th class="n">O'rtacha chek</th><th class="n">Chakana</th><th class="n">Katta</th></tr></thead><tbody>${(s.rows || []).slice().reverse().map(r =>
+        `<tr><td data-l="Hafta">${esc(wlabY(toD(r.week)))}</td><td class="n num" data-l="Buyurtma">${r.orders}</td><td class="n num" data-l="Chek">${k(r.aov)}</td><td class="n num" data-l="Chakana">${fmt(r.retail)}</td><td class="n num" data-l="Katta">${fmt(r.large)} <span class="small mut">(${r.large_orders})</span></td></tr>`).join('')}</tbody></table></div></details>
+      <p class="small mut" style="margin:6px 0 0">Tushum = buyurtmalar soni × o'rtacha chek. Bu bo'laklar alohida modellar sifatida «🏆 Modellar reytingi»da ham sinaladi.</p>`;
+  }
   function renderZoo() {
     const z = (data.tuning || {}).zoo;
     if (!z || !z.leaderboard) { $('pzZoo').innerHTML = `<p class="small mut">Reyting har kuni 07:00 da yoki «🔁 Hozir tekshirish va sozlash» bosilganda tuziladi.</p>`; return; }

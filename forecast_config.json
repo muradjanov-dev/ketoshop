@@ -36,7 +36,8 @@
     "backtest_horizon": 4,
     "backtest_origins": 12,
     "min_train_weeks": 12,
-    "discount_unit": 0.1
+    "discount_unit": 0.1,
+    "large_order_sum": 1500000
   },
   "ramadan": [
     {
