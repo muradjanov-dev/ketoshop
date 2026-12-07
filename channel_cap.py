@@ -12,7 +12,14 @@ davomida, biz faollikni oshirishimiz kerak". Bot kuniga 3–5 ta qo'yardi
     to'xtatilmaydi, lekin hisobga olinadi (ChannelCapMiddleware) — avtomatlar
     unga joy beradi.
   * Adminlarning o'zi Telegramdan qo'ygan postlarini bot cheklay olmaydi.
-  * UNTIL dan keyin hammasi avvalgidek — o'zi ochiladi (oldinroq: CHANNEL_CAP=0).
+
+07.12 dan (FIVE_FROM) — kuniga 3–5 ta (egasi, 2026-12-07: "kuniga 3-5 tagcha
+post yuborishni joriy qil kanalga"). Reja yo'q: har bir avtomat o'z vaqtida
+chiqadi, kuniga ko'pi bilan FIVE_MAX ta. CORE (kun mahsuloti, kechki kontent)
+har kuni chiqadi — ularning o'rni oldindan band, qolganlari (retsept/fakt,
+fikr, «Saytda nima bor?», TOP-10) bo'sh joyga kelgan tartibda. Odatiy kun:
+mahsulot + kontent + retsept yoki fakt = 3, ba'zi kunlari 4–5. CHANNEL_CAP=0 —
+chegarasiz.
 """
 from __future__ import annotations
 
@@ -50,6 +57,10 @@ DAYTIME = {
 # mahsulotlar qoidadan tashqarida bo'lsin").
 EXEMPT = {"mahsulot"}
 
+FIVE_FROM = date(2026, 12, 7)
+FIVE_MAX = 5
+CORE = ("mahsulot", "kontent")
+
 # 30.11: qoida yozilganda bot 2 ta qo'yib bo'lgan edi (13:02, 16:06).
 DONE_ALREADY = {date(2026, 11, 30): 2}
 
@@ -64,7 +75,8 @@ def _today() -> date:
 def active(day: date | None = None) -> bool:
     if os.getenv("CHANNEL_CAP", "1").strip() == "0":       # the off switch
         return False
-    return FIRST <= (day or _today()) <= UNTIL
+    day = day or _today()
+    return FIRST <= day <= UNTIL or day >= FIVE_FROM
 
 
 def planned(kind: str, day: date) -> bool:
@@ -97,6 +109,8 @@ async def claim(kind: str) -> bool:
     day = _today()
     if not active(day):
         return True
+    if day >= FIVE_FROM:
+        return await _claim_up_to_five(kind, day)
     if kind in EXEMPT:
         privileged()                 # chiqadi, hisobga kirmaydi
         return True
@@ -121,6 +135,35 @@ async def claim(kind: str) -> bool:
         _claimed_at.set(time.monotonic())
     else:
         logger.info("Channel cap: %s skipped, %s already has its posts", kind, day)
+    return ok
+
+
+async def _claim_up_to_five(kind: str, day: date) -> bool:
+    """3–5 ta rejimi: CORE har doim (kuniga bir marta), qolgani bo'sh joy bo'lsa."""
+    try:
+        async with database.pool.acquire() as conn:
+            await _ensure(conn)
+            async with conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext('channel_cap'))")
+                today = {r["kind"] for r in await conn.fetch("SELECT kind FROM channel_cap WHERE day = $1", day)}
+                if kind in today:
+                    ok = False                                   # bir tur — kuniga bir marta
+                elif kind in CORE:
+                    ok = True
+                else:
+                    core_left = sum(1 for c in CORE if c not in today)
+                    ok = len(today) + core_left < FIVE_MAX
+                if ok:
+                    await conn.execute("INSERT INTO channel_cap (day, kind) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                                       day, kind)
+    except Exception:
+        # Kun mahsuloti va kechki post kanalning asosi — baza ishlamasa ham chiqadi.
+        logger.exception("Channel cap: claim failed (%s)", kind)
+        ok = kind in CORE
+    if ok:
+        _claimed_at.set(time.monotonic())
+    else:
+        logger.info("Channel cap: %s skipped on %s (%s a day at most)", kind, day, FIVE_MAX)
     return ok
 
 
