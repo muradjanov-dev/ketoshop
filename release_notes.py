@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-02-chiqim-ovoz-rollar"
+RELEASE_KEY = "2026-12-07-prognoz-kanal-keto-ombor"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -34,40 +34,35 @@ SEND_NOW = RELEASE_KEY == "2026-10-22-sayt-yangiliklari"
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (30.11–02.12): ovozli buyurtma va xarajat, rollar, kuryer tugmalari, chiqimlar</b>\n"
-    "\n"
-    "📉 <b>Chiqimlar</b>\n"
-    "1. Saytda «📉 Chiqimlar» → «＋ Yangi chiqim»: kategoriya ro'yxatida endi <b>🚚 Kuryer, 🎁 Sovg'a, 🎁 Aksiya bonusi</b> ham bor. "
-    "Ular buyurtmadan o'zi yoziladi; endi qo'shimcha xarajatini qo'lda ham kiritsa bo'ladi va hisobda bitta qatorga qo'shiladi. "
-    "Avtomatik yozilganini qayta kiritmang.\n"
-    "\n"
-    "🎤 <b>Ovozli buyurtma va xarajat</b> (bosh menyudagi tugma, faqat adminlarda)\n"
-    "2. Ovozli xabar yuborasiz: buyurtmani ham, xarajatni ham («rasxodga 425 ming, benzin uchun») bot o'zi ajratadi.\n"
-    "3. Keyin hammasi bitta oynada: mahsulot, soni, narxi, mijoz, manzil, to'lov — har birini tugma, matn yoki ovoz bilan o'zgartirasiz. "
-    "Siz tasdiqlamaguncha hech narsa saqlanmaydi. Xarajat kategoriyasi bilan yoziladi.\n"
-    "4. Har ovoz ostida u qancha turgani yoziladi (so'mda).\n"
-    "\n"
-    "🚚 <b>Buyurtma tugmalari</b>\n"
-    "5. Kuryer doskasida, kuryer kartochkasida va admin kartochkasida: <b>📦 Tayyor → 🚚 Yo'lga chiqdi → 🏁 Yetkazildi</b>. "
-    "«Tayyor» bosilsa mijozga «buyurtmangiz tayyor» xabari boradi.\n"
-    "\n"
-    "👥 <b>Xodim rollari</b>\n"
-    "6. Foydalanuvchilar → Adminlar ro'yxati → <b>«rollari»</b>: kuryer, buyurtmalar, mahsulotlar, hisobotlar, mijozlar, marketing va "
-    "boshqalar. Bir odamga bir nechta rol beriladi, u faqat o'shalarni ko'radi.\n"
-    "\n"
-    "📊 <b>Dashboard</b>\n"
-    "7. Saytdagi Dashboard soddalashdi: tepada 4 ta asosiy raqam, «E'tibor bering» qatori, pul hisobi; qolgan bo'limlar bosilganda "
-    "ochiladi. Hech bir raqam olib tashlanmadi.\n"
-    "\n"
-    "🎁 <b>Eritritol sovg'asi</b>\n"
-    "8. 04.12 soat 09:00 gacha o'chiq, keyin faqat <b>200 000 so'm va undan yuqori</b> buyurtmaga.\n"
-    "\n"
-    "💳 <b>AI qoldig'i</b>\n"
-    "9. /ai_balans — OpenAI va ovoz uchun qoldiq hamda oylik budjet bitta oynada.\n"
-    "\n"
+    "🆕 <b>Nima yangi (06–07.12): kanal, prognoz va 🧭 Boshqaruv markazi, Keto sovg'a, ombor kg'da</b>\n"
+    '\n'
+    '📣 <b>Kanal</b>\n'
+    "1. Kanalga endi kuniga <b>3–5 ta post</b> (2 ta cheklov o'rniga). Kun mahsuloti (13:00) va kechki post har kuni chiqadi, retsept, fakt, mijoz fikri va TOP-10 bo'sh joyga.\n"
+    "2. Kun mahsuloti mijozlarga ketib, kanalga chiqmay qolsa — 22:00 gacha o'zi bir marta kanalga qo'yiladi (mijozlarga qayta bormaydi).\n"
+    "3. «❄️ Qishda…» qatori endi mahsulot nomidan keyin, tepada. Uzun matn rasmga javob (reply) bo'lib ketadi — alohida post bo'lib tushmaydi.\n"
+    '\n'
+    "🔮 <b>Prognoz</b> (saytda «🔮 Prognoz» bo'limi)\n"
+    "4. Tovar tugagan haftalar prognozni buzmaydi: tizim sotuvni emas, talabni o'rganadi.\n"
+    "5. ⏱ <b>3 kunlik prognoz</b> va har kungi tekshiruv. Sotuv o'zgarishi «buyurtmalar soni × o'rtacha chek» bo'lib ko'rsatiladi.\n"
+    "6. 📣 Qaysi kanal yoki Instagram posti obunachi va faollik olib kelgani — biznesning umumiy o'sishidan ajratib.\n"
+    '7. Joriy hafta prognozi = allaqachon sotilgan + qolgan kunlar.\n'
+    "8. 🧭 <b>Boshqaruv markazi</b>: risklar (ehtimoli va so'mdagi ta'siri bilan), 📦 zaxira (qachon tugaydi, qancha buyurtma qilish kerak), 👥 mijozlar (qaytish ehtimoli, «xavf ostida»gilar), 💰 foyda prognozi, 🎯 qarorlar jurnali, ma'lumot sifati.\n"
+    '\n'
+    '✨ <b>Admin sayt</b>\n'
+    "9. Raqamlar va grafiklar yengil animatsiya bilan chiqadi, Prognoz bo'limi tezroq ochiladi.\n"
+    '\n'
+    '🤖 <b>AI sotuvchi</b>\n'
+    "10. AI xarajati kamaydi (24 soatlik kesh). Izohlarda AI o'z javobiga qayta javob yozib pul sarflamaydi.\n"
+    '\n'
+    "🎁 <b>Keto sovg'a</b>\n"
+    "11. «Xavf ostida» mijozlarga (2+ marta xarid qilgan, lekin anchadan beri kelmagan) Keto shop nomidan <b>5 000 Keto</b> va tabrik yuborildi. Nechta mijozga ketgani alohida xabarda. Mijoz «Keto kelibdi» desa — shu sovg'a; 1 Keto = 1 so'm, keyingi buyurtmada chegirma.\n"
+    '\n'
+    '📦 <b>Ombor</b>\n'
+    "12. 1 kg'dan katta qadoqlar (<b>Steviya 5kg</b>) qoldig'i endi kg'da: kg'da kiritasiz va ko'rasiz, 1 qadoq sotilsa 5 kg kamayadi. Eritritol 1000gr, Bodom uni 500gr kabilar o'zgarmadi. Steviya 5kg qoldig'ini bir marta qayta sanab, kg'da kiritsangiz yaxshi bo'ladi.\n"
+    '\n'
     "G'alati narsa ko'rsangiz — skrinshot yuboring.\n"
-    "\n"
-    "Rahmat 🤝"
+    '\n'
+    'Rahmat 🤝'
 )
 
 
