@@ -155,4 +155,13 @@ const P = {mode: 'all', rad: 'uz', H: 26, fx: 5, inf: 0, price: 0, ads: 0, comp:
   const plain = synth({weeks: 30}); plain.weeks.pop();   // no open week → untouched
   assert.ok(Z.run(plain, P, 3).q[0].p50 > 0);
 }
+// 🧪 backtest: ufq bo'yicha MAE/RMSE/WAPE/naive/MASE/siljish/qamrov/pinball; 💰 foyda uchun yo'llar
+{
+  const R = Z.run(synth({weeks: 40}), P, 5);
+  const m = R.bt.metrics;
+  assert.ok(m.length === R.cfg.model.backtest_horizon, 'one row per horizon');
+  m.forEach(x => ['mae', 'rmse', 'wape', 'naive', 'mase', 'bias', 'cov', 'pinball'].forEach(k => assert.ok(Number.isFinite(x[k]), k)));
+  assert.ok(m.every(x => x.rmse >= x.mae - 1e-6 && x.cov >= 0 && x.cov <= 1), 'RMSE ≥ MAE, coverage in 0..1');
+  assert.ok(Math.abs(m.reduce((s, x) => s + x.wape * 0, 0)) === 0 && R.paths.length === R.cfg.model.paths && R.paths[0].length === R.H, 'paths kept for the profit card');
+}
 console.log('prognoz_check: ok');

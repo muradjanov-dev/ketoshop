@@ -263,11 +263,25 @@ function backtest(S, cfg, P, ex, sig) {
       const er = Math.abs(p.v - q.p50); ape += er; apeD += p.v; byH[h] += er; byHd[h] += p.v;
     });
   });
+  const met = Array.from({length: hB}, () => ({ae: 0, se: 0, d: 0, e: 0, n: 0, cov: 0, pin: 0, nv: 0, ms: 0}));
+  runs.forEach(R => {
+    const tr = R.tr, nv = tr[tr.length - 1].v; let sc = 0;
+    for (let i = 1; i < tr.length; i++) sc += Math.abs(tr[i].v - tr[i - 1].v);
+    sc = sc / Math.max(1, tr.length - 1) || 1;
+    R.te.forEach((p, h) => {
+      const q = R.q[h], e = q.p50 - p.v, m = met[h];
+      m.ae += Math.abs(e); m.se += e * e; m.d += p.v; m.e += e; m.n++; if (p.v >= q.p10 && p.v <= q.p90) m.cov++;
+      m.pin += [[.1, q.p10], [.5, q.p50], [.9, q.p90]].reduce((s, [t, f]) => s + (p.v >= f ? t * (p.v - f) : (1 - t) * (f - p.v)), 0) / 3;
+      m.nv += Math.abs(p.v - nv); m.ms += Math.abs(e) / sc;
+    });
+  });
+  const metrics = met.filter(m => m.n).map((m, i) => ({h: i + 1, n: m.n, mae: m.ae / m.n, rmse: Math.sqrt(m.se / m.n), wape: m.ae / m.d, naive: m.nv / m.d,
+    mase: m.ms / m.n, bias: m.e / m.d, cov: m.cov / m.n, pinball: m.pin / m.d}));
   const pts = z.length, zs = Float64Array.from(z).sort(), need = quant(zs, .8);
   const kk = pts >= 24 ? clamp(need, .7, 2.5) : clamp(need, 1, 2.5);
   const last = runs[runs.length - 1];
   return {wA, eA, eB, mape: ape / apeD, cov: cov / pts, pts, k: kk, origins: runs.length,
-    byH: byH.map((v, i) => byHd[i] ? v / byHd[i] : 0), last: {tr: last.tr, te: last.te, q: last.q}};
+    byH: byH.map((v, i) => byHd[i] ? v / byHd[i] : 0), last: {tr: last.tr, te: last.te, q: last.q}, metrics};
 }
 function tornado(f, cfg, P, fut, wA) {
   const ind = cfg.industry, ef = {fx: ind.fx, inf: ind.inf, pe: ind.pe, ad: ind.ad, comp: .03 * (cfg.radius[P.rad] || {c: .4}).c, dem: 1, nw: 1};
@@ -324,7 +338,7 @@ function run(data, P, seed) {
       partial: act.length + idx.length < thursdaysIn(key), ...qset(sums)};
   });
   const lost12 = S.slice(-12).reduce((s, p) => s + p.lost, 0), lostWeeks = S.slice(-12).filter(p => p.lost > 0).length;
-  return {P, S, cfg, f, fut, q, H, T, histT, tq, months, bt, sel, sig, wA, k, shift, tu, oosNow, lost12, lostWeeks,
+  return {P, S, cfg, f, fut, q, H, T, histT, tq, months, bt, sel, sig, wA, k, shift, tu, oosNow, lost12, lostWeeks, paths: sim.paths,
     pG: tots.filter(v => v > histT).length / tots.length, pD: tots.filter(v => v < .9 * histT).length / tots.length,
     tor: tornado(f, cfg, P, fut, wA)};
 }
@@ -369,6 +383,41 @@ const CSS = `
 .pz-add{display:grid;grid-template-columns:9em minmax(0,1fr) auto;gap:8px;margin-top:10px}@media(max-width:600px){.pz-add{grid-template-columns:1fr}}
 .pz details summary{cursor:pointer;font-weight:700;margin-top:12px}
 @media(max-width:600px){.pz table.pz-stack thead{display:none}.pz table.pz-stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.pz table.pz-stack td{display:flex;justify-content:space-between;gap:10px;border:0;padding:2px 0;text-align:right}.pz table.pz-stack td::before{content:attr(data-l);color:var(--ink-2);text-align:left}}
+.pz-nav{position:sticky;top:0;z-index:6;display:flex;gap:6px;overflow-x:auto;padding:10px 2px;margin:-6px 0 12px;background:var(--bg,var(--paper,var(--panel)));scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.pz-nav::-webkit-scrollbar{display:none}
+.pz-nav button{flex:0 0 auto;border:1.5px solid var(--line);background:var(--panel);color:var(--ink-2);border-radius:999px;padding:7px 14px;font-weight:700;font-size:13.5px;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.pz-nav button:hover{border-color:var(--ink-3);color:var(--ink)}.pz-nav button.on{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+.pz-nav button b{margin-left:6px;font-size:11px;padding:1px 6px;border-radius:9px;background:var(--red);color:#fff;vertical-align:1px}
+.pz-sec[hidden]{display:none!important}
+.pz-hero{display:grid;gap:14px 26px;align-items:center}@media(min-width:860px){.pz-hero{grid-template-columns:250px minmax(0,1fr)}}
+.pz-gauge{text-align:center}.pz-gauge svg{width:100%;max-width:230px;height:auto;display:block;margin:0 auto}
+.pz-comp{display:grid;gap:9px}.pz-crow{display:grid;grid-template-columns:minmax(0,15em) minmax(60px,1fr) 2.6em;gap:12px;align-items:center;font-size:13.5px;font-weight:600}
+.pz-crow small{display:block;font-size:12px;font-weight:400;color:var(--ink-2)}.pz-crow b{text-align:right}
+@media(max-width:600px){.pz-crow{grid-template-columns:minmax(0,1fr) 70px 2.4em}}
+.pz-bar{height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin:3px 0}.pz-bar i{display:block;height:100%;border-radius:5px}
+.pz-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px}
+.pz-tile{border:1px solid var(--line);border-radius:12px;padding:12px 14px 10px;background:var(--panel)}
+.pz-tile .lab{font-size:12.5px;color:var(--ink-2);font-weight:600}.pz-tile .val{font-size:23px;font-weight:800;margin:3px 0 1px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pz-tile .chg{font-size:12.5px;font-weight:700}.pz-tile svg{display:block;width:100%;height:30px;margin-top:6px}
+.pz .pz-up{color:var(--green)}.pz .pz-dn{color:var(--red)}
+.pz-rlist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.pz-ritem{border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.pz-ritem.hi{border-left-color:var(--red)}.pz-ritem.lo{border-left-color:var(--ink-3)}.pz-ritem.op{border-left-color:var(--green)}
+.pz-ritem h3{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:15px}
+.pz-pi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 4px;font-size:12px}.pz-pi .num{font-weight:700}
+@media(max-width:600px){.pz-pi{grid-template-columns:1fr}}
+.pz-dec{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px}
+.pz-dec button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:4px 9px;font-size:12px;font-weight:700;color:var(--ink-2);cursor:pointer;min-height:30px}
+.pz-dec button:hover{border-color:var(--ink-3)}.pz-dec button.on{border-color:var(--accent);color:var(--accent);background:var(--pz-b1)}
+.pz-mx svg,.pz-ctl svg,.pz-cust svg{width:100%;height:auto;display:block}
+.pz-risk{display:grid;gap:18px}@media(min-width:980px){.pz-risk{grid-template-columns:360px minmax(0,1fr)}.pz-risk .pz-mx{position:sticky;top:64px;align-self:start}}
+.pz-heat{width:100%}.pz-heat td.c{text-align:center;font-weight:700;font-variant-numeric:tabular-nums;border-radius:4px}
+.pz-stackbar{display:flex;height:16px;border-radius:8px;overflow:hidden;gap:2px;margin:4px 0 8px}.pz-stackbar i{display:block;min-width:4px}
+.pz-mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.pz-mod{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.pz-mod.off{opacity:.62}
+.pz-ring{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.pz-cover{position:relative;height:9px;width:90px;background:var(--line);border-radius:5px}.pz-cover i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}.pz-cover s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.pz-intro{margin:0 0 8px;max-width:85ch}
 `;
 
 function mount(el, data, opts) {
@@ -380,13 +429,19 @@ function mount(el, data, opts) {
   const radNames = Object.fromEntries(Object.entries(cfg.radius).map(([k, v]) => [k, v.name]));
   const cur = (data.weeks || []).find(w => w.partial);
   el.innerHTML = `<div class="pz">
-  <div class="pz-card pz-head"><p class="small mut" style="margin:0">🔮 Prognoz · haftalik simulyator · sinov versiyasi</p>
+  <div class="pz-card pz-head"><p class="small mut" style="margin:0">🧭 Boshqaruv markazi · prognoz, risklar va qarorlar</p>
     <h2 id="pzFind">Hisoblanmoqda…</h2><p id="pzSub" class="mut"></p>
     <div class="pz-acts"><button class="btn btn-p btn-sm" id="pzRerun">Qayta simulyatsiya</button><button class="btn btn-o btn-sm" id="pzCopy">Hisobotni nusxalash</button><span id="pzCst" class="small mut"></span></div></div>
+  <nav class="pz-nav" id="pzNav" aria-label="Boshqaruv markazi bo'limlari"></nav>
+  <section class="pz-sec" data-sec="home">
+  <div class="pz-card" id="pzHomeCard"><div class="pz-hero"><div class="pz-gauge" id="pzGauge"></div>
+    <div><h2>Biznes holati</h2><p class="small mut pz-intro">Besh qismning o'rtachasi: har biri 0–100 ball. Bu indeks, ehtimol emas — qaysi qism pastligini ko'rsatadi. Har bir raqam pastdagi bo'limlarda dalili bilan.</p><div class="pz-comp" id="pzComp5"></div></div></div></div>
+  <div class="pz-card"><h2>Asosiy ko'rsatkichlar · oxirgi 30 kun</h2><p class="small mut pz-intro">Oldingi 30 kunga nisbatan. Chiziqcha — oxirgi haftalar. Raqamlar dashboard bilan bir manbadan.</p><div class="pz-tiles" id="pzTiles"></div></div>
+  <div class="pz-two"><div class="pz-card"><h2>⚠️ Eng muhim risklar</h2><ul class="pz-rlist" id="pzHomeRisk"></ul></div>
+    <div class="pz-card"><h2>🌱 Imkoniyatlar</h2><ul class="pz-rlist" id="pzHomeOpp"></ul></div></div>
   <div class="pz-card" id="pzAiCard"><h2>🤖 AI xulosa</h2><div id="pzAi"></div></div>
-  <div class="pz-card" id="pzGpCard"><h2>🎯 Nimaga e'tibor berish kerak</h2>
-    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Qaysi mahsulot va qaysi jihat biznesni o'stiradi yoki xavf tug'diradi. Har bandda fakt (oxirgi 4 hafta va oldingisi) va ehtimol bor. Ehtimol oxirgi 12 haftaning trendi va tebranishidan hisoblanadi: trend o'sish tomonga bo'lish ehtimoli (oxirgi 4 haftada 10% dan ko'p tushgan narsa «o'smoqda» deb ko'rsatilmaydi). Ro'yxat «kutilgan ta'sir × ehtimol» bo'yicha tartiblangan.</p>
-    <ol class="pz-recs" id="pzGp"></ol></div>
+  </section>
+  <section class="pz-sec" data-sec="prognoz">
   <div class="pz-two">
     <div class="pz-card" id="pzD3Card"><h2>⏱ Keyingi 3 kun</h2><div id="pzD3"></div></div>
     <div class="pz-card" id="pzSplitCard"><h2>🧩 Buyurtmalar soni × o'rtacha chek</h2><div id="pzSplit"></div></div>
@@ -414,7 +469,29 @@ function mount(el, data, opts) {
     <div class="pz-card"><h2>Uch ssenariy</h2><table class="pz-stack"><thead><tr><th>Ssenariy</th><th class="n">Jami sotuv</th><th class="n">O'zgarish</th><th class="n">Haftasiga</th></tr></thead><tbody id="pzScen"></tbody></table><p id="pzScNote" class="small mut"></p></div>
     <div class="pz-card"><h2>Har bir omil qancha ta'sir qiladi</h2><p class="small mut" style="margin:0 0 6px">Shu omil bo'lmaganda bazaviy prognoz qanchaga o'zgarishi.</p><div id="pzTorn"></div></div>
   </div>
-  <div class="pz-card"><h2>Nima qilish kerak</h2><ol class="pz-recs" id="pzRecs"></ol></div>
+  <div class="pz-card" id="pzProfitCard"><h2>💰 Foyda prognozi</h2><div id="pzProfit"></div></div>
+  </section>
+  <section class="pz-sec" data-sec="risk">
+  <div class="pz-card"><h2>⚠️ Risk markazi</h2>
+    <p class="small mut pz-intro">Kunlik chakana sotuv, buyurtmalar va yangi xaridorlar uch usul bilan kuzatiladi: EWMA, CUSUM va o'zgarish nuqtasi (permutatsiya testi). Hafta kuni ta'siri chiqarib tashlanadi. Bitta usul yoki bitta shovqinli kun yuqori ustuvorlik bermaydi. Ehtimol — oxirgi 14 kun odatdagi 8 haftadan tasodifan shunchalik farq qilmasligi ehtimoli (blok-bootstrap). Ball = ehtimol × √ta'sir × shoshilinchlik, 0–100.</p>
+    <div class="pz-risk"><div class="pz-mx" id="pzRiskMx"></div><ul class="pz-rlist" id="pzRiskList"></ul></div></div>
+  <div class="pz-card"><h2>🌱 Tasdiqlangan o'sishlar</h2><ul class="pz-rlist" id="pzOppList"></ul></div>
+  <div class="pz-card pz-ctl" id="pzCtlCard"><h2>📉 Nazorat grafigi</h2><p class="small mut pz-intro">Kunlik qiymat (kulrang), 7 kunlik o'rtacha (rangli) va odatdagi daraja (punktir).</p><div class="pz-chips" id="pzCtlTabs"></div><div id="pzCtl"></div></div>
+  </section>
+  <section class="pz-sec" data-sec="stock">
+  <div class="pz-card" id="pzInvCard"><h2>📦 Zaxira prognozi</h2><div id="pzInv"></div></div>
+  </section>
+  <section class="pz-sec" data-sec="cust">
+  <div class="pz-card pz-cust"><h2>👥 Mijozlar: qaytish, ketish va qiymat</h2><div id="pzCust"></div></div>
+  </section>
+  <section class="pz-sec" data-sec="dec">
+  <div class="pz-card" id="pzGpCard"><h2>🎯 Tavsiyalar: nimaga e'tibor berish kerak</h2>
+    <p class="small mut" style="margin:0 0 6px;max-width:80ch">Qaysi mahsulot va qaysi jihat biznesni o'stiradi yoki xavf tug'diradi. Har bandda fakt (oxirgi 4 hafta va oldingisi) va ehtimol bor. Ehtimol oxirgi 12 haftaning trendi va tebranishidan hisoblanadi: trend o'sish tomonga bo'lish ehtimoli (oxirgi 4 haftada 10% dan ko'p tushgan narsa «o'smoqda» deb ko'rsatilmaydi). Ro'yxat «kutilgan ta'sir × ehtimol» bo'yicha tartiblangan. Zaxira tavsiyalari — <a href="#" data-go="stock">📦 Zaxira</a> bo'limida. Har bandga qaror qo'ying: «✔️ Bajarildi» dan 28 kun keyin natija o'zi o'lchanadi.</p>
+    <ol class="pz-recs" id="pzGp"></ol></div>
+  <div class="pz-card"><h2>📈 Prognoz omillaridan kelib chiqadigan tavsiyalar</h2><ol class="pz-recs" id="pzRecs"></ol></div>
+  <div class="pz-card"><h2>🗂 Qarorlar tarixi</h2><div id="pzDecHist"></div></div>
+  </section>
+  <section class="pz-sec" data-sec="ext">
   <div class="pz-card" id="pzSigCard"><h2>🌍 Tashqi signallar</h2>
     <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har kuni ertalab yangiliklar (kun.uz, gazeta, daryo, spot, UzA, podrobno), qonunlar (lex.uz), Telegram kanallar, Google News maqolalari va siz qo'shgan manbalar o'qiladi. AI har birini Ketoshop sotuviga ta'siri bo'yicha baholaydi. ✅ bosilgan yoki AI ishonchi yuqori (🤖) signallar prognozga kiradi, ❌ bosilgani kirmaydi.</p>
     <div id="pzSigHead"></div><div class="pz-chips" id="pzSigChips"></div><ul class="pz-sig" id="pzSigList"></ul><div id="pzSigMore"></div>
@@ -438,9 +515,13 @@ function mount(el, data, opts) {
   <div class="pz-card" id="pzPostCard"><h2>📣 Postlar ta'siri</h2>
     <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har bir post (kanal — keyingi 24 soat, Instagram — 48 soat) oldingi 4 haftaning aynan shu kuni va soati bilan solishtiriladi: yangi foydalanuvchilar, bot va saytdagi harakat, buyurtmalar, Instagram havolasidan kirish, kanal obunachilari. Hafta kuni va kun vaqti ta'siri shu bilan chiqib ketadi. Yaqin vaqtda boshqa post ham bo'lsa, ta'sirni ajratib bo'lmaydi — belgilanadi.</p>
     <div id="pzPostHead"></div><div class="pz-chips" id="pzPostTabs"></div><div id="pzPost"></div></div>
+  </section>
+  <section class="pz-sec" data-sec="inner">
   <div class="pz-card" id="pzIaCard"><h2>🏭 Ichki tizimlar</h2>
     <p class="small mut" style="margin:0 0 6px;max-width:80ch">Distribyutsiya, kanallar, mijozlar va mahsulotlar — oxirgi 4 hafta va oldingi 4 hafta, tushumdagi ulushi va o'sish ehtimoli bilan. Bekor qilingan buyurtmalar faqat «bekor qilinish» ko'rsatkichida hisoblanadi.</p>
     <div class="pz-chips" id="pzIaTabs"></div><div id="pzIa"></div></div>
+  </section>
+  <section class="pz-sec" data-sec="models">
   <div class="pz-card" id="pzZooCard"><h2>🏆 Modellar reytingi</h2>
     <p class="small mut" style="margin:0 0 6px;max-width:80ch">Har kuni bir xil ma'lumotda 14 ta model va 2 ta ansambl prognoz qiladi. Har birining prognozi alohida saqlanadi. Hafta tugagach, haqiqiy sotuv bilan solishtiriladi. Reyting backtest va jonli xatodan tuziladi: jonli tekshiruv ko'paygan sari u ustunroq bo'ladi. Eng yaxshi model asosiy prognozdan kamida 3% aniqroq bo'lsa, asosiy prognoz markazi o'shanga suriladi.</p>
     <div id="pzZoo"></div>
@@ -454,12 +535,20 @@ function mount(el, data, opts) {
   </div>
   <div class="pz-two">
     <div class="pz-card"><h2>Model qanchalik aniq</h2><p class="small mut" style="margin:0 0 6px" id="pzBtIntro"></p>
-      <div class="pz-fig" id="pzBtW" style="height:230px"><svg id="pzBt" role="img" aria-label="Backtest: prognoz va haqiqiy sotuv"></svg></div><p id="pzBtNote" class="small"></p></div>
+      <div class="pz-fig" id="pzBtW" style="height:230px"><svg id="pzBt" role="img" aria-label="Backtest: prognoz va haqiqiy sotuv"></svg></div><p id="pzBtNote" class="small"></p><div id="pzMetrics"></div></div>
     <div class="pz-card"><h2>Model qanday ishlaydi</h2>
       <p style="margin:0 0 8px">Ikki model birga ishlaydi. <b>A</b>: haftalik sotuv logarifmi trend va o'tgan aksiya haftalari bilan regressiya qilinadi; yaqin haftalar og'irroq (${cfg.model.half_life_weeks} haftada og'irlik yarmiga tushadi), trend kelajakda asta so'nadi. Qoldiq xato AR(1). <b>B</b>: oddiy daraja, eksponensial tekislash.</p>
       <p style="margin:0 0 8px">Har bir ssenariyda model, soha elastikligi, trend qiyaligi, daraja siljishi, tasodifiy tebranish va kutilmagan shoklar (10–35% tushish, 3 oyda yarmiga tiklanish) qaytadan tanlanadi. ${cfg.model.paths} ta yo'ldan P10, P50 va P90 olinadi.</p>
       <p class="small mut" style="margin:0" id="pzMeth"></p></div>
   </div>
+  </section>
+  <section class="pz-sec" data-sec="profile">
+  <div class="pz-card"><h2>🧹 Ma'lumot sifati</h2><div id="pzQual"></div></div>
+  <div class="pz-card"><h2>🏢 Biznes profili</h2><p class="small mut pz-intro">Tizim ma'lumotdan o'zi aniqlagan profil: har maydonda dalil, ishonch va manba. ✓ — to'g'ri, ✗ — noto'g'ri; tasdiqlanmaganlar taxmin hisoblanadi.</p><div id="pzProf"></div></div>
+  <div class="pz-card"><h2>📐 KPI reestri</h2><p class="small mut pz-intro">Har KPI ning formulasi, kerakli ma'lumoti va holati. Ro'yxat bi_registry.json'da — yangi KPI kod emas, reestrga qo'shiladi.</p><div id="pzKpiReg"></div></div>
+  <div class="pz-card"><h2>🧩 Tahlil modullari</h2><p class="small mut pz-intro">Modul ma'lumot yetarli bo'lsa yoqiladi; Ketoshopga tegishli bo'lmaganlari majburlanmaydi.</p><div id="pzMods"></div></div>
+  <div class="pz-card"><h2>🕸 Omillar grafi</h2><div id="pzGraph"></div></div>
+  </section>
   <p class="small mut">Manba: buyurtmalar jadvali — bekor qilinmagan buyurtmalar, yaratilgan vaqti bo'yicha (dashboarddagi «Buyurtma qiymati» bilan bir xil), test buyurtmalarsiz, Toshkent vaqti, hafta dushanbadan. Omillar va kalendar: forecast_config.json.</p>
 </div>`;
 
@@ -472,7 +561,7 @@ function mount(el, data, opts) {
     const P = getP();
     SL.forEach(s => { const v = +$('pz_' + s[0]).value; $('pzo_' + s[0]).textContent = (v > 0 && !['comp', 'shock', 'promo', 'news'].includes(s[0]) ? '+' : '') + v + ' ' + s[6]; });
     R = run(data, P, seed);
-    if (R.error) { $('pzFind').textContent = R.error; $('pzSub').textContent = ''; ['pzKpis', 'pzScen', 'pzTorn', 'pzRecs', 'pzMonths'].forEach(i => $(i).innerHTML = ''); $('pzFan').innerHTML = ''; drawBt(); save(); return; }
+    if (R.error) { $('pzFind').textContent = R.error; $('pzSub').textContent = ''; ['pzKpis', 'pzScen', 'pzTorn', 'pzRecs', 'pzMonths'].forEach(i => $(i).innerHTML = ''); $('pzFan').innerHTML = ''; drawBt(); renderBI(); save(); return; }
     render(); save();
   }
   function render() {
@@ -495,7 +584,7 @@ function mount(el, data, opts) {
     $('pzMeth').textContent = `Ansambl og'irligi: A ${Math.round(wA * 100)}%, B ${Math.round((1 - wA) * 100)}%${bt ? ` (backtest xatosi: A ${(bt.eA * 100).toFixed(0)}%, B ${(bt.eB * 100).toFixed(0)}%)` : ' (backtest yo\'q, teng)'}. Oraliq kengligi ×${k.toFixed(2)} (backtest'dagi qamrov bo'yicha kalibrlangan). ${promoTxt} Ramazon ta'siri hali tarixda yo'q, shuning uchun soha taxmini ishlatiladi: +${Math.round(cfg.industry.ram * 100)}%. ${cfg.ramadan_note || ''}`;
     const sel = R.sel || {ex: []};
     $('pzMeth').textContent += sel.ex.length ? ` Modelga kirgan drayverlar: ${sel.ex.map(k => DRV[k]).join(', ')} (backtest xatosi ${(sel.base * 100).toFixed(0)}% → ${(sel.best * 100).toFixed(0)}%).` : " Ichki drayverlar va signal indeksi sinaldi, hech biri backtest xatosini sezilarli kamaytirmadi — modelga kirmadi.";
-    renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo(); renderGp(); renderIa(); renderD3(); renderSplit(); renderPosts();
+    renderDrv(); renderSignals(); renderAcc(); renderChannels(); renderZoo(); renderGp(); renderIa(); renderD3(); renderSplit(); renderPosts(); renderBI();
     $('pzOos').textContent = `📦 Tovar tugashi prognozni buzmaydi: model sotuvni emas, talabni o'rganadi` +
       (R.lostWeeks ? ` (oxirgi 12 haftada ${R.lostWeeks} haftada tugagan mahsulotlar bor edi, ≈ ${fmt(R.lost12)} so'm yo'qotilgan sotuv talabga qaytarildi).` : '.') +
       (R.oosNow > .001 ? ` Hozir tugagan mahsulotlar sotuvning ${(R.oosNow * 100).toFixed(1)}% ini beradi — keyingi hafta prognozi shuncha, undan keyingisi yarmicha kamaytirilgan.` : '');
@@ -600,9 +689,10 @@ function mount(el, data, opts) {
   const probTag = p => p == null ? '<span class="small mut">—</span>' : `<span class="pz-tag ${p >= .65 ? 'pz-ok' : p <= .35 ? 'pz-bad' : 'pz-warn'}">${Math.round(p * 100)}%</span>`;
   function renderGp() {
     const ia = data.internal || {}, gp = ia.growth_points || [];
-    $('pzGp').innerHTML = ia.error ? `<li><p class="small" style="color:var(--red)">O'qilmadi: ${esc(ia.error)}</p></li>` : gp.length ? gp.map(g =>
+    const gps = gp.filter(g => g.kind !== 'stock');
+    $('pzGp').innerHTML = ia.error ? `<li><p class="small" style="color:var(--red)">O'qilmadi: ${esc(ia.error)}</p></li>` : gps.length ? gps.map(g =>
       `<li><h3>${esc(g.title)} <span class="pz-tag ${g.kind === 'stock' || /tushish|pasay|past|yuqori|sekin/.test(g.title) ? 'pz-warn' : 'pz-ok'}">${Math.round(g.p * 100)}% ehtimol</span></h3>
-        <p class="small mut" style="margin:2px 0">${esc(g.fact)}</p><p>${esc(g.action)}${g.value ? ` <span class="small mut">(taxminiy ta'sir ≈ ${fmt(g.value)} so'm / 4 hafta)</span>` : ''}</p></li>`).join('')
+        <p class="small mut" style="margin:2px 0">${esc(g.fact)}</p><p>${esc(g.action)}${g.value ? ` <span class="small mut">(taxminiy ta'sir ≈ ${fmt(g.value)} so'm / 4 hafta)</span>` : ''}</p>${decBtns(gpKey(g), g.title, g.value)}</li>`).join('')
       : `<li><p class="small mut">Hozircha aniq tavsiya yo'q — ma'lumot yig'ilmoqda.</p></li>`;
   }
   let iaTab = 'products';
@@ -613,10 +703,9 @@ function mount(el, data, opts) {
     $('pzIaTabs').innerHTML = Object.entries(tabs).map(([k, t]) => `<button data-ia="${k}" class="${k === iaTab ? 'on' : ''}">${esc(t)}</button>`).join('');
     const mln = v => v == null ? '—' : fmt(v);
     if (iaTab === 'products') {
-      $('pzIa').innerHTML = `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Mahsulot</th><th class="n">Oxirgi 4 hafta</th><th class="n">O'zgarish</th><th class="n">Ulushi</th><th class="n">O'sish ehtimoli</th><th class="n">Marja</th><th class="n">Qoldiq yetadi</th></tr></thead><tbody>${(ia.products || []).map(r =>
+      $('pzIa').innerHTML = `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Mahsulot</th><th class="n">Oxirgi 4 hafta</th><th class="n">O'zgarish</th><th class="n">Ulushi</th><th class="n">O'sish ehtimoli</th><th class="n">Marja</th></tr></thead><tbody>${(ia.products || []).map(r =>
         `<tr><td data-l="Mahsulot">${esc(r.name)}</td><td class="n num" data-l="4 hafta">${mln(r.last4)}</td><td class="n num" data-l="O'zgarish">${pctN(r.change)}</td><td class="n num" data-l="Ulushi">${Math.round(r.share * 100)}%</td>
-         <td class="n" data-l="O'sish ehtimoli">${probTag(r.p_up)}</td><td class="n num" data-l="Marja">${r.margin != null ? Math.round(r.margin * 100) + '%' : '—'}</td>
-         <td class="n num" data-l="Qoldiq">${r.days_left != null ? (r.days_left < 10 ? `<b style="color:var(--red)">${Math.round(r.days_left)} kun</b>` : Math.round(r.days_left) + ' kun') : (r.stock === 0 ? '<b style="color:var(--red)">tugagan</b>' : '—')}</td></tr>`).join('')}</tbody></table></div>`;
+         <td class="n" data-l="O'sish ehtimoli">${probTag(r.p_up)}</td><td class="n num" data-l="Marja">${r.margin != null ? Math.round(r.margin * 100) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
     } else if (iaTab === 'ops') {
       $('pzIa').innerHTML = `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Hafta</th><th class="n">Buyurtma</th><th class="n">Tushum</th><th class="n">O'rtacha chek</th><th class="n">Bekor qilingan</th><th class="n">Yetkazish (mediana)</th><th class="n">Qaytgan mijoz</th></tr></thead><tbody>${(ia.ops || []).slice().reverse().map(o =>
         `<tr><td data-l="Hafta">${esc(wlabY(toD(o.week)))}</td><td class="n num" data-l="Buyurtma">${o.orders}</td><td class="n num" data-l="Tushum">${fmt(o.revenue)}</td><td class="n num" data-l="O'rtacha chek">${o.aov != null ? fmt(o.aov) : '—'}</td>
@@ -659,6 +748,307 @@ function mount(el, data, opts) {
     }).join('')}</tbody></table></div><p class="small mut" style="margin:6px 0 0">Foiz — odatdagidan farq; ehtimol — post faollikni oshirgan bo'lish ehtimoli (yashil ≥ 65%, qizil ≤ 35%).</p>` : `<p class="small mut">Postlar hali yig'ilmoqda.</p>`;
   }
   el.querySelector('#pzPostCard').addEventListener('click', e => { const b = e.target.closest('button[data-pt]'); if (b) { postTab = b.dataset.pt; renderPosts(); } });
+  // ───────────────────────── 🧭 Boshqaruv markazi (decision_intel.py) ─────────────────────────
+  const SECS = {home: '🏠 Umumiy', prognoz: '📈 Prognoz', risk: '⚠️ Risklar', stock: '📦 Zaxira', cust: '👥 Mijozlar', dec: '🧭 Qarorlar',
+    ext: '🌍 Tashqi', inner: '🏭 Ichki', models: '🧪 Modellar', profile: '🗂 Profil'};
+  const SKEY = 'ketoshop_prognoz_sec';
+  let sec = 'home'; try { const v = localStorage.getItem(SKEY); if (v in SECS) sec = v; } catch (e) { /* standart bo'lim */ }
+  const bi = () => data.bi || {};
+  const goSec = k => { sec = k; try { localStorage.setItem(SKEY, k); } catch (e) { /* */ } renderNav(); const n = $('pzNav'); if (n.getBoundingClientRect().top < 0) n.scrollIntoView({block: 'start'}); };
+  function renderNav() {
+    const b = bi(), hi = (((b.risks || {}).risks) || []).filter(r => r.priority === 'yuqori').length, st = (b.inventory || {}).at_risk || 0;
+    const badge = {risk: hi, stock: st};
+    $('pzNav').innerHTML = Object.entries(SECS).map(([k, t]) => `<button type="button" data-sec="${k}" class="${k === sec ? 'on' : ''}" aria-pressed="${k === sec}">${t}${badge[k] ? `<b>${badge[k]}</b>` : ''}</button>`).join('');
+    el.querySelectorAll('.pz-sec').forEach(s => { s.hidden = s.dataset.sec !== sec; });
+  }
+  $('pzNav').addEventListener('click', e => { const b = e.target.closest('button[data-sec]'); if (b) goSec(b.dataset.sec); });
+  el.addEventListener('click', e => { const a = e.target.closest('a[data-go]'); if (a) { e.preventDefault(); goSec(a.dataset.go); } });
+
+  const col = s => s >= 75 ? 'var(--green)' : s >= 50 ? 'var(--amber)' : 'var(--red)';
+  const bar = (v, c) => `<div class="pz-bar"><i style="width:${clamp(v || 0, 0, 100).toFixed(1)}%;background:${c}"></i></div>`;
+  const probBad = p => p == null ? '<span class="small mut">—</span>' : `<span class="pz-tag ${p >= .65 ? 'pz-bad' : p <= .35 ? 'pz-ok' : 'pz-warn'}">${Math.round(p * 100)}%</span>`;
+  const kv = id => ((bi().kpis || []).find(k => k.id === id) || {});
+  const fmtK = k => {
+    if (k.now == null) return '—';
+    if (k.unit === '%') return (k.now * 100).toFixed(Math.abs(k.now) < .1 ? 1 : 0) + '%';
+    if (k.unit === "so'm") return fmt(k.now);
+    if (k.unit === '$') return '$' + fmt(k.now);
+    return (Math.abs(k.now) >= 100 ? Math.round(k.now) : Math.round(k.now * 10) / 10) + (k.unit ? ' ' + k.unit : '');
+  };
+  const chg = k => {
+    if (k.now == null || k.prev == null) return '<span class="small mut">oldingi davr yo\'q</span>';
+    const d = k.unit === '%' ? (k.now - k.prev) * 100 : k.change;
+    if (d == null || !isFinite(d)) return '<span class="small mut">—</span>';
+    const good = (d >= 0) !== ['expenses', 'cancel_rate', 'churn_rate', 'dio', 'stockout_rate', 'dead_stock', 'cac', 'delivery_hours'].includes(k.id);
+    return `<span class="chg ${good ? 'pz-up' : 'pz-dn'}">${d >= 0 ? '▲' : '▼'} ${k.unit === '%' ? Math.abs(d).toFixed(1) + ' p.p.' : Math.abs(d * 100).toFixed(0) + '%'}</span>`;
+  };
+  const spark = (vals, c) => {
+    const v = (vals || []).filter(x => x != null && isFinite(x)); if (v.length < 3) return '';
+    const mn = Math.min(...v), mx = Math.max(...v), pts = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(1)},${(27 - (mx > mn ? (x - mn) / (mx - mn) : .5) * 24).toFixed(1)}`).join(' ');
+    return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${c || 'var(--accent)'}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  };
+
+  // 🏠 biznes holati indeksi: 5 qism, har biri 0–100; bu ehtimol emas, oddiy o'rtacha
+  function health() {
+    const b = bi(), ops = (data.internal || {}).ops || [];
+    const r4 = ops.slice(-4).reduce((s, o) => s + o.revenue, 0), p4 = ops.slice(-8, -4).reduce((s, o) => s + o.revenue, 0), ch = ops.length >= 8 && p4 ? r4 / p4 - 1 : null;
+    const nm = kv('net_profit'), rv = kv('revenue'), netM = nm.now != null && rv.now ? nm.now / rv.now : null;
+    const rs = ((b.risks || {}).risks || []), top = rs.length ? Math.max(...rs.map(r => r.score)) : 0;
+    const q = (b.quality || {}).score, sc = ((data.tuning || {}).zoo || {}).scores || {};
+    const wape = sc.best != null ? sc.best : (R && !R.error && R.bt ? R.bt.mape : null);
+    const comps = [
+      ['Sotuv dinamikasi', ch == null ? null : ch >= .05 ? 100 : ch >= -.05 ? 70 : ch >= -.15 ? 40 : 15, ch == null ? 'tarix qisqa' : `oxirgi 4 hafta oldingi 4 haftaga ${pct(ch)}`],
+      ['Rentabellik', netM == null ? null : netM >= .15 ? 100 : netM >= .05 ? 75 : netM >= 0 ? 45 : 10, netM == null ? "ma'lumot yo'q" : `sof marja ${(netM * 100).toFixed(0)}% (30 kun, chiqimlar qo'lda)`],
+      ['Risklar', 100 - Math.min(100, top), top ? `eng katta risk ${top} ball` : "tasdiqlangan risk yo'q"],
+      ["Ma'lumot sifati", q == null ? null : q, q == null ? '—' : `${q}/100 — ${(b.quality || {}).label || ''}`],
+      ['Prognoz ishonchi', wape == null ? null : clamp(Math.round(100 - wape * 100), 0, 100), wape == null ? '—' : `eng yaxshi model xatosi ${(wape * 100).toFixed(0)}%`]];
+    const ok = comps.filter(c => c[1] != null);
+    return {score: ok.length ? Math.round(ok.reduce((s, c) => s + c[1], 0) / ok.length) : null, comps};
+  }
+  function gauge(score) {
+    const v = clamp(score || 0, 0, 100), a = Math.PI * (1 - v / 100), x = 100 + 80 * Math.cos(a), y = 100 - 80 * Math.sin(a);
+    return `<svg viewBox="0 0 200 122" role="img" aria-label="Biznes holati indeksi: ${score == null ? "yo'q" : score + ' / 100'}">
+      <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--line)" stroke-width="16" stroke-linecap="round"/>
+      ${v > 0 ? `<path d="M20 100 A80 80 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${col(v)}" stroke-width="16" stroke-linecap="round"/>` : ''}
+      <text x="100" y="90" text-anchor="middle" font-size="40" font-weight="800" fill="var(--ink)">${score == null ? '—' : score}</text>
+      <text x="100" y="116" text-anchor="middle" font-size="12" fill="var(--ink-2)">100 balldan</text></svg>`;
+  }
+  const PRI = {yuqori: 'hi', past: 'lo'};
+  function riskLi(r, compact, num) {
+    const op = r.kind === 'opp', cls = op ? 'op' : (PRI[r.priority] || '');
+    const pr = !op && r.priority ? ` <span class="pz-tag ${r.priority === 'yuqori' ? 'pz-bad' : r.priority === 'past' ? '' : 'pz-warn'}">${esc(r.priority)}</span>` : '';
+    const head = `<h3>${num ? `<span class="mut">${num}.</span> ` : ''}${esc(r.title)} ${op ? probTag(r.p) : probBad(r.p)}${pr}</h3>`;
+    if (compact) return `<li class="pz-ritem ${cls}">${head}<p class="small mut" style="margin:2px 0 0">${esc(r.action || '')}</p></li>`;
+    return `<li class="pz-ritem ${cls}">${head}<p class="small" style="margin:2px 0">${esc(r.evidence || '')}</p>
+      ${r.score != null ? `<div class="pz-pi"><div><span class="mut">Ehtimol</span>${bar(r.p * 100, 'var(--accent)')}<span class="num">${Math.round(r.p * 100)}%</span></div>
+        <div><span class="mut">Ta'sir</span>${bar(Math.sqrt(r.impact_share || 0) * 100, 'var(--amber)')}<span class="num">≈ ${fmt(r.impact)} so'm</span></div>
+        <div><span class="mut">Shoshilinchlik</span>${bar(r.urgency * 100, 'var(--red)')}<span class="num">${r.days ? '~' + Math.round(r.days) + ' kun' : 'hozir'}</span></div></div>` : ''}
+      <p style="margin:4px 0 0"><b>Nima qilish:</b> ${esc(r.action || '')}</p>
+      <p class="small mut" style="margin:2px 0 0">${(r.methods || []).length ? 'Usul: ' + r.methods.map(esc).join(' · ') + ' · ' : ''}${r.score != null ? `ball ${r.score}/100` : ''}</p>${decBtns(r.key, r.title, r.impact)}</li>`;
+  }
+  const gpKey = g => g.kind === 'product' && g.pid ? `product:${g.pid}:${(g.title.split(':')[1] || '').trim()}` : `${g.kind}:${g.title}`;
+  const gpBad = g => g.kind === 'stock' || /tushish|pasay|past|yuqori|sekin/.test(g.title);
+  function renderHome() {
+    const b = bi(), h = health();
+    $('pzGauge').innerHTML = gauge(h.score) + `<p style="margin:0;font-weight:800;color:${h.score == null ? 'var(--ink-2)' : col(h.score)}">${h.score == null ? '' : h.score >= 75 ? 'Yaxshi holat' : h.score >= 50 ? "O'rtacha — e'tibor kerak" : "Jiddiy e'tibor kerak"}</p>`;
+    $('pzComp5').innerHTML = (b.error ? `<p class="small" style="color:var(--red)">Boshqaruv markazi o'qilmadi: ${esc(b.error)}</p>` : '') + h.comps.map(([n, s, t]) =>
+      `<div class="pz-crow"><span>${esc(n)}<small>${esc(t)}</small></span>${s == null ? '<span></span>' : bar(s, col(s))}<b class="num">${s == null ? '—' : s}</b></div>`).join('');
+    const wk = b.weekly || [], q0 = R && !R.error ? R.q[0] : null;
+    const tiles = [['revenue', wk.map(w => w.revenue), q0 ? `Shu hafta prognozi: ${fmt(q0.p50)} (80%: ${fmt(q0.p10)}–${fmt(q0.p90)})` : ''],
+      ['gross_profit', wk.map(w => w.margin != null ? w.revenue * w.margin : null), ''], ['gross_margin', wk.map(w => w.margin), ''],
+      ['net_profit', null, "Chiqimlar «Chiqimlar» bo'limidan"], ['orders', ((data.internal || {}).ops || []).map(o => o.orders), ''],
+      ['aov', ((data.internal || {}).ops || []).map(o => o.aov), ''], ['new_customers', null, ''], ['repeat_rate', ((data.internal || {}).ops || []).map(o => o.repeat_share), '']];
+    $('pzTiles').innerHTML = tiles.map(([id, sp, note]) => {
+      const k = kv(id); if (!k.id) return '';
+      return `<div class="pz-tile"><div class="lab">${esc(k.name)}${k.status === 'taxminiy' ? ' <span class="pz-tag pz-warn">taxminiy</span>' : ''}</div><div class="val">${fmtK(k)}</div>${chg(k)}${sp ? spark(sp) : ''}${note ? `<div class="small mut" style="margin-top:4px">${esc(note)}</div>` : ''}</div>`;
+    }).join('') || `<p class="small mut">Ko'rsatkichlar hisoblanmadi.</p>`;
+    const rk = (b.risks || {}).risks || [];
+    const op = [...((b.risks || {}).opportunities || []), ...((data.internal || {}).growth_points || []).filter(g => !gpBad(g))
+      .map(g => ({title: g.title, evidence: g.fact, action: g.action, p: g.p, impact: g.value, kind: 'opp', key: gpKey(g)}))];
+    $('pzHomeRisk').innerHTML = rk.length ? rk.slice(0, 4).map(r => riskLi(r, true)).join('') + `<li><a href="#" data-go="risk" class="small">Barcha risklar (${rk.length}) →</a></li>` : `<li class="small mut">Hozir statistik tasdiqlangan risk yo'q.</li>`;
+    $('pzHomeOpp').innerHTML = op.length ? op.slice(0, 4).map(r => riskLi(r, true)).join('') + `<li><a href="#" data-go="dec" class="small">Barcha tavsiyalar →</a></li>` : `<li class="small mut">Hozircha aniq imkoniyat topilmadi.</li>`;
+  }
+
+  // ⚠️ risklar
+  let ctlKey = 'revenue';
+  function renderRisk() {
+    const rk = bi().risks || {}, list = rk.risks || [], opp = rk.opportunities || [];
+    const W = 340, H = 210, L = 40, B = 30, X = p => L + p * (W - L - 12), Y = s => H - B - Math.sqrt(s) * (H - B - 12);
+    const dots = list.map((r, i) => { const x = X(r.p), y = Y(r.impact_share || 0); return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(6 + r.urgency * 6).toFixed(1)}" fill="${r.priority === 'yuqori' ? 'var(--red)' : r.priority === 'past' ? 'var(--ink-3)' : 'var(--amber)'}" fill-opacity=".55" stroke="var(--panel)" stroke-width="1.5"><title>${esc(r.title)}: ${Math.round(r.p * 100)}% ehtimol, ≈ ${fmt(r.impact)} so'm</title></circle><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="var(--ink)" pointer-events="none">${i + 1}</text></g>`; }).join('');
+    $('pzRiskMx').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Risk matritsasi: gorizontal — ehtimol, vertikal — ta'sir">
+      <rect x="${X(.5)}" y="${Y(1)}" width="${X(1) - X(.5)}" height="${Y(.25) - Y(1)}" fill="var(--red-wash)"/>
+      <line x1="${L}" y1="${H - B}" x2="${W - 8}" y2="${H - B}" stroke="var(--ink-3)"/><line x1="${L}" y1="${H - B}" x2="${L}" y2="6" stroke="var(--ink-3)"/>
+      ${[0, .5, 1].map(p => `<text x="${X(p)}" y="${H - B + 14}" text-anchor="middle" font-size="10" fill="var(--ink-2)">${p * 100}%</text>`).join('')}
+      <text x="${(L + W) / 2}" y="${H - 3}" text-anchor="middle" font-size="10.5" fill="var(--ink-2)">ehtimol →</text>
+      <text x="10" y="${H / 2}" text-anchor="middle" font-size="10.5" fill="var(--ink-2)" transform="rotate(-90 10 ${H / 2})">ta'sir (oylik sotuvga) →</text>
+      ${[.04, .25, 1].map(s => `<text x="${L - 4}" y="${Y(s) + 3}" text-anchor="end" font-size="9.5" fill="var(--ink-2)">${s * 100}%</text>`).join('')}
+      ${dots}</svg>`;
+    $('pzRiskList').innerHTML = list.length ? list.map((r, i) => riskLi(r, false, i + 1)).join('') : `<li class="small mut">Statistik tasdiqlangan risk yo'q. Bu kuzatuv to'xtadi degani emas: tizim har safar qaytadan tekshiradi.</li>`;
+    $('pzOppList').innerHTML = opp.length ? opp.map(r => riskLi(r, false)).join('') : `<li class="small mut">Sotuv, buyurtma yoki marjada tasdiqlangan o'sish siljishi yo'q.</li>`;
+    const ch = rk.charts || {}, keys = Object.keys(ch);
+    if (!ch[ctlKey]) ctlKey = keys[0];
+    $('pzCtlTabs').innerHTML = keys.map(k => `<button type="button" data-ctl="${k}" class="${k === ctlKey ? 'on' : ''}">${esc(ch[k].label)}</button>`).join('');
+    const c = ch[ctlKey];
+    if (!c) { $('pzCtl').innerHTML = `<p class="small mut">Kamida 8 haftalik kunlik tarix kerak.</p>`; return; }
+    const v = c.values, n = v.length, W2 = 1000, H2 = 230, mx = Math.max(1, ...v) * 1.08, X2 = i => 36 + i / Math.max(1, n - 1) * (W2 - 46), Y2 = x => H2 - 22 - x / mx * (H2 - 34);
+    const ma = v.map((_, i) => { const s = v.slice(Math.max(0, i - 6), i + 1); return s.reduce((a, b) => a + b, 0) / s.length; });
+    const line = a => a.map((x, i) => `${X2(i).toFixed(1)},${Y2(x).toFixed(1)}`).join(' ');
+    const ew = c.ewma || [], eb = ew.map((e, i) => { const bw = (W2 - 46) / 14 - 3, x = 36 + i * ((W2 - 46) / 14), h = Math.min(28, Math.abs(e) / (c.limit * 2) * 28); return `<rect x="${x.toFixed(1)}" y="${(e >= 0 ? 32 - h : 32).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${Math.abs(e) > c.limit ? (e < 0 ? 'var(--red)' : 'var(--green)') : 'var(--ink-3)'}" rx="2"/>`; }).join('');
+    $('pzCtl').innerHTML = `<svg viewBox="0 0 ${W2} ${H2}" role="img" aria-label="${esc(c.label)}: oxirgi ${n} kun, kunlik va 7 kunlik o'rtacha">
+        <rect x="${X2(n - 14)}" y="8" width="${X2(n - 1) - X2(n - 14)}" height="${H2 - 30}" fill="var(--pz-b1)"/>
+        <text x="${X2(n - 7)}" y="20" text-anchor="middle" font-size="10" fill="var(--ink-2)">oxirgi 14 kun</text>
+        <line x1="36" x2="${W2 - 10}" y1="${Y2(c.base_day)}" y2="${Y2(c.base_day)}" stroke="var(--ink-2)" stroke-dasharray="4 4"/>
+        <text x="40" y="${Y2(c.base_day) - 4}" font-size="10" fill="var(--ink-2)">odatdagi: ${fmt(c.base_day)}</text>
+        <polyline points="${line(v)}" fill="none" stroke="var(--ink-3)" stroke-width="1"/>
+        <polyline points="${line(ma)}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
+        <text x="36" y="${H2 - 6}" font-size="10" fill="var(--ink-2)">${esc(wlab(toD(c.days[0])))}</text><text x="${W2 - 10}" y="${H2 - 6}" text-anchor="end" font-size="10" fill="var(--ink-2)">${esc(wlab(toD(c.days[n - 1])))}</text></svg>
+      <p class="small mut" style="margin:6px 0 2px">EWMA signali, oxirgi 14 kun (chegaradan chiqsa — rangli):</p>
+      <svg viewBox="0 0 ${W2} 64" role="img" aria-label="EWMA signali"><line x1="36" x2="${W2 - 10}" y1="32" y2="32" stroke="var(--line)"/>${eb}</svg>`;
+  }
+  el.querySelector('#pzCtlCard').addEventListener('click', e => { const b = e.target.closest('button[data-ctl]'); if (b) { ctlKey = b.dataset.ctl; renderRisk(); } });
+
+  // 📦 zaxira
+  let invAll = false;
+  function renderStock() {
+    const v = bi().inventory || {};
+    if (!v.rows) { $('pzInv').innerHTML = `<p class="small mut">Hisoblanmadi.</p>`; return; }
+    const rows = invAll ? v.rows : v.rows.filter(x => x.p_out >= .2 || x.below_rop || x.stock <= 0);
+    const cover = x => { if (x.stock <= 0) return '<b style="color:var(--red)">tugagan</b>'; if (x.cover == null) return '—'; const mxd = 60, w = Math.min(100, x.cover / mxd * 100), c = x.cover < x.lead ? 'var(--red)' : x.cover < x.lead + v.review_days ? 'var(--amber)' : 'var(--green)';
+      return `<div style="display:flex;gap:8px;align-items:center;justify-content:flex-end"><div class="pz-cover" title="Yetkazish muddati ${x.lead} kun (chiziq)"><i style="width:${w.toFixed(0)}%;background:${c}"></i><s style="left:${Math.min(100, x.lead / mxd * 100).toFixed(0)}%"></s></div><span class="num">${x.cover >= 365 ? '1 yil+' : Math.round(x.cover) + ' kun'}</span></div>`; };
+    $('pzInv').innerHTML = `<div class="pz-kpis" style="margin:4px 0 10px">
+        <div class="pz-kpi"><span class="small mut">Ombor qiymati</span><b class="num">${fmt(v.value)}</b><span class="small">tannarx bo'yicha</span></div>
+        <div class="pz-kpi"><span class="small mut">Aylanish</span><b class="num">${v.turnover != null ? v.turnover + ' ×/yil' : '—'}</b><span class="small">${v.dio != null ? `tovar o'rtacha ${v.dio} kun turadi` : ''}</span></div>
+        <div class="pz-kpi"><span class="small mut">Buyurtma kerak</span><b class="num" style="color:${v.need_order ? 'var(--amber)' : 'inherit'}">${v.need_order} ta</b><span class="small">qoldiq qayta buyurtma nuqtasidan past</span></div>
+        <div class="pz-kpi"><span class="small mut">Tugash xavfi</span><b class="num" style="color:${v.at_risk ? 'var(--red)' : 'inherit'}">${v.at_risk} ta</b><span class="small">yetkazish muddatida ≥ 50% ehtimol</span></div>
+        <div class="pz-kpi"><span class="small mut">Harakatsiz zaxira</span><b class="num">${fmt(v.dead_value)}</b><span class="small">${(v.dead || []).length} ta mahsulot ${bi().settings ? bi().settings.dead_stock_days || 60 : 60} kun sotilmagan</span></div></div>
+      <div class="pz-chips"><button type="button" data-inv="0" class="${invAll ? '' : 'on'}">E'tibor kerak (${v.rows.filter(x => x.p_out >= .2 || x.below_rop || x.stock <= 0).length})</button><button type="button" data-inv="1" class="${invAll ? 'on' : ''}">Hammasi (${v.rows.length})</button></div>
+      ${rows.length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Mahsulot</th><th class="n">Qoldiq</th><th class="n">Kuniga</th><th class="n">Yetadi</th><th class="n">Tugash ehtimoli</th><th class="n">Buyurtma nuqtasi</th><th class="n">Tavsiya</th></tr></thead><tbody>${rows.slice(0, 80).map(x =>
+        `<tr><td data-l="Mahsulot">${esc(x.name)}<div class="small mut">${esc(x.method)} · talab ${esc(x.kind)}${x.out_days_56 ? ` · ${x.out_days_56} kun tugagan edi` : ''}</div></td>
+          <td class="n num" data-l="Qoldiq">${x.stock} ${esc(x.unit)}</td><td class="n num" data-l="Kuniga">${x.rate < 1 ? x.rate.toFixed(2) : x.rate.toFixed(1)}</td><td class="n" data-l="Yetadi">${cover(x)}</td>
+          <td class="n" data-l="Tugash ehtimoli">${probBad(x.p_out)} <span class="small mut">${x.lead} kunda${x.lead_src === 'taxmin' ? '*' : ''}</span></td>
+          <td class="n num" data-l="Buyurtma nuqtasi">${Math.ceil(x.rop)}</td><td class="n num" data-l="Tavsiya">${x.order_qty ? `<b>${x.order_qty} ${esc(x.unit)}</b>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="small mut">Hozir e'tibor talab qiladigan mahsulot yo'q.</p>`}
+      ${(v.dead || []).length ? `<details><summary>Harakatsiz zaxira (${v.dead.length})</summary><div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Mahsulot</th><th class="n">Qoldiq</th><th class="n">Qiymati</th></tr></thead><tbody>${v.dead.map(d => `<tr><td data-l="Mahsulot">${esc(d.name)}</td><td class="n num" data-l="Qoldiq">${d.stock} ${esc(d.unit)}</td><td class="n num" data-l="Qiymati">${d.value != null ? fmt(d.value) : '—'}</td></tr>`).join('')}</tbody></table></div><p class="small mut">Aksiya, to'plam yoki sovg'a sifatida chiqarish mumkin — pul omborda qotib turibdi.</p></details>` : ''}
+      <p class="small mut" style="margin:8px 0 0">Har mahsulot uchun uchta usul (SES, Croston-SBA, TSB) oxirgi 28 kunda bir kun oldinga sinaladi, eng kam xatolisi tanlanadi. Tugagan kunlar talabni kamaytirmasligi uchun chiqarib tashlanadi. Tugash ehtimoli — ${bi().settings ? bi().settings.inventory_paths || 300 : 300} ta Monte-Karlo yo'li. Xavfsizlik zaxirasi ${Math.round((v.service_level || .95) * 100)}% xizmat darajasiga. Buyurtma nuqtasi = yetkazish muddatidagi talab + xavfsizlik zaxirasi; tavsiya = yetkazish + ${v.review_days} kun talabi + xavfsizlik zaxirasi − qoldiq. * — yetkazish muddati taxmin (${v.lead_default} kun); ombor tarixi yig'ilgach har mahsulot uchun haqiqiy muddat olinadi. Faqat bot va saytdagi buyurtmalar (qo'lda va ulgurji omborga tegmaydi).</p>`;
+  }
+  el.querySelector('#pzInvCard').addEventListener('click', e => { const b = e.target.closest('button[data-inv]'); if (b) { invAll = b.dataset.inv === '1'; renderStock(); } });
+
+  // 👥 mijozlar
+  function renderCust() {
+    const c = bi().customers || {};
+    if (!c.ready) { $('pzCust').innerHTML = `<p class="small mut">Kamida 10 ta telefonli mijoz kerak (hozir ${c.customers || 0}).</p>`; return; }
+    const segC = {new: 'var(--accent)', loyal: 'var(--green)', risk: 'var(--amber)', one: 'var(--ink-3)', lost: 'var(--red)'};
+    const segs = (c.segments || []).filter(s => s.count), tot = segs.reduce((a, s) => a + s.count, 0) || 1;
+    const km = (pts, color) => pts.map((p, i) => `${i ? 'L' : 'M'}${(40 + p.t / 180 * 290).toFixed(1)} ${(150 - (1 - p.s) * 130).toFixed(1)}`).join(' ');
+    const heat = v => v == null ? '<td class="c mut">—</td>' : `<td class="c" style="background:color-mix(in srgb,var(--green) ${Math.round(10 + v * 70)}%,transparent)">${Math.round(v * 100)}%</td>`;
+    $('pzCust').innerHTML = `<div class="pz-kpis" style="margin:4px 0 10px">
+        <div class="pz-kpi"><span class="small mut">Mijozlar</span><b class="num">${c.customers}</b><span class="small">telefon bo'yicha, ulgurjisiz</span></div>
+        <div class="pz-kpi"><span class="small mut">Ikkinchi marta oladi</span><b class="num">${Math.round(c.p_second * 100)}%</b><span class="small">birinchi xariddan keyin</span></div>
+        <div class="pz-kpi"><span class="small mut">Yana oladi</span><b class="num">${Math.round(c.p_next_repeat * 100)}%</b><span class="small">ikki va undan ko'p olganlar</span></div>
+        <div class="pz-kpi"><span class="small mut">Mijoz yo'qotish</span><b class="num">${c.churn != null ? Math.round(c.churn * 100) + '%' : '—'}</b><span class="small">180 kunda faol bo'lganlardan</span></div>
+        <div class="pz-kpi"><span class="small mut">Mijoz qiymati, 12 oy</span><b class="num">${fmt(c.clv_avg)}</b><span class="small">yalpi foyda, taxminiy</span></div></div>
+      <div class="pz-stackbar" role="img" aria-label="Mijoz segmentlari">${segs.map(s => `<i style="flex:${s.count};background:${segC[s.key]}" title="${esc(s.name)}: ${s.count}"></i>`).join('')}</div>
+      <div class="pz-leg small" style="margin-bottom:12px">${segs.map(s => `<span><i style="background:${segC[s.key]}"></i>${esc(s.name)}: <b>${s.count}</b> (${Math.round(s.count / tot * 100)}%) · CLV ${fmt(s.clv)}</span>`).join('')}</div>
+      <div class="pz-two">
+        <div><h3>Qaytish egri chizig'i</h3><svg viewBox="0 0 340 175" role="img" aria-label="Necha kunda qaytgan mijozlar ulushi">
+          ${[0, .25, .5, .75, 1].map(y => `<line x1="40" x2="330" y1="${150 - y * 130}" y2="${150 - y * 130}" stroke="var(--line)"/><text x="34" y="${153 - y * 130}" text-anchor="end" font-size="10" fill="var(--ink-2)">${y * 100}%</text>`).join('')}
+          ${[0, 30, 60, 90, 120, 180].map(t => `<text x="${40 + t / 180 * 290}" y="168" text-anchor="middle" font-size="10" fill="var(--ink-2)">${t}</text>`).join('')}
+          <path d="${km(c.km_first)}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><path d="${km(c.km_repeat)}" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-dasharray="6 4"/></svg>
+          <div class="pz-leg small"><span><i style="background:var(--accent)"></i>1 → 2-xarid</span><span><i style="background:var(--green)"></i>keyingi xaridlar</span><span class="mut">x — kun, y — shu kungacha qaytganlar</span></div></div>
+        <div><h3>Kogortalar: ikkinchi xarid</h3><div class="pz-scroll"><table class="pz-heat"><thead><tr><th>Birinchi xarid oyi</th><th class="n">Mijoz</th><th class="n">30 kun</th><th class="n">60</th><th class="n">90</th><th class="n">180</th></tr></thead><tbody>${(c.cohorts || []).slice().reverse().map(r => `<tr><td>${esc(r.month)}</td><td class="n num">${r.size}</td>${heat(r.d30)}${heat(r.d60)}${heat(r.d90)}${heat(r.d180)}</tr>`).join('')}</tbody></table></div><p class="small mut">— : kogorta hali shuncha kun yashamagan yoki 5 tadan kam mijoz.</p></div></div>
+      <h3 style="margin-top:12px">Ketish xavfidagi doimiy mijozlar</h3>
+      ${(c.at_risk || []).length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Mijoz</th><th class="n">Xaridlar</th><th class="n">Oxirgisi</th><th class="n">Jami</th><th class="n">Qaytish ehtimoli</th><th class="n">CLV</th></tr></thead><tbody>${c.at_risk.map(x => `<tr><td data-l="Mijoz">${esc(x.name)} <span class="small mut">${esc(x.phone)}</span></td><td class="n num" data-l="Xaridlar">${x.orders}</td><td class="n num" data-l="Oxirgisi">${x.recency} kun oldin</td><td class="n num" data-l="Jami">${fmt(x.rev)}</td><td class="n" data-l="Ehtimol">${probTag(x.p)}</td><td class="n num" data-l="CLV">${fmt(x.clv)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="small mut">Hozir ketish xavfidagi doimiy mijoz yo'q.</p>`}
+      <p class="small mut" style="margin:8px 0 0">Qaytish ehtimoli — Kaplan–Meier usuli: hamma mijozlarning xaridlar oralig'idan «shuncha kun o'tgandan keyin qaytganlar ulushi» hisoblanadi va hech qachon qaytmaydiganlar ulushi chiqarib tashlanadi. Segmentlar: ehtimol ≥ 50% — faol, 15–50% — xavf ostida, < 15% — yo'qotilgan. CLV = qaytish ehtimoli × yiliga o'rtacha ${c.orders_per_year} xarid × mijozning o'rtacha cheki × yalpi marja ${Math.round((c.gross_margin || 0) * 100)}%.</p>`;
+  }
+
+  // 🧭 qarorlar
+  const DEC = {accepted: '✅ Qabul', deferred: '⏸ Keyin', rejected: '❌ Rad', done: '✔️ Bajarildi'};
+  const decOf = key => (bi().decisions || []).find(d => d.rec_key === key);
+  function decBtns(key, title, expected) {
+    if (!key || !opts.post) return '';
+    const d = decOf(key);
+    const res = d && d.status === 'done' ? (d.change != null ? ` · natija 28 kunda: <b class="${d.change >= 0 ? 'pz-up' : 'pz-dn'}">${pct(d.change)}</b>` : d.review_in != null ? ` · natija ${d.review_in} kundan keyin` : '') : '';
+    return `<div class="pz-dec" data-key="${esc(key)}" data-title="${esc(title)}" data-exp="${expected != null && isFinite(expected) ? Math.round(expected) : ''}">${Object.entries(DEC).map(([s, t]) => `<button type="button" data-dst="${s}" class="${d && d.status === s ? 'on' : ''}">${t}</button>`).join('')}${d ? `<span class="small mut">${esc(String(d.decided_at).slice(0, 10))}${res}</span>` : ''}</div>`;
+  }
+  el.addEventListener('click', async e => {
+    const btn = e.target.closest('.pz-dec button[data-dst]'); if (!btn) return;
+    const box = btn.closest('.pz-dec'); btn.disabled = true;
+    try {
+      await opts.post('/admin/api/bi/decision', {rec_key: box.dataset.key, title: box.dataset.title, status: btn.dataset.dst, expected: box.dataset.exp ? +box.dataset.exp : null});
+      const b = data.bi = data.bi || {}; b.decisions = (b.decisions || []).filter(d => d.rec_key !== box.dataset.key);
+      b.decisions.unshift({rec_key: box.dataset.key, title: box.dataset.title, status: btn.dataset.dst, decided_at: new Date().toISOString(), review_in: btn.dataset.dst === 'done' ? 28 : null});
+      renderGp(); renderRisk(); renderDecHist(); renderNav();
+    } catch (err) { btn.disabled = false; (root.toast || root.alert || (() => {}))(err.message || String(err)); }
+  });
+  function renderDecHist() {
+    const ds = bi().decisions || [], st = bi().statuses || {};
+    const done = ds.filter(d => d.status === 'done' && d.change != null), wins = done.filter(d => d.change > 0).length;
+    $('pzDecHist').innerHTML = ds.length ? `${done.length ? `<p class="small" style="margin:0 0 6px">Natijasi o'lchangan qarorlar: ${done.length} ta, shundan ${wins} tasida ko'rsatkich o'sgan.</p>` : ''}<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Sana</th><th>Tavsiya</th><th>Qaror</th><th class="n">Natija (28 kun oldin/keyin)</th></tr></thead><tbody>${ds.map(d =>
+      `<tr><td data-l="Sana" class="num">${esc(String(d.decided_at).slice(0, 10))}</td><td data-l="Tavsiya">${esc(d.title)}</td><td data-l="Qaror">${esc(st[d.status] || d.status)}</td><td class="n num" data-l="Natija">${d.change != null ? `<b class="${d.change >= 0 ? 'pz-up' : 'pz-dn'}">${pct(d.change)}</b>` : d.status === 'done' ? `${d.review_in != null ? d.review_in : 28} kundan keyin` : '—'}</td></tr>`).join('')}</tbody></table></div>` :
+      `<p class="small mut">Hali qaror yo'q. Tavsiya yoki risk ostidagi tugmalarni bosing: «✔️ Bajarildi» dan 28 kun o'tgach tizim natijani o'zi o'lchaydi (mahsulot tavsiyasida — o'sha mahsulot sotuvi, boshqalarida — chakana sotuv).</p>`;
+  }
+
+  // 💰 foyda prognozi — sotuv yo'llari × o'tgan haftalar marjasi − chiqimlar (bootstrap)
+  function renderProfit() {
+    const wk = bi().weekly || [], ms = wk.map(w => w.margin).filter(v => v != null).slice(-12), ex = wk.map(w => w.expenses).slice(-8);
+    if (!R || R.error || !R.paths || ms.length < 4) { $('pzProfit').innerHTML = `<p class="small mut">Kamida 4 haftalik tannarxli sotuv kerak.</p>`; return; }
+    const r = rng(77), H4 = Math.min(4, R.T), A = {r4: [], g4: [], o4: [], rT: [], gT: [], oT: []};
+    R.paths.forEach(p => {
+      let r4 = 0, g4 = 0, o4 = 0, rT = 0, gT = 0, oT = 0;
+      for (let h = 0; h < R.T; h++) { const m = ms[Math.floor(r() * ms.length)], e = ex.length ? ex[Math.floor(r() * ex.length)] : 0, g = p[h] * m; rT += p[h]; gT += g; oT += g - e; if (h < H4) { r4 += p[h]; g4 += g; o4 += g - e; } }
+      A.r4.push(r4); A.g4.push(g4); A.o4.push(o4); A.rT.push(rT); A.gT.push(gT); A.oT.push(oT);
+    });
+    const Q = {}; Object.keys(A).forEach(k => Q[k] = qset(A[k]));
+    const loss4 = A.o4.filter(v => v < 0).length / A.o4.length, mAvg = ms.reduce((a, b) => a + b, 0) / ms.length, eAvg = ex.length ? ex.reduce((a, b) => a + b, 0) / ex.length : 0;
+    const row = (n, a, b, note) => `<tr><td data-l="Ko'rsatkich"><b>${n}</b>${note ? `<div class="small mut">${note}</div>` : ''}</td><td class="n num" data-l="4 hafta, P10">${fmt(a.p10)}</td><td class="n num" data-l="4 hafta, P50"><b>${fmt(a.p50)}</b></td><td class="n num" data-l="4 hafta, P90">${fmt(a.p90)}</td><td class="n num" data-l="${R.T} hafta">${fmt(b.p50)} <span class="small mut">(${fmt(b.p10)}–${fmt(b.p90)})</span></td></tr>`;
+    $('pzProfit').innerHTML = `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Ko'rsatkich</th><th class="n">4 hafta · P10</th><th class="n">P50</th><th class="n">P90</th><th class="n">${R.T} hafta (80%)</th></tr></thead><tbody>
+        ${row('Sotuv', Q.r4, Q.rT)}${row('Yalpi foyda', Q.g4, Q.gT, `marja ${(mAvg * 100).toFixed(0)}% atrofida, oxirgi ${ms.length} hafta`)}${row('Operatsion foyda', Q.o4, Q.oT, `chiqimlar ≈ ${fmt(eAvg)} / hafta («Chiqimlar»dan)`)}</tbody></table></div>
+      <p class="small" style="margin:8px 0 0">Keyingi 4 haftada zarar (operatsion foyda < 0) ehtimoli: ${probBad(loss4)}</p>
+      <p class="small mut" style="margin:4px 0 0">Har bir sotuv ssenariysiga o'tgan haftalardan tasodifiy marja va chiqim qo'yiladi (bootstrap): foyda sotuvdan alohida emas, uning tarkibiy qismlaridan hisoblanadi. Chiqimlar qo'lda kiritilgani uchun operatsion foyda taxminiy.</p>`;
+  }
+
+  // 🧪 modellar: backtest ko'rsatkichlari ufq bo'yicha
+  function renderMetrics() {
+    const m = R && !R.error && R.bt && R.bt.metrics;
+    if (!m) { $('pzMetrics').innerHTML = ''; return; }
+    const p0 = v => v == null || !isFinite(v) ? '—' : (v * 100).toFixed(0) + '%';
+    $('pzMetrics').innerHTML = `<h3 style="margin-top:10px">Ufq bo'yicha ko'rsatkichlar</h3><div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Oldinga</th><th class="n">MAE</th><th class="n">RMSE</th><th class="n">WAPE</th><th class="n">Naive WAPE</th><th class="n">MASE</th><th class="n">Siljish</th><th class="n">80% qamrov</th><th class="n">Pinball</th></tr></thead><tbody>${m.map(x =>
+      `<tr><td data-l="Oldinga">${x.h} hafta</td><td class="n num" data-l="MAE">${fmt(x.mae)}</td><td class="n num" data-l="RMSE">${fmt(x.rmse)}</td><td class="n num" data-l="WAPE"><b>${p0(x.wape)}</b></td><td class="n num" data-l="Naive">${p0(x.naive)}</td><td class="n num" data-l="MASE" style="color:${x.mase < 1 ? 'var(--green)' : 'var(--red)'}">${x.mase.toFixed(2)}</td><td class="n num" data-l="Siljish">${pct(x.bias)}</td><td class="n num" data-l="Qamrov">${p0(x.cov)}</td><td class="n num" data-l="Pinball">${p0(x.pinball)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="small mut" style="margin:6px 0 0">Har bir ustun bir xil backtest'dan (har sinovda faqat o'sha paytgacha ma'lum ma'lumot). WAPE — jami xato ÷ jami sotuv; Naive — «keyingi hafta o'tgan haftadek» bazaviy usul; MASE &lt; 1 — model naive usuldan yaxshi; siljish + bo'lsa ko'p aytadi; qamrov — haqiqiy sotuv P10–P90 ichiga tushgan ulush (kalibrlashdan oldin; maqsad ≈ 80%); pinball — P10/P50/P90 kvantillari xatosi o'rtacha sotuvga nisbatan.</p>`;
+  }
+
+  // 🗂 profil, sifat, KPI reestri, modullar, omillar grafi
+  function renderProfile() {
+    const b = bi(), q = b.quality || {};
+    const ring = s => { const c = 2 * Math.PI * 42, v = clamp(s || 0, 0, 100); return `<svg viewBox="0 0 100 100" width="110" height="110" role="img" aria-label="Ma'lumot sifati ${s}/100"><circle cx="50" cy="50" r="42" fill="none" stroke="var(--line)" stroke-width="10"/><circle cx="50" cy="50" r="42" fill="none" stroke="${col(v)}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="56" text-anchor="middle" font-size="24" font-weight="800" fill="var(--ink)">${s == null ? '—' : s}</text></svg>`; };
+    $('pzQual').innerHTML = q.components ? `<div class="pz-ring">${ring(q.score)}<div style="flex:1;min-width:240px"><p style="margin:0 0 6px"><b>${esc(q.label || '')}</b> — oxirgi 90 kunning ${q.orders_90d} ta buyurtmasi tekshirildi. 85+ ishonchli, 70–85 qisman, 70 dan past bo'lsa prognoz ishonchi pasayadi.</p>
+      <div class="pz-comp">${q.components.map(c => `<div class="pz-crow"><span>${esc(c.name)}<small>${esc(c.detail || '')}${(c.issues || []).length ? ' · ' + c.issues.map(esc).join(', ') : ''}${(c.examples || []).length ? ' · masalan #' + c.examples.join(', #') : ''}</small></span>${bar(c.score, col(c.score))}<b class="num">${c.score}</b></div>`).join('')}</div></div></div>` : `<p class="small mut">Hisoblanmadi.</p>`;
+    const conf = (key, cur) => opts.post ? `<span class="pz-dec" style="margin:0;flex-wrap:nowrap"><button type="button" data-conf="${esc(key)}" data-cst="${cur === 'approved' ? '' : 'approved'}" class="${cur === 'approved' ? 'on' : ''}" title="To'g'ri">✓</button><button type="button" data-conf="${esc(key)}" data-cst="${cur === 'rejected' ? '' : 'rejected'}" class="${cur === 'rejected' ? 'on' : ''}" title="Noto'g'ri">✗</button></span>` : '';
+    const VER = {approved: '<span class="pz-tag pz-ok">tasdiqlangan</span>', rejected: '<span class="pz-tag pz-bad">rad etilgan</span>'};
+    $('pzProf').innerHTML = (b.profile || []).length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Maydon</th><th>Qiymat</th><th>Dalil</th><th class="n">Ishonch</th><th>Holat</th></tr></thead><tbody>${b.profile.map(p =>
+      `<tr><td data-l="Maydon"><b>${esc(p.name)}</b><div class="small mut">${esc(p.source)}</div></td><td data-l="Qiymat">${esc(p.value)}</td><td data-l="Dalil" class="small mut">${esc(p.evidence)}</td><td class="n" data-l="Ishonch" style="min-width:90px">${bar(p.confidence * 100, col(p.confidence * 100))}<span class="small num">${Math.round(p.confidence * 100)}%</span></td>
+       <td data-l="Holat">${VER[p.verified] || '<span class="small mut">tasdiqlanmagan</span>'} ${conf('profile:' + p.key, p.verified)}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const ST = {bor: 'pz-ok', taxminiy: 'pz-warn', "yo'q": 'pz-bad'}, kc = b.kpi_confirm || {}, MODN = Object.fromEntries((b.modules || []).map(m => [m.id, m.name]));
+    $('pzKpiReg').innerHTML = (b.kpis || []).length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>KPI</th><th class="n">Qiymat</th><th class="n">O'zgarish</th><th>Holat</th><th>Formula va ma'lumot</th><th>Tasdiq</th></tr></thead><tbody>${b.kpis.map(k =>
+      `<tr><td data-l="KPI"><b>${esc(k.name)}</b><div class="small mut">${esc(MODN[k.module] || k.module)} · ${esc({universal: 'universal', industry: 'soha', custom: 'maxsus'}[k.level] || k.level)}${k.forecast ? ' · prognoz qilinadi' : ''}</div></td>
+       <td class="n num" data-l="Qiymat">${fmtK(k)}</td><td class="n" data-l="O'zgarish">${k.prev != null ? chg(k) : '—'}</td><td data-l="Holat"><span class="pz-tag ${ST[k.status] || ''}">${esc(k.status)}</span></td>
+       <td data-l="Formula" class="small">${esc(k.formula)}<div class="mut">${esc((k.data || []).join(', '))} · ${esc(k.freq || '')}</div></td><td data-l="Tasdiq">${conf('kpi:' + k.id, kc[k.id])}</td></tr>`).join('')}</tbody></table></div>
+      <p class="small mut" style="margin:6px 0 0">«yo'q» — kerakli ma'lumot tizimda yo'q, raqam o'ylab chiqarilmaydi. «taxminiy» — qisman ma'lumotdan. Moliyaviy KPI lar dashboard bilan bir xil manbadan (30 kun va undan oldingi 30 kun).</p>` : '';
+    const MS = {faol: 'pz-ok', qisman: 'pz-warn', "o'chiq": 'pz-bad', 'kerak emas': ''};
+    const DN = {orders: 'buyurtmalar', cost_price: 'tannarx', expenses: 'chiqimlar', bank: "bank ko'chirmasi", origin: 'buyurtma manbasi', meta: 'Meta reklama', posts: 'postlar', phones: 'mijoz telefonlari', stock: 'qoldiq', stock_history: 'ombor tarixi (14+ kun)', delivery: 'yetkazish', signals: 'tashqi signallar', fx: 'valyuta kursi', competitors: 'raqobatchilar', purchase_orders: 'xarid buyurtmalari', suppliers: 'yetkazib beruvchilar', production: 'ishlab chiqarish', payroll: 'ish haqi', subscriptions: 'obunalar'};
+    $('pzMods').innerHTML = `<div class="pz-mods">${(b.modules || []).map(m => `<div class="pz-mod${m.status === 'kerak emas' || m.status === "o'chiq" ? ' off' : ''}"><div style="display:flex;justify-content:space-between;gap:6px"><b>${esc(m.name)}</b><span class="pz-tag ${MS[m.status] || ''}">${esc(m.status)}</span></div>
+      <div class="small mut" style="margin-top:4px">${m.status === 'kerak emas' ? 'Ketoshop biznes modeliga tegishli emas' : (m.missing || []).length ? 'Yetishmaydi: ' + m.missing.map(x => esc(DN[x] || x)).join(', ') : (m.optional_missing || []).length ? "Qo'shimcha: " + m.optional_missing.map(x => esc(DN[x] || x)).join(', ') + ' yo\'q' : "Hamma ma'lumot bor"}</div>
+      ${(m.forecasts || []).length && m.status !== 'kerak emas' ? `<div class="small" style="margin-top:4px">${m.forecasts.map(esc).join(' · ')}</div>` : ''}</div>`).join('')}</div>`;
+    renderGraph();
+  }
+  function renderGraph() {
+    const g = bi().graph || {}, nodes = g.nodes || [], edges = g.edges || [];
+    if (!nodes.length) { $('pzGraph').innerHTML = ''; return; }
+    const proven = new Set([...((R && R.sel && R.sel.ex) || []), ...(((data.tuning || {}).selected_drivers) || [])]);
+    const cols = {}; nodes.forEach(n => (cols[n.col] = cols[n.col] || []).push(n));
+    const ncol = Math.max(...nodes.map(n => n.col)) + 1, maxRows = Math.max(...Object.values(cols).map(c => c.length));
+    const W = 820, NW = 132, NH = 34, H = maxRows * 52 + 20, pos = {};
+    Object.entries(cols).forEach(([c, list]) => list.forEach((n, i) => { pos[n.id] = {x: 10 + c * (W - NW - 20) / Math.max(1, ncol - 1), y: (H - list.length * 52) / 2 + i * 52 + 9}; }));
+    const TY = {rule: ['var(--ink-3)', '', 1.4, "Biznes qoidasi (formula)"], observed: ['var(--accent)', '', 1.8, "To'g'ridan-to'g'ri kuzatilgan"], association: ['var(--amber)', '5 4', 1.6, "Statistik bog'liqlik (isbotlanmagan)"], predictive: ['var(--green)', '', 3, "Bashoratli — backtest isbotlagan"], causal: ['var(--red)', '', 3, 'Sababiy (tajriba bilan)']};
+    const E = edges.map(e => ({...e, type: e.type === 'association' && (e.drivers || []).some(d => proven.has(d)) ? 'predictive' : e.type}));
+    const paths = E.filter(e => pos[e.from] && pos[e.to]).map(e => { const a = pos[e.from], b = pos[e.to], x1 = a.x + NW, y1 = a.y + NH / 2, x2 = b.x, y2 = b.y + NH / 2, mx = (x1 + x2) / 2, t = TY[e.type] || TY.rule;
+      return `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)} C${mx.toFixed(1)} ${y1.toFixed(1)} ${mx.toFixed(1)} ${y2.toFixed(1)} ${(x2 - 6).toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${t[0]}" stroke-width="${t[2]}" ${t[1] ? `stroke-dasharray="${t[1]}"` : ''} marker-end="url(#pzArr)" opacity=".85"><title>${esc((nodes.find(n => n.id === e.from) || {}).name)} → ${esc((nodes.find(n => n.id === e.to) || {}).name)}: ${esc(t[3])}. ${esc(e.note || '')}</title></path>`; }).join('');
+    const boxes = nodes.map(n => { const p = pos[n.id]; return `<g><rect x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" width="${NW}" height="${NH}" rx="9" fill="var(--panel)" stroke="var(--line)" stroke-width="1.5"/><text x="${(p.x + NW / 2).toFixed(1)}" y="${(p.y + NH / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ink)">${esc(n.name)}</text></g>`; }).join('');
+    $('pzGraph').innerHTML = `<div class="pz-scroll"><svg viewBox="0 0 ${W} ${H}" style="min-width:640px" role="img" aria-label="Biznes omillari grafi: qaysi omil nimaga ta'sir qiladi"><defs><marker id="pzArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink-2)"/></marker></defs>${paths}${boxes}</svg></div>
+      <div class="pz-leg small">${Object.entries(TY).filter(([k]) => k !== 'causal').map(([k, t]) => `<span><i style="background:${t[0]};height:${Math.max(2, t[2])}px"></i>${esc(t[3])}</span>`).join('')}</div>
+      <p class="small mut" style="margin:6px 0 0">Har bir chiziq turi aniq belgilangan: «statistik bog'liqlik» sabab degani emas. Omil backtest'da prognozni haqiqatan aniqroq qilsa (🧪 isbot qoidasi), chiziq yashil bo'ladi. Sichqoncha bilan chiziq ustida turing — izoh chiqadi. Graf bi_registry.json'da e'lon qilingan: yangi omil kod emas, reestrga qo'shiladi.</p>`;
+  }
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('button[data-conf]'); if (!b || !opts.post) return;
+    b.disabled = true;
+    try {
+      await opts.post('/admin/api/bi/confirm', {key: b.dataset.conf, status: b.dataset.cst});
+      const [kind, id] = b.dataset.conf.split(/:(.*)/), d = data.bi;
+      if (kind === 'profile') { const p = (d.profile || []).find(x => x.key === id); if (p) p.verified = b.dataset.cst || 'tasdiqlanmagan'; }
+      else { d.kpi_confirm = d.kpi_confirm || {}; if (b.dataset.cst) d.kpi_confirm[id] = b.dataset.cst; else delete d.kpi_confirm[id]; }
+      renderProfile();
+    } catch (err) { b.disabled = false; (root.toast || root.alert || (() => {}))(err.message || String(err)); }
+  });
+  function renderBI() { renderNav(); renderHome(); renderRisk(); renderStock(); renderCust(); renderDecHist(); renderProfile(); renderProfit(); renderMetrics(); }
   function renderD3() {
     const d = data.d3 || {};
     if (d.error || !d.ready) { $('pzD3').innerHTML = `<p class="small mut">${esc(d.error || `Kunlik tarix hali qisqa (${d.days || 0} kun, 35 kerak).`)}</p>`; return; }

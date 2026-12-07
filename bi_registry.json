@@ -1,0 +1,704 @@
+{
+  "_izoh": "🧭 Boshqaruv markazi reestri (decision_intel.py). Dvigatel sohaga bog'lanmagan: KPI, modul, profil maydoni va omillar grafi shu yerda e'lon qilinadi. Yangi biznes uchun yangi kod emas, shu faylning yangi versiyasi kerak.",
+  "version": "2026-12-07.1",
+  "settings": {
+    "lead_time_days": 7,
+    "review_days": 14,
+    "service_level": 0.95,
+    "demand_days": 56,
+    "dead_stock_days": 60,
+    "inventory_paths": 300
+  },
+  "kpis": [
+    {
+      "id": "revenue",
+      "name": "Sotuv (buyurtma qiymati)",
+      "level": "universal",
+      "module": "finance",
+      "unit": "so'm",
+      "freq": "30 kun",
+      "formula": "Bekor qilinmagan buyurtmalar summasi (dashboard «Buyurtma qiymati»)",
+      "data": [
+        "orders"
+      ],
+      "forecast": true
+    },
+    {
+      "id": "gross_profit",
+      "name": "Yalpi foyda",
+      "level": "universal",
+      "module": "finance",
+      "unit": "so'm",
+      "formula": "Sotuv − mahsulot tannarxi (database.line_cost)",
+      "freq": "30 kun",
+      "data": [
+        "orders",
+        "products.cost_price"
+      ],
+      "forecast": true
+    },
+    {
+      "id": "gross_margin",
+      "name": "Yalpi marja",
+      "level": "universal",
+      "module": "finance",
+      "unit": "%",
+      "formula": "Yalpi foyda ÷ sotuv",
+      "freq": "30 kun",
+      "data": [
+        "orders",
+        "products.cost_price"
+      ],
+      "forecast": true
+    },
+    {
+      "id": "expenses",
+      "name": "Chiqimlar",
+      "level": "universal",
+      "module": "finance",
+      "unit": "so'm",
+      "formula": "«Chiqimlar» bo'limiga kiritilgan summalar",
+      "freq": "30 kun",
+      "data": [
+        "expenses"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "net_profit",
+      "name": "Sof foyda",
+      "level": "universal",
+      "module": "finance",
+      "unit": "so'm",
+      "formula": "Yalpi foyda − chiqimlar (chiqimlar qo'lda kiritiladi, to'liq bo'lmasligi mumkin)",
+      "freq": "30 kun",
+      "data": [
+        "orders",
+        "products.cost_price",
+        "expenses"
+      ],
+      "forecast": true,
+      "estimated": true
+    },
+    {
+      "id": "cash_flow",
+      "name": "Pul oqimi",
+      "level": "universal",
+      "module": "finance",
+      "unit": "so'm",
+      "formula": "Kirim − chiqim to'lov sanasi bo'yicha",
+      "freq": "kunlik",
+      "data": [
+        "bank",
+        "payments"
+      ],
+      "forecast": true
+    },
+    {
+      "id": "receivables",
+      "name": "Debitorlik qarzi",
+      "level": "universal",
+      "module": "finance",
+      "unit": "so'm",
+      "formula": "Mijozlar hali to'lamagan summa",
+      "freq": "kunlik",
+      "data": [
+        "invoices"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "payables",
+      "name": "Kreditorlik qarzi",
+      "level": "universal",
+      "module": "finance",
+      "unit": "so'm",
+      "formula": "Yetkazib beruvchilarga to'lanmagan summa",
+      "freq": "kunlik",
+      "data": [
+        "purchase_orders"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "orders",
+      "name": "Buyurtmalar soni",
+      "level": "universal",
+      "module": "sales",
+      "unit": "ta",
+      "formula": "Bekor qilinmagan buyurtmalar soni",
+      "freq": "30 kun",
+      "data": [
+        "orders"
+      ],
+      "forecast": true
+    },
+    {
+      "id": "aov",
+      "name": "O'rtacha chek",
+      "level": "universal",
+      "module": "sales",
+      "unit": "so'm",
+      "formula": "Sotuv ÷ buyurtmalar soni",
+      "freq": "30 kun",
+      "data": [
+        "orders"
+      ],
+      "forecast": true
+    },
+    {
+      "id": "cancel_rate",
+      "name": "Bekor qilinish",
+      "level": "industry",
+      "module": "sales",
+      "unit": "%",
+      "formula": "Bekor qilingan ÷ barcha buyurtmalar",
+      "freq": "30 kun",
+      "data": [
+        "orders"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "new_customers",
+      "name": "Yangi xaridorlar",
+      "level": "universal",
+      "module": "customers",
+      "unit": "ta",
+      "formula": "Birinchi buyurtmasi shu davrda bo'lgan mijozlar (telefon bo'yicha)",
+      "freq": "30 kun",
+      "data": [
+        "orders.phone"
+      ],
+      "forecast": true
+    },
+    {
+      "id": "repeat_rate",
+      "name": "Takroriy xarid ulushi",
+      "level": "industry",
+      "module": "customers",
+      "unit": "%",
+      "formula": "Qaytgan mijozlar buyurtmalari ÷ barcha buyurtmalar",
+      "freq": "30 kun",
+      "data": [
+        "orders.phone"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "churn_rate",
+      "name": "Mijoz yo'qotish",
+      "level": "industry",
+      "module": "customers",
+      "unit": "%",
+      "formula": "Oxirgi 180 kunda xarid qilganlar ichida qaytish ehtimoli 15% dan past bo'lganlar ulushi (Kaplan–Meier)",
+      "freq": "kunlik",
+      "data": [
+        "orders.phone"
+      ],
+      "forecast": false,
+      "estimated": true
+    },
+    {
+      "id": "clv",
+      "name": "Mijoz qiymati (12 oy, CLV)",
+      "level": "industry",
+      "module": "customers",
+      "unit": "so'm",
+      "formula": "Qaytish ehtimoli × 12 oyda kutilgan buyurtmalar × o'rtacha chek × yalpi marja",
+      "freq": "kunlik",
+      "data": [
+        "orders.phone",
+        "products.cost_price"
+      ],
+      "forecast": false,
+      "estimated": true
+    },
+    {
+      "id": "inventory_value",
+      "name": "Ombor qiymati",
+      "level": "industry",
+      "module": "inventory",
+      "unit": "so'm",
+      "formula": "Σ qoldiq × tannarx (faol mahsulotlar)",
+      "freq": "hozir",
+      "data": [
+        "products.quantity",
+        "products.cost_price"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "stock_turnover",
+      "name": "Ombor aylanishi",
+      "level": "industry",
+      "module": "inventory",
+      "unit": "marta/yil",
+      "formula": "Yillik tannarx (oxirgi 90 kundan) ÷ ombor qiymati",
+      "freq": "90 kun",
+      "data": [
+        "orders",
+        "products"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "dio",
+      "name": "Ombordagi kunlar (DIO)",
+      "level": "industry",
+      "module": "inventory",
+      "unit": "kun",
+      "formula": "365 ÷ ombor aylanishi",
+      "freq": "90 kun",
+      "data": [
+        "orders",
+        "products"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "stockout_rate",
+      "name": "Tugagan mahsulotlar",
+      "level": "industry",
+      "module": "inventory",
+      "unit": "%",
+      "formula": "Hozir qoldig'i 0 bo'lgan faol mahsulotlar ÷ faol mahsulotlar",
+      "freq": "hozir",
+      "data": [
+        "products.quantity"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "dead_stock",
+      "name": "Harakatsiz zaxira",
+      "level": "industry",
+      "module": "inventory",
+      "unit": "so'm",
+      "formula": "60 kunda bitta ham sotilmagan qoldiq × tannarx",
+      "freq": "hozir",
+      "data": [
+        "products",
+        "orders"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "ad_spend",
+      "name": "Reklama xarajati (Meta)",
+      "level": "universal",
+      "module": "marketing",
+      "unit": "$",
+      "formula": "Meta Ads kunlik sarfi yig'indisi",
+      "freq": "30 kun",
+      "data": [
+        "meta_insights_daily"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "cac",
+      "name": "Mijoz jalb qilish narxi (CAC)",
+      "level": "universal",
+      "module": "marketing",
+      "unit": "$",
+      "formula": "Reklama xarajati ÷ yangi xaridorlar (barcha yangi xaridorlar reklamadan deb olinadi — yuqori chegara emas, past baho)",
+      "freq": "30 kun",
+      "data": [
+        "meta_insights_daily",
+        "orders.phone"
+      ],
+      "forecast": false,
+      "estimated": true
+    },
+    {
+      "id": "roas",
+      "name": "Reklama qaytimi (ROAS)",
+      "level": "universal",
+      "module": "marketing",
+      "unit": "x",
+      "formula": "Reklamadan kelgan sotuv ÷ reklama xarajati — reklamaga bog'langan buyurtmalar (orders.origin) kerak",
+      "freq": "30 kun",
+      "data": [
+        "orders.origin.ad",
+        "meta_insights_daily"
+      ],
+      "forecast": false
+    },
+    {
+      "id": "delivery_hours",
+      "name": "Yetkazish vaqti (mediana)",
+      "level": "industry",
+      "module": "logistics",
+      "unit": "soat",
+      "formula": "Yaratilgandan yetkazilgunga, mediana",
+      "freq": "30 kun",
+      "data": [
+        "orders.delivered_at"
+      ],
+      "forecast": false
+    }
+  ],
+  "modules": [
+    {
+      "id": "finance",
+      "name": "Moliya",
+      "needs": [
+        "orders",
+        "cost_price"
+      ],
+      "optional": [
+        "expenses",
+        "bank"
+      ],
+      "forecasts": [
+        "Sotuv",
+        "Yalpi foyda",
+        "Sof foyda (taxminiy)"
+      ]
+    },
+    {
+      "id": "sales",
+      "name": "Sotuv",
+      "needs": [
+        "orders"
+      ],
+      "optional": [
+        "origin"
+      ],
+      "forecasts": [
+        "Haftalik sotuv",
+        "3 kunlik sotuv",
+        "Buyurtmalar × chek"
+      ]
+    },
+    {
+      "id": "marketing",
+      "name": "Marketing",
+      "needs": [
+        "meta",
+        "origin"
+      ],
+      "optional": [
+        "posts"
+      ],
+      "forecasts": [
+        "Post ta'siri"
+      ]
+    },
+    {
+      "id": "customers",
+      "name": "Mijozlar",
+      "needs": [
+        "phones"
+      ],
+      "optional": [],
+      "forecasts": [
+        "Qaytish ehtimoli",
+        "CLV"
+      ]
+    },
+    {
+      "id": "inventory",
+      "name": "Ombor",
+      "needs": [
+        "stock"
+      ],
+      "optional": [
+        "stock_history"
+      ],
+      "forecasts": [
+        "Mahsulot talabi",
+        "Tugash ehtimoli",
+        "Buyurtma miqdori"
+      ]
+    },
+    {
+      "id": "logistics",
+      "name": "Yetkazish",
+      "needs": [
+        "delivery"
+      ],
+      "optional": [],
+      "forecasts": []
+    },
+    {
+      "id": "risk",
+      "name": "Risklar",
+      "needs": [
+        "orders"
+      ],
+      "optional": [
+        "stock",
+        "phones"
+      ],
+      "forecasts": [
+        "Siljish ehtimoli"
+      ]
+    },
+    {
+      "id": "external",
+      "name": "Tashqi bozor",
+      "needs": [
+        "signals"
+      ],
+      "optional": [
+        "fx",
+        "competitors"
+      ],
+      "forecasts": [
+        "Isbotlangan drayverlar"
+      ]
+    },
+    {
+      "id": "procurement",
+      "name": "Xarid va yetkazib beruvchilar",
+      "needs": [
+        "purchase_orders"
+      ],
+      "optional": [
+        "suppliers"
+      ],
+      "forecasts": [
+        "Yetkazish muddati"
+      ]
+    },
+    {
+      "id": "production",
+      "name": "Ishlab chiqarish",
+      "needs": [
+        "production"
+      ],
+      "optional": [],
+      "forecasts": [],
+      "not_relevant": true
+    },
+    {
+      "id": "workforce",
+      "name": "Xodimlar",
+      "needs": [
+        "payroll"
+      ],
+      "optional": [],
+      "forecasts": [],
+      "not_relevant": true
+    },
+    {
+      "id": "subscription",
+      "name": "Obuna (MRR)",
+      "needs": [
+        "subscriptions"
+      ],
+      "optional": [],
+      "forecasts": [],
+      "not_relevant": true
+    }
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": "fx",
+        "name": "Dollar kursi",
+        "col": 0
+      },
+      {
+        "id": "news",
+        "name": "Yangilik va qonunlar",
+        "col": 0
+      },
+      {
+        "id": "comp",
+        "name": "Raqobatchilar",
+        "col": 0
+      },
+      {
+        "id": "ads",
+        "name": "Reklama (Meta)",
+        "col": 0
+      },
+      {
+        "id": "posts",
+        "name": "Kanal va IG postlari",
+        "col": 0
+      },
+      {
+        "id": "cost",
+        "name": "Tannarx",
+        "col": 1
+      },
+      {
+        "id": "price",
+        "name": "Narx va aksiya",
+        "col": 1
+      },
+      {
+        "id": "visitors",
+        "name": "Yangi foydalanuvchilar",
+        "col": 1
+      },
+      {
+        "id": "stock",
+        "name": "Qoldiq",
+        "col": 1
+      },
+      {
+        "id": "orders",
+        "name": "Buyurtmalar soni",
+        "col": 2
+      },
+      {
+        "id": "aov",
+        "name": "O'rtacha chek",
+        "col": 2
+      },
+      {
+        "id": "repeat",
+        "name": "Qaytgan mijozlar",
+        "col": 1
+      },
+      {
+        "id": "revenue",
+        "name": "Sotuv",
+        "col": 3
+      },
+      {
+        "id": "margin",
+        "name": "Yalpi marja",
+        "col": 3
+      },
+      {
+        "id": "profit",
+        "name": "Foyda",
+        "col": 4
+      }
+    ],
+    "edges": [
+      {
+        "from": "fx",
+        "to": "cost",
+        "type": "rule",
+        "note": "Import tovar dollarda xarid qilinadi"
+      },
+      {
+        "from": "fx",
+        "to": "orders",
+        "type": "association",
+        "note": "Backtest drayveri sifatida sinaladi",
+        "drivers": [
+          "fxusd",
+          "fxrub",
+          "fxcny",
+          "fxkzt"
+        ]
+      },
+      {
+        "from": "news",
+        "to": "orders",
+        "type": "association",
+        "note": "AI bahosi; isbotlanmaguncha faqat «Agar…»",
+        "drivers": [
+          "news"
+        ]
+      },
+      {
+        "from": "comp",
+        "to": "orders",
+        "type": "association",
+        "note": "Raqobatchi aksiya faolligi drayver sifatida sinaladi",
+        "drivers": [
+          "compx"
+        ]
+      },
+      {
+        "from": "ads",
+        "to": "visitors",
+        "type": "association",
+        "note": "Meta sarfi va yangi foydalanuvchilar",
+        "drivers": [
+          "meta",
+          "mspend"
+        ]
+      },
+      {
+        "from": "posts",
+        "to": "visitors",
+        "type": "association",
+        "note": "📣 Postlar ta'siri: odatdagi soatlar bilan solishtiriladi"
+      },
+      {
+        "from": "price",
+        "to": "orders",
+        "type": "association",
+        "note": "Aksiya haftalari regressiyada",
+        "drivers": [
+          "gift"
+        ]
+      },
+      {
+        "from": "price",
+        "to": "aov",
+        "type": "rule",
+        "note": "Narx × miqdor"
+      },
+      {
+        "from": "stock",
+        "to": "orders",
+        "type": "observed",
+        "note": "Tugagan mahsulot sotilmaydi (talab = sotuv ÷ (1 − tugagan ulush))"
+      },
+      {
+        "from": "repeat",
+        "to": "orders",
+        "type": "observed",
+        "note": "Qaytgan mijozlar buyurtmalari"
+      },
+      {
+        "from": "orders",
+        "to": "revenue",
+        "type": "rule",
+        "note": "Sotuv = buyurtmalar × o'rtacha chek"
+      },
+      {
+        "from": "aov",
+        "to": "revenue",
+        "type": "rule",
+        "note": "Sotuv = buyurtmalar × o'rtacha chek"
+      },
+      {
+        "from": "cost",
+        "to": "margin",
+        "type": "rule",
+        "note": "Marja = 1 − tannarx ÷ narx"
+      },
+      {
+        "from": "price",
+        "to": "margin",
+        "type": "rule",
+        "note": "Marja = 1 − tannarx ÷ narx"
+      },
+      {
+        "from": "revenue",
+        "to": "profit",
+        "type": "rule",
+        "note": "Foyda = sotuv × marja − chiqimlar"
+      },
+      {
+        "from": "margin",
+        "to": "profit",
+        "type": "rule",
+        "note": "Foyda = sotuv × marja − chiqimlar"
+      },
+      {
+        "from": "visitors",
+        "to": "orders",
+        "type": "association",
+        "drivers": [
+          "users",
+          "blog",
+          "adu"
+        ],
+        "note": "Yangi foydalanuvchilar drayver sifatida sinaladi"
+      }
+    ]
+  }
+}

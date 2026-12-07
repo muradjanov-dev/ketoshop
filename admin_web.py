@@ -1540,6 +1540,12 @@ async def _build_forecast_history() -> dict:
     except Exception as exc:
         logger.warning("internal analytics failed: %s", exc)
         data["internal"] = {"error": str(exc)}
+    try:  # 🧭 Boshqaruv markazi: sifat, risklar, zaxira, mijozlar, KPI, profil, qarorlar (decision_intel.py)
+        import decision_intel
+        data["bi"] = await decision_intel.run((data.get("internal") or {}).get("segments"))
+    except Exception as exc:
+        logger.warning("decision intel failed: %s", exc, exc_info=True)
+        data["bi"] = {"error": str(exc)}
     data["config"] = json.loads(FORECAST_CONFIG.read_text(encoding="utf-8"))
     data["signals"] = await market_signals.for_forecast()
     import forecast_engine
@@ -1580,6 +1586,44 @@ async def api_market_signal_status(request: web.Request):
     if not await market_signals.set_status(int(request.match_info["id"]), status):
         return _json({"error": "Signal topilmadi"}, status=404)
     return _json({"ok": True, "status": status})
+
+
+@require_auth
+async def api_bi_decision(request: web.Request):
+    """POST /admin/api/bi/decision {rec_key, title, status: accepted|deferred|rejected|done, note?, expected?} —
+    admin tavsiyaga qaror yozadi (🧭 Qarorlar). «Bajarildi» da oxirgi 28 kun bazasi saqlanadi, 28 kundan keyin natija."""
+    __import__("forecast_cache").clear()
+    import decision_intel
+    b = await _body(request)
+    key, title = str(b.get("rec_key") or "").strip(), str(b.get("title") or "").strip()
+    if not key or not title:
+        return _json({"error": "Tavsiya ko'rsatilmagan"}, status=400)
+    exp = b.get("expected")
+    try:
+        exp = float(exp) if exp is not None else None
+    except (TypeError, ValueError):
+        exp = None
+    try:
+        return _json(await decision_intel.record_decision(key, title, str(b.get("status") or ""), str(b.get("note") or ""), exp))
+    except ValueError as exc:
+        return _json({"error": str(exc)}, status=400)
+
+
+@require_auth
+async def api_bi_confirm(request: web.Request):
+    """POST /admin/api/bi/confirm {key: "profile:<maydon>"|"kpi:<id>", status: approved|rejected|"", note?} —
+    egasi biznes profili maydonini yoki KPI ni tasdiqlaydi / rad etadi."""
+    __import__("forecast_cache").clear()
+    import decision_intel
+    b = await _body(request)
+    key = str(b.get("key") or "")
+    if not (key.startswith("profile:") or key.startswith("kpi:")):
+        return _json({"error": "Kalit noto'g'ri"}, status=400)
+    try:
+        await decision_intel.set_confirm(key, str(b.get("status") or ""), str(b.get("note") or ""))
+    except ValueError as exc:
+        return _json({"error": str(exc)}, status=400)
+    return _json({"ok": True})
 
 
 @require_auth
@@ -2940,6 +2984,8 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/order-gaps", api_order_gaps)
     app.router.add_get("/admin/api/forecast-history", api_forecast_history)
     app.router.add_post("/admin/api/forecast/daily-run", api_forecast_daily_run)
+    app.router.add_post("/admin/api/bi/decision", api_bi_decision)
+    app.router.add_post("/admin/api/bi/confirm", api_bi_confirm)
     app.router.add_get("/admin/api/tg-account", api_tg_account)
     app.router.add_post("/admin/api/tg-account/start", api_tg_account_start)
     app.router.add_post("/admin/api/tg-account/code", api_tg_account_code)
