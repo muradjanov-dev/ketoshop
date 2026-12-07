@@ -397,7 +397,7 @@ async def on_button(cb: CallbackQuery):
                     await cb.message.answer("✅ Kanalga chiqdi.")
                     await _close_cards(cb.bot, key, f"✅ {who} kanalga chiqardi.", here)
                 else:
-                    await cb.message.answer("✅ Tasdiqlandi. Kanalga bugun o'rin yo'q (kuniga 2 ta post) — "
+                    await cb.message.answer("✅ Tasdiqlandi. Kanalga bugun o'rin yo'q (kuniga ko'pi bilan 5 ta post) — "
                                             "navbati kelgan kuni o'zi chiqadi.")
                     await _close_cards(cb.bot, key, f"✅ {who} tasdiqladi (navbat kutmoqda).", here)
             except Exception:

@@ -50,12 +50,11 @@ class PlanTest(unittest.TestCase):
         for day, kind in cc.DAYTIME.items():
             self.assertTrue(due[kind](day), (day, kind))
 
-    def test_opens_by_itself_after_the_tenth_day(self):
-        for day in (date(2026, 11, 29), date(2026, 12, 11)):
-            with patch.object(cc, "_today", return_value=day):
-                self.assertTrue(asyncio.run(cc.claim("mahsulot")))
+    def test_open_before_the_rule(self):
+        with patch.object(cc, "_today", return_value=date(2026, 11, 29)):
+            self.assertTrue(asyncio.run(cc.claim("mahsulot")))
 
-    def test_the_daily_product_is_outside_the_limit(self):
+    def test_the_daily_product_was_outside_the_two_a_day_limit(self):
         """2026-12-06: "kunlik top mahsulotlar qoidadan tashqarida bo'lsin" — no DB row, always out."""
         with patch.object(cc, "_today", return_value=date(2026, 12, 6)), \
                 patch.object(database, "pool", MagicMock(acquire=MagicMock(side_effect=AssertionError("no count")))):
@@ -75,6 +74,82 @@ class PlanTest(unittest.TestCase):
             self.assertIn(f'channel_cap.claim("{kind}")', src, module)
             if module != "channel_bestsellers":
                 self.assertIn(f'channel_cap.release("{kind}")', src, module)
+
+
+class FakeConn:
+    """channel_cap rows of one day, in memory."""
+
+    def __init__(self, kinds=()):
+        self.kinds = set(kinds)
+
+    async def execute(self, sql, *args):
+        if sql.startswith("INSERT INTO channel_cap"):
+            self.kinds.add(args[1])
+
+    async def fetch(self, sql, *args):
+        return [{"kind": k} for k in self.kinds]
+
+    def transaction(self):
+        class Tx:
+            async def __aenter__(self):
+                return None
+
+            async def __aexit__(self, *exc):
+                return False
+        return Tx()
+
+
+def fake_pool(conn):
+    class Ctx:
+        async def __aenter__(self):
+            return conn
+
+        async def __aexit__(self, *exc):
+            return False
+    return MagicMock(acquire=MagicMock(side_effect=lambda: Ctx()))
+
+
+class ThreeToFiveTest(unittest.TestCase):
+    """2026-12-07: "kuniga 3-5 tagcha post yuborishni joriy qil kanalga"."""
+
+    def claims(self, kinds, already=()):
+        conn = FakeConn(already)
+        out = []
+        with patch.object(cc, "_today", return_value=date(2026, 12, 7)), \
+                patch.object(database, "pool", fake_pool(conn)), patch.object(cc, "_table_ready", True):
+            for kind in kinds:
+                out.append(asyncio.run(cc.claim(kind)))
+        return out, conn.kinds
+
+    def test_a_usual_day_all_go(self):
+        out, kinds = self.claims(["retsept", "mahsulot", "fikr", "kontent"])
+        self.assertEqual(out, [True, True, True, True])
+        self.assertEqual(kinds, {"retsept", "mahsulot", "fikr", "kontent"})
+
+    def test_at_most_five_and_the_core_keeps_its_place(self):
+        # 10:00 TOP-10, 11:00 retsept, 11:05 fikr — then 17:30 «Saytda nima bor?» has no room:
+        # the 13:00 product and 19:47 evening post were kept for.
+        out, kinds = self.claims(["top10", "retsept", "fikr", "mahsulot", "imkoniyat", "kontent"])
+        self.assertEqual(out, [True, True, True, True, False, True])
+        self.assertEqual(len(kinds), 5)
+
+    def test_manual_posts_take_room_but_never_the_core(self):
+        out, _ = self.claims(["fakt", "mahsulot", "kontent"], already={"qo'lda-1", "qo'lda-2", "qo'lda-3"})
+        self.assertEqual(out, [False, True, True])
+
+    def test_not_twice_a_day(self):
+        out, _ = self.claims(["fakt", "fakt", "kontent", "kontent"])
+        self.assertEqual(out, [True, False, True, False])
+
+    def test_a_broken_database_lets_only_the_core_out(self):
+        with patch.object(cc, "_today", return_value=date(2026, 12, 7)), \
+                patch.object(database, "pool", MagicMock(acquire=MagicMock(side_effect=RuntimeError("down")))):
+            self.assertTrue(asyncio.run(cc.claim("mahsulot")))
+            self.assertFalse(asyncio.run(cc.claim("fakt")))
+
+    def test_switch_off(self):
+        with patch.dict(os.environ, {"CHANNEL_CAP": "0"}), patch.object(cc, "_today", return_value=date(2026, 12, 7)):
+            self.assertTrue(asyncio.run(cc.claim("imkoniyat")))
 
 
 class MiddlewareTest(unittest.TestCase):
@@ -106,7 +181,9 @@ class MiddlewareTest(unittest.TestCase):
         self.assertEqual(self.run_one(SendMessage(chat_id=CH, text="x")), 1)
         self.assertEqual(self.run_one(SendPhoto(chat_id=CH, photo="f"), claimed=True), 0)
         self.assertEqual(self.run_one(SendMessage(chat_id=5, text="x")), 0)
-        self.assertEqual(self.run_one(SendMessage(chat_id=CH, text="x"), day=date(2026, 12, 20)), 0)
+        self.assertEqual(self.run_one(SendMessage(chat_id=CH, text="x"), day=date(2026, 12, 20)), 1)  # 3–5 too
+        with patch.dict(os.environ, {"CHANNEL_CAP": "0"}):
+            self.assertEqual(self.run_one(SendMessage(chat_id=CH, text="x"), day=date(2026, 12, 20)), 0)
 
 
 @unittest.skipUnless(PG_URL, "GAMES_PG_URL is not set")
