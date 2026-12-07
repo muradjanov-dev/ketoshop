@@ -263,16 +263,16 @@ def growth_points(segs: dict, prods: list[dict], ops: list[dict]) -> list[dict]:
                 + (f", qoldig'i ≈ {p['days_left']:.0f} kunga" if p["days_left"] is not None else ""))
         falling = p["change"] is not None and p["change"] < -.1   # oxirgi 4 hafta tushgan — "o'smoqda" demaymiz
         if p["p_up"] >= .65 and not falling and p["days_left"] is not None and p["days_left"] < 21:
-            pts.append({"kind": "product", "title": f"{p['name']}: o'smoqda, zaxira tez tugaydi", "action": "Zaxirani hozir to'ldiring va reklamani shu mahsulotga qarating.",
+            pts.append({"kind": "product", "pid": p["id"], "title": f"{p['name']}: o'smoqda, zaxira tez tugaydi", "action": "Zaxirani hozir to'ldiring va reklamani shu mahsulotga qarating.",
                         "fact": fact, "p": p["p_up"], "value": max(delta, p["last4"] * .1)})
         elif p["p_up"] >= .65 and not falling:
-            pts.append({"kind": "product", "title": f"{p['name']}: o'sish ehtimoli yuqori", "action": "Kanal posti, bloger va to'plamlarda oldinga chiqaring.",
+            pts.append({"kind": "product", "pid": p["id"], "title": f"{p['name']}: o'sish ehtimoli yuqori", "action": "Kanal posti, bloger va to'plamlarda oldinga chiqaring.",
                         "fact": fact, "p": p["p_up"], "value": max(delta, 0) * ((p["margin"] or .25) / .25)})
         elif (p["p_up"] <= .35 or (p["change"] is not None and p["change"] < -.3)) and p["share"] >= .03:
-            pts.append({"kind": "product", "title": f"{p['name']}: tushish xavfi", "action": "Sababini tekshiring: narx, qoldiq, raqobatchi aksiyasi; aksiya yoki to'plam bilan qo'llab-quvvatlang.",
+            pts.append({"kind": "product", "pid": p["id"], "title": f"{p['name']}: tushish xavfi", "action": "Sababini tekshiring: narx, qoldiq, raqobatchi aksiyasi; aksiya yoki to'plam bilan qo'llab-quvvatlang.",
                         "fact": fact, "p": max(1 - p["p_up"], .5), "value": max(-delta, p["last4"] * .1)})
         if p["days_left"] is not None and p["days_left"] < 10 and p["share"] >= .02 and p["active"]:
-            pts.append({"kind": "stock", "title": f"{p['name']}: qoldiq ≈ {p['days_left']:.0f} kunga yetadi", "action": "Tugab qolishidan oldin buyurtma bering — tugagan haftalarda sotuv yo'qoladi.",
+            pts.append({"kind": "stock", "pid": p["id"], "title": f"{p['name']}: qoldiq ≈ {p['days_left']:.0f} kunga yetadi", "action": "Tugab qolishidan oldin buyurtma bering — tugagan haftalarda sotuv yo'qoladi.",
                         "fact": fact, "p": .9, "value": p["last4"] * .25})
     tl4 = sum(o["revenue"] for o in ops[-4:])
     tp4 = sum(o["revenue"] for o in ops[-8:-4])
