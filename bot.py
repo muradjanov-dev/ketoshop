@@ -388,6 +388,9 @@ async def main():
     # State-filtered text steps (qty / product search) must beat the catalog
     # search and support-relay catch-alls below.
     dp.include_router(order_edit_router)
+    # 🔎 Buyurtmani raqami bo'yicha qidirish — admin va kuryer (state-filtered text).
+    from handlers.order_search import router as order_search_router
+    dp.include_router(order_search_router)
     dp.include_router(admin_mood.router)
     dp.include_router(alphabet.router)
     # Meta lead inbox — admin-only /leads, /leads_test and the

@@ -871,7 +871,10 @@ def admin_order_filter_keyboard(lang: str, counts: dict | None = None) -> Inline
     all_label = _label("all", "📋 Hammasi" if lang == "uz" else "📋 Все")
     # Courier board in its own window — the way in from "Buyurtmalar" (2026-10-01).
     courier_row = [[b] for b in [courier_panel_button(lang)] if b]
+    # 🔎 Raqam bo'yicha qidirish (egasi, 2026-12-07) — handlers/order_search.py.
+    search_label = "🔎 Поиск по номеру" if lang == "ru" else "🔎 Raqam bo'yicha qidirish"
     return InlineKeyboardMarkup(inline_keyboard=courier_row + [
+        [InlineKeyboardButton(text=search_label, callback_data="osearch:admin")],
         [InlineKeyboardButton(text=all_label, callback_data="admin:orders:all")],
         [
             InlineKeyboardButton(text=_label("pending", get_text("order_status_pending", lang)), callback_data="admin:orders:pending"),

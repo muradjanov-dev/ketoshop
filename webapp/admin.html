@@ -1350,7 +1350,9 @@ body.kuryer-mode .kb-admin-only{display:none!important}
         <button data-view="map">🗺 Xarita</button>
       </div>
       <div class="spacer" style="margin-left:auto"></div>
-      <input type="search" class="kb-search" id="kbSearch" placeholder="Qidirish: #raqam, ism, telefon…">
+      <input type="search" class="kb-search" id="kbSearch" placeholder="Qidirish: #raqam, ism, telefon…" enterkeyhint="search">
+      <button class="btn btn-o btn-sm" id="kbFindBtn" type="button" hidden
+              title="Doskada yo’q buyurtmani raqami bo’yicha ochish"></button>
       <label class="kb-switch" title="Status o'zgarganda mijozga Telegram'dan xabar yuborilsin">
         <input type="checkbox" id="kbNotify" checked><span class="track"></span>
         <span>Mijozga xabar</span>
@@ -5403,9 +5405,29 @@ function kbMapEmbed(pin){
   return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lng}`;
 }
 function kbCard(id){
-  if(!KB_BOARD)return null;
-  for(const c of KB_BOARD.columns){const f=c.cards.find(x=>x.id===id);if(f)return f;}
-  return null;
+  if(KB_BOARD)for(const c of KB_BOARD.columns){const f=c.cards.find(x=>x.id===id);if(f)return f;}
+  return KB_FOUND.get(id)||null;   // opened by number, off the board
+}
+/* 🔎 Raqam bo'yicha (egasi, 2026-12-07): doskada bo'lsa — ochiladi, bo'lmasa
+   serverdan olib, o'sha oynada ko'rsatiladi. */
+const KB_FOUND=new Map();
+function kbSearchId(){const q=kbQuery();return /^\d{1,7}$/.test(q)?Number(q):null;}
+function kbFindSync(){
+  const id=kbSearchId(),b=$('#kbFindBtn');
+  if(!b)return;
+  const onBoard=id!=null&&KB_BOARD&&KB_BOARD.columns.some(c=>c.cards.some(x=>x.id===id));
+  b.hidden=id==null||onBoard;
+  if(!b.hidden)b.textContent=`🔎 #${id} ni ochish`;
+}
+async function kbFindOpen(){
+  const id=kbSearchId();
+  if(id==null)return;
+  if(KB_BOARD&&KB_BOARD.columns.some(c=>c.cards.some(x=>x.id===id))){kbOpenDetail(id);return;}
+  try{
+    const d=await api('/admin/api/courier/orders/'+id);
+    KB_FOUND.set(id,d.order);
+    kbOpenDetail(id);
+  }catch(err){toast('⚠️ '+err.message);}
 }
 
 /* ── load ── */
@@ -5457,6 +5479,7 @@ function renderKanban(){
   const q=kbQuery(), match=kbMatcher();
   renderKanbanCols(q,match);
   kbMapRender();
+  kbFindSync();
 }
 function kbQuery(){return ($('#kbSearch').value||'').trim().toLowerCase().replace(/^#/,'');}
 function kbMatcher(){
@@ -5730,6 +5753,7 @@ async function kbMove(id,target,opts){
     // instantly and the next poll reconciles anything else that moved.
     KB_BOARD.columns.forEach(col=>{col.cards=col.cards.filter(x=>x.id!==id);});
     const fresh=res.order;
+    if(KB_FOUND.has(id))KB_FOUND.set(id,fresh);
     const col=KB_BOARD.columns.find(c=>c.key===fresh.column);
     if(col){col.key==='done'?col.cards.unshift(fresh):col.cards.push(fresh);}
     kbRecount();renderKanban();
@@ -6065,6 +6089,8 @@ $('#kbTestBtn').addEventListener('click',async()=>{
   finally{b.disabled=false;}
 });
 $('#kbSearch').addEventListener('input',()=>renderKanban());
+$('#kbSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();kbFindOpen();}});
+$('#kbFindBtn').addEventListener('click',kbFindOpen);
 try{
   // Only a choice made after the default changed counts (the old default
   // stored nothing, so 'all' here was picked on purpose).

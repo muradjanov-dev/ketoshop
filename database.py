@@ -3172,6 +3172,19 @@ async def get_order(order_id: int) -> dict | None:
         return dict(row) if row else None
 
 
+async def find_orders_by_phone(tail: str, limit: int = 10) -> list[dict]:
+    """Orders whose phone (or second phone) ends with these digits, newest
+    first — the bot's 🔎 search (handlers/order_search.py)."""
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            r"""SELECT id, status, total, created_at, customer_name, phone FROM orders
+               WHERE regexp_replace(COALESCE(phone, ''), '\D', '', 'g') LIKE '%' || $1
+                  OR regexp_replace(COALESCE(secondary_phone, ''), '\D', '', 'g') LIKE '%' || $1
+               ORDER BY id DESC LIMIT $2""",
+            tail, int(limit))
+        return [dict(r) for r in rows]
+
+
 # ===== Buyurtma kartochkalari (order_admin_feed.py) =====
 
 async def set_order_card(order_id: int, chat_id: int, message_id: int) -> None:
@@ -3700,7 +3713,7 @@ async def get_open_order_ids() -> list[int]:
 
 
 async def get_courier_board_orders(delivered_hours: int = 24, scope: str = "active",
-                                   done_limit: int = 400) -> list[dict]:
+                                   done_limit: int = 400, order_id: int | None = None) -> list[dict]:
     """Every order the courier board needs, in one query.
 
     Live orders are always returned in full — the board must never hide work
@@ -3725,13 +3738,17 @@ async def get_courier_board_orders(delivered_hours: int = 24, scope: str = "acti
                          AND COALESCE(delivered_at, created_at)
                              >= CURRENT_TIMESTAMP - ($3 || ' hours')::interval"""
         args = (live, ["delivered"], str(int(delivered_hours)))
+    picked = f"""SELECT id FROM orders WHERE status = ANY($1::text[])
+                    UNION
+                    ({done_clause})"""
+    if order_id is not None:
+        # One order, any status — the board's 🔎 search for an order off the board.
+        picked, args = "SELECT id FROM orders WHERE id = $1", (int(order_id),)
 
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             f"""WITH picked AS (
-                    SELECT id FROM orders WHERE status = ANY($1::text[])
-                    UNION
-                    ({done_clause})
+                    {picked}
                 )
                 SELECT o.*,
                        u.username     AS buyer_username,
