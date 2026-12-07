@@ -358,6 +358,8 @@ def kaplan_meier(durations: list[float], events: list[int], min_at_risk: int = 1
 
 
 KM_MIN_AT_RISK = 10
+LOYAL_SHARE = .7
+LOST_SHARE = .3
 
 
 def s_at(curve: list[tuple[float, float]], t: float) -> float:
@@ -425,18 +427,23 @@ def customers(orders: list[dict], today: date, gross_margin: float | None) -> di
     seg_names = {"new": "Yangi (30 kun ichida)", "loyal": "Doimiy, faol", "risk": "Xavf ostida", "one": "Bir martalik", "lost": "Yo'qotilgan"}
     segs = {k: {"name": v, "count": 0, "rev": 0.0, "clv": 0.0} for k, v in seg_names.items()}
     rows = []
+    # Chegaralar eng yuqori ehtimolga (p_return(·, 0)) nisbatan: hammasi ham qaytmaydi, shuning uchun mutlaq
+    # 0.5 chegara deyarli har bir doimiy mijozni «xavf»ga tushirardi. «Faol» — imkonning ≥70% i hali turibdi,
+    # «yo'qotilgan» — 30% dan kami qolgan.
+    p0_first, p0_rep = p_return(km1, 0), p_return(kmr, 0)
     for c in per.values():
         ds = c["ds"]
         rec = (today - ds[-1]).days
         n = len(ds)
         p = p_return(km1 if n == 1 else kmr, rec)
+        p0 = p0_first if n == 1 else p0_rep
         aov = c["rev"] / max(1, c["orders"])
         clv = p * yr_orders * aov * gm
         if n == 1 and (today - ds[0]).days <= 30:
             s = "new"
-        elif p < .15:
+        elif p0 <= 0 or p < LOST_SHARE * p0:
             s = "lost"
-        elif n >= 2 and p >= .5:
+        elif n >= 2 and p >= LOYAL_SHARE * p0:
             s = "loyal"
         elif n >= 2:
             s = "risk"
