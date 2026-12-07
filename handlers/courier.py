@@ -187,7 +187,9 @@ def get_courier_keyboard(lang: str) -> InlineKeyboardMarkup:
     board = courier_panel_button(lang)
     return InlineKeyboardMarkup(inline_keyboard=([[board]] if board else []) + [
         [InlineKeyboardButton(text="📦 Yangi buyurtmalar", callback_data="courier:new_orders")],
-        [InlineKeyboardButton(text="🚚 Mening buyurtmalarim", callback_data="courier:my_orders")]
+        [InlineKeyboardButton(text="🚚 Mening buyurtmalarim", callback_data="courier:my_orders")],
+        # 🔎 Raqam bo'yicha qidirish (egasi, 2026-12-07) — handlers/order_search.py.
+        [InlineKeyboardButton(text="🔎 Buyurtma qidirish", callback_data="osearch:courier")],
     ])
 
 @router.message(Command("addcourier"), F.chat.type == "private")

@@ -2921,6 +2921,17 @@ async def api_courier_board(request: web.Request):
 
 
 @require_courier_auth
+async def api_courier_order(request: web.Request):
+    """One card by order number, whatever its status — the board's 🔎 search
+    for an order that is not on the board (egasi, 2026-12-07)."""
+    order_id = int(request.match_info["id"])
+    rows = await database.get_courier_board_orders(order_id=order_id)
+    if not rows:
+        return _json({"error": f"#{order_id} topilmadi"}, status=404)
+    return _json({"order": courier_board._card(rows[0])})
+
+
+@require_courier_auth
 async def api_courier_move(request: web.Request):
     """Move a card. Body: {status, from?, notify?}.
 
@@ -3104,6 +3115,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/bloggers/{id:[0-9]+}/detail", api_bloggers_detail)
     app.router.add_get("/admin/api/courier/board", api_courier_board)
     app.router.add_get("/admin/api/courier/couriers", api_courier_couriers)
+    app.router.add_get("/admin/api/courier/orders/{id:\\d+}", api_courier_order)
     app.router.add_post("/admin/api/courier/orders/{id:\\d+}/move", api_courier_move)
     app.router.add_post("/admin/api/courier/orders/{id:\\d+}/courier", api_courier_assign)
     app.router.add_post("/admin/api/courier/orders/{id:\\d+}/location", api_courier_location)
