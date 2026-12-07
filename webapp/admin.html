@@ -1973,7 +1973,8 @@ body.kuryer-mode .kb-admin-only{display:none!important}
       <div><label>Narx (so'm) *</label><input name="price" type="number" min="0" step="any" required></div>
       <div><label>Tannarx (so'm)</label><input name="cost_price" type="number" min="0" step="any" value="0"></div>
       <div><label>Optom narx (so'm / 1 kg)</label><input name="b2b_price" type="number" min="0" step="any" value="0" placeholder="0 = optomga sotilmaydi"></div>
-      <div><label>Qoldiq (miqdor)</label><input name="quantity" type="number" min="0" step="any" value="0"></div>
+      <div><label>Qoldiq (miqdor)</label><input name="quantity" type="number" min="0" step="any" value="0">
+        <div style="font-size:11.5px;color:var(--ink-3);margin-top:3px">Nomida 1 kg'dan katta qadoq bo'lsa (masalan, 5kg) — kg'da yozing</div></div>
       <div><label>Chegirma (%)</label><input name="discount_percent" type="number" min="0" max="100" step="1" value="0"></div>
       <div class="full"><label>Tavsif (UZ)</label><textarea name="description" rows="2" maxlength="2000"></textarea></div>
       <div class="full"><label>Tavsif (RU)</label><textarea name="description_ru" rows="2" maxlength="2000" placeholder="Bo'sh qoldirsangiz avtomatik tarjima ishlatiladi"></textarea></div>
@@ -3097,7 +3098,7 @@ function renderProducts(){
       <td class="tnum" style="text-align:right;font-weight:700">${prodKind(p)==='b2b_only'?'<span style="color:var(--ink-3);font-weight:500">do‘konda yo‘q</span>':fmt(p.price)}</td>
       <td class="tnum b2b-cell" style="text-align:right">${b2bCell(p)}</td>
       <td class="tnum" style="text-align:right">${costCell(p)}</td>
-      <td class="tnum" style="text-align:right">${(+p.quantity).toLocaleString()}</td>
+      <td class="tnum" style="text-align:right">${p.kg_per_pack?`${(+p.quantity_kg).toLocaleString()} kg<div style="font-size:11px;color:var(--ink-3)">${Math.floor(+p.quantity+1e-9)} qadoq</div>`:(+p.quantity).toLocaleString()}</td>
       <td>${disc}</td><td>${st}</td>
       <td><div class="row-actions">
         <button class="btn btn-o btn-sm" onclick="openProdModal(${p.id})">✏️ Tahrirlash</button>
@@ -3204,6 +3205,8 @@ window.openProdModal=function(id){
     const p=PRODUCTS.find(x=>x.id===id);if(!p)return;
     for(const k of['name','name_ru','category','unit','price','cost_price','b2b_price','quantity','discount_percent','description','description_ru','composition','composition_ru'])
       if(f[k]!==undefined&&p[k]!=null)f[k].value=p[k];
+    // Katta qadoq (Steviya 5kg): qoldiq kg'da kiritiladi va ko'rinadi, sotilganda qadoq og'irligi ayiriladi.
+    if(p.kg_per_pack)f.quantity.value=Math.round(p.quantity_kg*1000)/1000;
     f.b2b_only.value=p.b2b_only?'true':'false';
     if(p.image_url){$('#prodImgUrl').value=p.image_url;$('#prodImgPrev').innerHTML=`<img src="${p.image_url}">`;}
   }

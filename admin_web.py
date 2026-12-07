@@ -81,6 +81,7 @@ from aiohttp import web
 
 import courier_board
 import database
+import stock_units
 import portrait_web
 from config import ADMIN_WEB_PASSWORD, BOT_TOKEN, ADMIN_IDS, BOT_USERNAME
 from locales import CATEGORIES, get_item_unit
@@ -330,6 +331,9 @@ async def api_products_list(request: web.Request):
     for p in products:
         # Retail vs wholesale, per kg — see b2b_pricing.compare.
         p["pricing"] = b2b_pricing.compare(p)
+        # Katta qadoq (Steviya 5kg): qoldiq panelda kg'da (stock_units.py).
+        p["kg_per_pack"] = stock_units.kg_per_pack(p.get("name"), p.get("unit"))
+        p["quantity_kg"] = stock_units.to_kg(p.get("quantity"), p) if p["kg_per_pack"] else None
         # datetime → isoformat for JSON
         if p.get("created_at"):
             p["created_at"] = p["created_at"].isoformat()
@@ -535,7 +539,8 @@ async def api_products_create(request: web.Request):
         price=price,
         category=category,
         unit=_clean_str(b.get("unit"), 20) or "kg",
-        quantity=float(b.get("quantity") or 0),
+        # katta qadoqda (Steviya 5kg) kiritilgan son — kg (stock_units.py)
+        quantity=stock_units.from_kg(float(b.get("quantity") or 0), {"name": name, "unit": _clean_str(b.get("unit"), 20) or "kg"}),
         description=_clean_str(b.get("description"), 2000),
         name_ru=_clean_str(b.get("name_ru"), 200),
         description_ru=_clean_str(b.get("description_ru"), 2000),
@@ -601,8 +606,11 @@ async def api_products_update(request: web.Request):
     # Wholesale price per kg. Admin-only, like cost_price — the buyer
     # serializers never read it.
     if "b2b_price" in b:        fields["b2b_price"] = float(b["b2b_price"] or 0)
-    if "quantity" in b:         fields["quantity"] = float(b["quantity"] or 0)
     if "unit" in b:             fields["unit"] = _clean_str(b["unit"], 20) or "kg"
+    if "quantity" in b:
+        # katta qadoqda (Steviya 5kg) kiritilgan son — kg; bazada qadoq soni (stock_units.py)
+        fields["quantity"] = stock_units.from_kg(float(b["quantity"] or 0), {
+            "name": fields.get("name") or current.get("name"), "unit": fields.get("unit") or current.get("unit")})
     if "discount_percent" in b:
         fields["discount_percent"] = int(b["discount_percent"] or 0)
         # The panel has no end date. A percent set here must not inherit an old,
@@ -805,6 +813,17 @@ def _promo_json(promo: dict) -> dict:
     return out
 
 
+def _bonus_stock_qty(amount: float, unit: str, product: dict) -> float:
+    """promotions.to_stock_qty, va katta qadoqda (Steviya 5kg, qoldiq qadoq sonida) kg → qadoq (stock_units.py)."""
+    import promotions
+    p_unit = product.get("unit") or "kg"
+    qty = promotions.to_stock_qty(amount, unit, p_unit, product.get("name") or "")
+    base = promotions._UNIT_BASE.get(p_unit.lower())
+    if base and base[0] in ("mass", "volume") and base[1] == 1.0:
+        qty = stock_units.from_kg(qty, product)
+    return qty
+
+
 async def _parse_bonus_rules(raw) -> list[dict]:
     """Validate the submitted rule rows and pre-compute each one's stock
     quantity. The admin types a human amount ("100 gr"); products.quantity is
@@ -846,7 +865,7 @@ async def _parse_bonus_rules(raw) -> list[dict]:
             "bonus_product_id": bonus_id,
             "bonus_amount": bonus_amount,
             "bonus_unit": bonus_unit,
-            "bonus_stock_qty": promotions.to_stock_qty(bonus_amount, bonus_unit, bonus_product.get("unit") or "kg", bonus_product.get("name") or ""),
+            "bonus_stock_qty": _bonus_stock_qty(bonus_amount, bonus_unit, bonus_product),
             "max_bonus_amount": max_amount,
         })
     return rules

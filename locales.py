@@ -1422,8 +1422,8 @@ TEXTS = {
         "ru": "📏 Выберите единицу измерения:",
     },
     "enter_product_quantity": {
-        "uz": "📦 Mavjud miqdorni kiriting:",
-        "ru": "📦 Введите доступное количество:",
+        "uz": "📦 Mavjud miqdorni kiriting (qadog'i 1 kg'dan katta bo'lsa, masalan 5kg — kg'da):",
+        "ru": "📦 Введите доступное количество (если упаковка больше 1 кг, например 5кг — в кг):",
     },
     "enter_product_photo": {
         "uz": "📸 Mahsulot rasmini yuboring (yoki /skip bosing):",
