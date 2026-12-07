@@ -382,7 +382,8 @@ def p_return(curve, r: float) -> float:
     return max(0.0, min(1.0, (sr - s_inf) / sr))
 
 
-def customers(orders: list[dict], today: date, gross_margin: float | None) -> dict:
+def customers(orders: list[dict], today: date, gross_margin: float | None, seg_out: dict | None = None) -> dict:
+    """seg_out berilsa — unga mijoz kaliti (ia._phone_key) → segment yoziladi (keto_gift shu ro'yxatdan oladi)."""
     import internal_analytics as ia
     per: dict[str, dict] = {}
     for o in orders:
@@ -431,7 +432,7 @@ def customers(orders: list[dict], today: date, gross_margin: float | None) -> di
     # 0.5 chegara deyarli har bir doimiy mijozni «xavf»ga tushirardi. «Faol» — imkonning ≥70% i hali turibdi,
     # «yo'qotilgan» — 30% dan kami qolgan.
     p0_first, p0_rep = p_return(km1, 0), p_return(kmr, 0)
-    for c in per.values():
+    for key, c in per.items():
         ds = c["ds"]
         rec = (today - ds[-1]).days
         n = len(ds)
@@ -449,6 +450,8 @@ def customers(orders: list[dict], today: date, gross_margin: float | None) -> di
             s = "risk"
         else:
             s = "one"
+        if seg_out is not None:
+            seg_out[key] = s
         segs[s]["count"] += 1
         segs[s]["rev"] += c["rev"]
         segs[s]["clv"] += clv

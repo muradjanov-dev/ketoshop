@@ -44,6 +44,8 @@ Routes (all mounted by setup_admin_routes):
   GET  /admin/api/bloggers/{id}/detail — referred buyers + every order + payout
   GET  /admin/api/keto/status     — redemption on/off + every user's Keto balance
   POST /admin/api/keto/redemption — {enabled} -> toggle Keto-as-discount at checkout
+  POST /admin/api/keto/gift       — {segment, amount, campaign?, send?} -> Keto gift to a customer segment
+                                    (send false = preview only; each customer once per campaign)
   GET  /admin/api/dashboard       — {period} -> KPI/trend/best-sellers/Keto/regions snapshot for the Dashboard tab,
                                     plus b2b_sales: the wholesale orders behind the B2B KPI tile
   GET  /admin/api/ads             — {period} -> Meta Ads KPIs + per-ad/per-campaign rows + lead counters
@@ -1566,6 +1568,50 @@ async def api_forecast_daily_run(request: web.Request):
     return _json({"ok": True, "started": True})
 
 
+_keto_gift_running: set[str] = set()
+
+
+@require_auth
+async def api_keto_gift(request: web.Request):
+    """POST /admin/api/keto/gift {"segment": "risk", "amount": 5000, "campaign": "...", "send": false}
+    — Keto gift to a 🧭 customer segment (owner, 2026-12-07: ketish xavfidagi mijozlarga 5000 Keto).
+    Without "send": true nothing is written: the list (masked phones) and a sample message come back.
+    With it, crediting + congratulation run in the background; each customer gets it once per campaign."""
+    import keto_gift
+    body = await _body(request)
+    segment = str(body.get("segment") or "risk")
+    if segment not in keto_gift.SEGMENTS:
+        return _json({"error": "segment: " + ", ".join(keto_gift.SEGMENTS)}, status=400)
+    try:
+        amount = int(body.get("amount") or 0)
+    except (TypeError, ValueError):
+        amount = 0
+    if not 1 <= amount <= keto_gift.MAX_AMOUNT:
+        return _json({"error": f"amount 1..{keto_gift.MAX_AMOUNT}"}, status=400)
+    campaign = str(body.get("campaign") or "").strip()[:60] or f"{segment}_{amount}_{database.format_local_dt(__import__('datetime').datetime.utcnow(), '%Y-%m-%d')}"
+    if body.get("send") is not True:
+        r = await keto_gift.recipients(segment)
+        rows = [{k: v for k, v in x.items() if k != "user_id"} for x in r["reachable"]]
+        return _json({"preview": True, "campaign": campaign, "segment": segment, "segment_name": r["segment_name"],
+                      "customers": r["customers"], "reachable": len(rows), "unreachable": len(r["unreachable"]),
+                      "total_keto": amount * len(rows), "rows": rows, "unreachable_rows": r["unreachable"],
+                      "sample": keto_gift.message("uz", rows[0]["name"] if rows else "", amount,
+                                                  (rows[0]["balance"] if rows else 0) + amount)})
+    if campaign in _keto_gift_running:
+        return _json({"error": "Bu kampaniya hozir ishlayapti"}, status=409)
+    _keto_gift_running.add(campaign)
+
+    async def _run():
+        try:
+            await keto_gift.give(request.app["bot"], segment, amount, campaign)
+        except Exception:
+            logging.getLogger(__name__).exception("keto gift %s failed", campaign)
+        finally:
+            _keto_gift_running.discard(campaign)
+    asyncio.get_running_loop().create_task(_run())
+    return _json({"ok": True, "started": True, "campaign": campaign})
+
+
 async def _body(request: web.Request) -> dict:
     try:
         body = await request.json()
@@ -3023,6 +3069,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_post("/admin/api/promos/{id:\\d+}/announce", api_promos_announce)
     app.router.add_get("/admin/api/keto/status", api_keto_status)
     app.router.add_post("/admin/api/keto/redemption", api_keto_redemption_toggle)
+    app.router.add_post("/admin/api/keto/gift", api_keto_gift)
     app.router.add_get("/admin/api/ads", api_ads)
     app.router.add_get("/admin/api/ads/campaigns", api_ads_campaigns)
     app.router.add_get("/admin/api/ads/status", api_ads_status)
