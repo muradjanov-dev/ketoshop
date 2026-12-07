@@ -93,6 +93,15 @@ class CustomerTest(unittest.TestCase):
         self.assertAlmostEqual(di.p_return(km, 0), 0.6)    # 60% ever came back
         self.assertEqual(di.p_return(km, 200), 0.0)        # past the tail — nobody came back that late
 
+    def test_lone_late_return_does_not_empty_the_tail(self):
+        # 40 qaytgan (10–40 kun), 59 hali qaytmagan (50–108 kun), bittasi 200-kunda qaytgan — eng uzun vaqt hodisa.
+        d = [10 + i % 31 for i in range(40)] + [50 + i for i in range(59)] + [200]
+        e = [1] * 40 + [0] * 59 + [1]
+        self.assertEqual(di.kaplan_meier(d, e)[-1][1], 0.0)            # oddiy KM: dum nolga tushadi
+        km = di.kaplan_meier(d, e, di.KM_MIN_AT_RISK)
+        self.assertGreater(km[-1][1], .5)                                # kesilgan KM: ~60% qaytmaydi
+        self.assertLess(di.p_return(km, 120), .05)                       # 120 kun jim — qaytish ehtimoli past
+
     def test_segments_and_cohorts(self):
         today = date(2026, 12, 7)
         orders, oid = [], 0

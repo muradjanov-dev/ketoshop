@@ -334,12 +334,16 @@ def inventory(products: dict, daily_qty: dict, out_days: dict, restock_spells: d
 
 # ───────────────────────── mijozlar ─────────────────────────
 
-def kaplan_meier(durations: list[float], events: list[int]) -> list[tuple[float, float]]:
-    """[(t, S(t))] — har bir hodisa vaqtidan keyingi omon qolish (hali keyingi buyurtma bermagan) ulushi."""
+def kaplan_meier(durations: list[float], events: list[int], min_at_risk: int = 1) -> list[tuple[float, float]]:
+    """[(t, S(t))] — har bir hodisa vaqtidan keyingi omon qolish (hali keyingi buyurtma bermagan) ulushi.
+    min_at_risk: kuzatuvda shundan kam odam qolganda egri to'xtaydi — dumdagi 1–2 kishi egrini
+    noldan tushirib, «hamma qaytadi» degan soxta xulosa bermasin."""
     pts = sorted(zip(durations, events))
     at_risk = len(pts)
     s, out, i = 1.0, [(0.0, 1.0)], 0
     while i < len(pts):
+        if at_risk < min_at_risk:
+            break
         t = pts[i][0]
         d = c = 0
         while i < len(pts) and pts[i][0] == t:
@@ -351,6 +355,9 @@ def kaplan_meier(durations: list[float], events: list[int]) -> list[tuple[float,
             out.append((t, s))
         at_risk -= c
     return out
+
+
+KM_MIN_AT_RISK = 10
 
 
 def s_at(curve: list[tuple[float, float]], t: float) -> float:
@@ -405,8 +412,8 @@ def customers(orders: list[dict], today: date, gross_margin: float | None) -> di
         else:
             d1.append((today - ds[0]).days)
             e1.append(0)
-    km1 = kaplan_meier(d1, e1)
-    kmr = kaplan_meier(dr, er) if len(dr) >= 10 else km1
+    km1 = kaplan_meier(d1, e1, KM_MIN_AT_RISK)
+    kmr = kaplan_meier(dr, er, KM_MIN_AT_RISK) if len(dr) >= 30 else km1
     gaps = [d for d, e in zip(dr, er) if e]
     rates = []
     for c in per.values():
