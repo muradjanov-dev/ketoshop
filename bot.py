@@ -684,6 +684,9 @@ async def main():
     # 🗣 One product feedback ask to every buyer (owner, 2026-12-05: "hoziroq yubor").
     from fikr_blast import scheduler_loop as fikr_blast_loop
     asyncio.create_task(fikr_blast_loop(bot))
+    # 🎁 5000 Keto to «Xavf ostida» customers, once, in daytime (owner, 2026-12-07; keto_gift.py).
+    from keto_gift import scheduler_loop as keto_gift_loop
+    asyncio.create_task(keto_gift_loop(bot))
 
     # "Nima yangi" — this release's notes to every admin, once, in daytime.
     # Daily "Kun mahsuloti": one product to every buyer and to the channel.
