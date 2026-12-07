@@ -102,6 +102,28 @@ class CustomerTest(unittest.TestCase):
         self.assertGreater(km[-1][1], .5)                                # kesilgan KM: ~60% qaytmaydi
         self.assertLess(di.p_return(km, 120), .05)                       # 120 kun jim — qaytish ehtimoli past
 
+    def test_recent_repeat_buyer_is_loyal_even_when_half_never_return(self):
+        # 20 ta faol xaridor (3 ta buyurtma, oxirgisi 8 kun oldin) va 60 ta ikkinchi xariddan keyin jim bo'lganlar.
+        today = date(2026, 12, 7)
+        orders, oid = [], 0
+        for c in range(80):
+            gap = 5 + (c * 7) % 20
+            if c < 20:
+                last = datetime(2026, 11, 29)
+                days = [last - timedelta(days=gap * k) for k in range(3)]
+            else:
+                first = datetime(2026, 6, 1) + timedelta(days=c % 30)
+                days = [first, first + timedelta(days=gap)]
+            for dt in days:
+                oid += 1
+                orders.append({"id": oid, "user_id": 2000 + c, "phone": f"+99891{c:07d}", "total": 100000, "status": "delivered",
+                               "customer_name": "", "created_at": dt, "source": None})
+        cu = di.customers(orders, today, .3)
+        seg = {s["key"]: s["count"] for s in cu["segments"]}
+        self.assertLess(cu["p_next_repeat"], .5)           # most repeaters never come back again
+        self.assertEqual(seg["loyal"], 20)                  # ...yet the ones who just ordered stay «faol», not «xavf»
+        self.assertEqual(seg["lost"], 60)
+
     def test_segments_and_cohorts(self):
         today = date(2026, 12, 7)
         orders, oid = [], 0
