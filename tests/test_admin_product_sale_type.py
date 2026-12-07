@@ -131,6 +131,20 @@ class AdminProductSaleTypeTest(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.conn.products[pid]["b2b_only"], True)
         self.assertEqual(self.conn.products[pid]["quantity"], 12)
 
+    async def test_big_pack_stock_is_typed_and_shown_in_kilos(self):
+        # Owner 2026-12-07: «Steviya 5kg» stock is kept in kg; the shelf counts packs (stock_units.py).
+        pid = await self.create(name="Steviya 5kg", quantity=684)
+        self.assertAlmostEqual(self.conn.products[pid]["quantity"], 136.8)
+        listed = (await (await self.client.get("/products")).json())["products"]
+        row = next(p for p in listed if p["id"] == pid)
+        self.assertEqual((row["kg_per_pack"], row["quantity_kg"]), (5.0, 684.0))
+        response = await self.client.post(f"/products/{pid}", json={"quantity": 679})
+        self.assertEqual(response.status, 200)
+        self.assertAlmostEqual(self.conn.products[pid]["quantity"], 135.8)
+        # a 1 kg pack is unchanged: what is typed is what is stored
+        small = await self.create(name="Eritritol 1000gr", quantity=3983)
+        self.assertEqual(self.conn.products[small]["quantity"], 3983)
+
     async def test_non_boolean_sale_type_is_rejected_before_creation(self):
         for invalid in ("false", "true", 0, 1, None, [], {}):
             with self.subTest(invalid=invalid):

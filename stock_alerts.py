@@ -82,6 +82,12 @@ def _qty(value: float) -> str:
     return str(int(value)) if value.is_integer() else f"{value:.1f}"
 
 
+def _left(product: dict, lang: str) -> str:
+    """«3 kg» yoki katta qadoqda «15 kg (3 qadoq)» (stock_units.py)."""
+    import stock_units
+    return stock_units.stock_text(product, lang) or f"{_qty(product.get('quantity'))} {_unit(product, lang)}"
+
+
 def _unit(product: dict, lang: str) -> str:
     from locales import get_display_unit
     try:
@@ -140,7 +146,7 @@ def _alert_text(product: dict, level: str, lang: str) -> str:
                 if base == "uz" else
                 "🚫 На складе ноль — пока не пополним, покупатели не смогут его заказать.")
     else:
-        left = f"{_qty(product['quantity'])} {_unit(product, lang)}"
+        left = _left(product, lang)
         tail = (f"🔢 Qolgan: <b>{left}</b> (chegara: {limit})\n📝 Yangi partiyani hozirdan rejalashtirsak bo'ladi."
                 if base == "uz" else
                 f"🔢 Осталось: <b>{left}</b> (порог: {limit})\n📝 Самое время запланировать новую партию.")
@@ -182,7 +188,7 @@ def summary_text(products: list[dict], waiting: dict[int, int] | None = None) ->
         lines.append("")
     if low:
         lines.append(f"⚠️ <b>Kam qolgan ({len(low)} ta):</b>")
-        lines += [f"• {html.escape(p['name'])} — <b>{_qty(p['quantity'])} {_unit(p, 'uz')}</b>"
+        lines += [f"• {html.escape(p['name'])} — <b>{_left(p, 'uz')}</b>"
                   for p in sorted(low, key=lambda p: float(p["quantity"] or 0))]
         lines.append("")
     lines.append("Mahsulot shu holatga har safar tushganda alohida ogohlantirish keladi.")
@@ -283,7 +289,7 @@ def group_alert_text(worse: list[tuple[dict, str]]) -> str:
         lines.append("")
     if low:
         lines.append("⚠️ <b>Kam qoldi:</b>")
-        lines += [f"• {html.escape(p['name'])} — <b>{_qty(p['quantity'])} {_unit(p, 'uz')}</b>"
+        lines += [f"• {html.escape(p['name'])} — <b>{_left(p, 'uz')}</b>"
                   f" (chegara: {_qty(limit_for(p))})" for p in low]
     return "\n".join(lines).rstrip()
 

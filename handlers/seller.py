@@ -442,6 +442,9 @@ async def _save_product(message: Message, state: FSMContext, photo_id: str | Non
     price = float(data.get("price", 0) or 0)
     unit = data.get("unit") or "piece"
     quantity = float(data.get("quantity", 0) or 0)
+    # katta qadoqda (Steviya 5kg) kiritilgan son — kg; bazada qadoq soni (stock_units.py)
+    import stock_units
+    quantity = stock_units.from_kg(quantity, {"name": name, "unit": unit})
     category = data.get("category") or "other"
 
     try:
@@ -726,7 +729,7 @@ async def view_product(callback: CallbackQuery):
         description=html.escape(localize_product_text(product.get("description"), product.get("description_ru"), lang) or "—", quote=False),
         price=f"{int(product['price']):,}".replace(",", " "),
         unit=get_unit_name(product["unit"], lang),
-        available=product["quantity"],
+        available=__import__("stock_units").stock_text(product, lang) or product["quantity"],
         seller=product.get("seller_name", "—"),
     )
     if product.get("b2b_only"):
@@ -1117,6 +1120,10 @@ async def process_edit_value(message: Message, state: FSMContext):
         await message.answer(get_text("enter_discount_days", lang))
         return
 
+    if field == "quantity":
+        # katta qadoqda (Steviya 5kg) yozilgan son — kg; bazada qadoq soni (stock_units.py)
+        import stock_units
+        value = stock_units.from_kg(value, await get_product(product_id) or {})
     await update_product(product_id, **{field: value})
 
     # Auto-translate name/description to Russian

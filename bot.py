@@ -150,6 +150,15 @@ async def main():
     # Android app sessions (app_auth.py).
     import app_auth
     await app_auth.ensure_schema()
+    # Katta qadoqlar (Steviya 5kg) qoldig'i kg'da kiritilgan edi — bir marta qadoq soniga (stock_units.py).
+    import stock_units
+    import database as _db
+    try:
+        async with _db.pool.acquire() as _conn:
+            stock_kg_migrated = await stock_units.migrate(_conn)
+    except Exception:
+        logger.exception("stock_units migration failed")
+        stock_kg_migrated = []
     logger.info("Database initialized")
 
     # Categories used to be a hardcoded list (locales.py); now admins can add
@@ -687,6 +696,8 @@ async def main():
     # 🎁 5000 Keto to «Xavf ostida» customers, once, in daytime (owner, 2026-12-07; keto_gift.py).
     from keto_gift import scheduler_loop as keto_gift_loop
     asyncio.create_task(keto_gift_loop(bot))
+    if stock_kg_migrated:
+        asyncio.create_task(stock_units.notify_admins(bot, stock_kg_migrated))
 
     # "Nima yangi" — this release's notes to every admin, once, in daytime.
     # Daily "Kun mahsuloti": one product to every buyer and to the channel.
