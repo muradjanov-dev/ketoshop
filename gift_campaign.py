@@ -78,6 +78,11 @@ _SIZE_RE = re.compile(r"(?<!\d)100\s*(gr|g|г|гр)\b", re.IGNORECASE)
 GIFT_FRAGMENT = "stevi"
 GIFT_RE = re.compile(r"^\s*steviya\s*1000\s*(g|gr|г)\b", re.IGNORECASE)
 GIFT_KG = 0.1
+# What the gift line shows crossed out («<s>25 000 so'm</s> → bepul»). Owner,
+# 2026-12-08: "sovg'aga berilayotgan steviya narxi eritritoldek 15000 emas, balki
+# 25000 so'm" — a fixed sum, not 10% of the kilo price (that gave 15 000).
+# Display only: stock goes by GIFT_KG, Chiqimlar by cost_price × GIFT_KG.
+GIFT_VALUE = 25_000
 GIFT_NAME = {"uz": "Steviya 100 gr", "ru": "Стевия 100 г"}
 
 
@@ -243,7 +248,7 @@ def _gift_line(prod: dict) -> dict:
         "price": 0,
         "original_price": 0,
         "discount_percent": 0,
-        "bonus_value": round(float(prod.get("price") or 0) * GIFT_KG),
+        "bonus_value": GIFT_VALUE,
         "photo_id": prod.get("photo_id"),
         "promo_name": "Sovg'a",
         "promo_name_ru": "Подарок",

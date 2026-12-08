@@ -42,7 +42,7 @@ class ProductTest(unittest.TestCase):
         line = g._gift_line(STEVIA)
         self.assertEqual((line["product_id"], line["name"], line["name_ru"]), (124, "Steviya 100 gr", "Стевия 100 г"))
         self.assertEqual((line["quantity"], line["unit"], line["stock_quantity"], line["price"]), (1, "dona", 0.1, 0))
-        self.assertEqual(line["bonus_value"], 15000)
+        self.assertEqual(line["bonus_value"], 25000)        # owner, 2026-12-08 — not 10% of the kilo price
         self.assertEqual(database.item_cost_qty(line), 0)            # never in cost of goods — it is an expense
         self.assertFalse(g._in_stock(dict(STEVIA, quantity=0.05)))
         self.assertTrue(g._in_stock(dict(STEVIA, quantity=0.1)))
