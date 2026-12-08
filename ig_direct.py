@@ -1211,6 +1211,45 @@ def last_customer_batch(conv: dict) -> list[dict]:
     return batch
 
 
+async def diagnose(username: str, with_ai: bool = False) -> dict:
+    """Bitta suhbat nega javobsiz — hech narsa YUBORMAYDI va holat o'zgartirmaydi (2026-12-08: AI qaytgach ham
+    Direct'dagi kechikkan javob ketmadi). with_ai=True — javob rejasini AI bilan tuzib ko'radi (sarf bor)."""
+    out: dict = {"username": username, "steps": []}
+    step = out["steps"].append
+    now = _utcnow()
+    await mc.load_token()
+    if not mc.token():
+        step("token yo'q")
+        return out
+    async with aiohttp.ClientSession() as session:
+        ident = await mc.identity(session)
+        convs = await fetch_conversations(session, ident, now)
+        step(f"oxirgi 24 soatdagi suhbatlar: {len(convs)}")
+        conv = next((c for c in convs if (c.get("username") or "").lower() == username.lower()), None)
+        if conv is None:
+            step("suhbat 24 soatlik ro'yxatda YO'Q")
+            return out
+        out["updated_at"] = str(conv.get("updated_at"))
+        out["messages"] = [{"id": m["message_id"], "ours": m["ours"], "at": str(m["created_at"]),
+                            "text": (m.get("text") or "")[:80]} for m in conv["messages"][-8:]]
+        earlier, trailing = split_turns(conv)
+        step(f"javobimizdan oldingi: {len(earlier)}, keyingi (javobsiz): {len(trailing)}")
+        step(f"is_active={is_active(conv, now)} last_is_ai={await last_is_ai(conv)}")
+        batch = trailing or last_customer_batch(conv)
+        rows = await statuses([m["message_id"] for m in batch])
+        out["rows"] = {k: {f: str(v.get(f)) for f in ("status", "note", "intent")} for k, v in rows.items()}
+        held = [m for m in batch if _held_for_ai(rows.get(m["message_id"]))]
+        step(f"AI sabab ushlangan: {len(held)} / {len(batch)}; oynada={in_window(batch, now)}")
+        step(f"so'nggi soatdagi javoblar: {await replies_since(conv['conversation_id'], now - timedelta(hours=1))}"
+             f" (chegara {PER_HOUR})")
+        step(f"comment_ai.provider={await comment_ai.provider()!r}")
+        if with_ai and held:
+            plan = await compose(conv, held, first_contact=False, catalog_ok=False, now=now)
+            step("reja: " + ("None (AI javob bermadi)" if plan is None else
+                              f"{plan.status} / {plan.reason} / {plan.intent} / {(plan.messages or [''])[0][:120]}"))
+    return out
+
+
 async def late_reply(session, ident: dict, conv: dict, now: datetime, batch: list[dict] | None = None) -> str:
     batch = batch if batch is not None else last_customer_batch(conv)
     if not batch or not in_window(batch, now):

@@ -1870,6 +1870,21 @@ async def api_ig_direct(request: web.Request):
 
 
 @require_auth
+async def api_ig_direct_why(request: web.Request):
+    """GET /admin/api/ig-direct/why?user=<instagram username>&ai=1 — bitta Direct suhbat nega javobsiz:
+    qadamma-qadam (2026-12-08). Hech narsa yuborilmaydi; ai=1 da javob rejasi AI bilan tuziladi (sarf bor)."""
+    import ig_direct
+    user = (request.query.get("user") or "").strip().lstrip("@")
+    if not user:
+        return _json({"error": "user kerak"}, status=400)
+    try:
+        return _json(await ig_direct.diagnose(user, with_ai=request.query.get("ai") == "1"))
+    except Exception as exc:
+        logger.exception("ig direct diagnose failed")
+        return _json({"error": f"{type(exc).__name__}: {exc}"[:500]})
+
+
+@require_auth
 async def api_ai_regression_start(request: web.Request):
     """POST /admin/api/ai-regression {"models": [...], "repeat": 1} — AI test to'plami (ai_regression.py),
     fonda. Mijozga hech narsa yuborilmaydi; OpenAI sarfi bor."""
@@ -3131,6 +3146,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_post("/admin/api/ai-regression", api_ai_regression_start)
     app.router.add_get("/admin/api/ai-regression", api_ai_regression)
     app.router.add_get("/admin/api/ig-direct", api_ig_direct)
+    app.router.add_get("/admin/api/ig-direct/why", api_ig_direct_why)
     app.router.add_get("/admin/api/portraits/{user_id:\\d+}", api_portrait_card)
     app.router.add_get("/admin/api/site-analytics/user/{user_id:\\d+}", api_site_user)
     app.router.add_get("/admin/api/promos", api_promos_list)
