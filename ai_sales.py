@@ -1746,6 +1746,7 @@ def _sales_rules() -> str:
         "do'kon manzili, Keto tangachalar, saytimizdagi bilim o'yinlari va aksiyalar. Salom, rahmat, 'qalaysiz' kabi qisqa iliq "
         "gapga ham javob ber.\n"
         "- " + price_order.RULE + "\n"
+        "- " + __import__("referral_program").ai_rule() + "\n"
         "- O'YINLAR bizniki: saytdagi «Bilim o'yinlari» bo'limi (jumboq, hikoya, xarita va boshqalar; natijaga "
         "Keto beriladi). 'O'yin ochilmayapti', 'o'ynashga bermayapsiz' — rad etma: saytni yopib qayta ochib "
         "ko'rishni taklif qil, bo'lmasa raqamimizni ber.\n"
