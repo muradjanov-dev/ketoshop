@@ -78,6 +78,9 @@ _SIZE_RE = re.compile(r"(?<!\d)100\s*(gr|g|г|гр)\b", re.IGNORECASE)
 GIFT_FRAGMENT = "stevi"
 GIFT_RE = re.compile(r"^\s*steviya\s*1000\s*(g|gr|г)\b", re.IGNORECASE)
 GIFT_KG = 0.1
+# Mijozga ko'rsatiladigan qiymat (egasi, 2026-12-08: "sovg'a qiymati 15 000 emas — 25 000 so'm"): savatda
+# "<s>25 000 so'm</s> → bepul". Bizga tannarxi o'zgarmaydi — Chiqimlarga cost_price × GIFT_KG (60 000 × 0,1 = 6 000).
+GIFT_VALUE = 25_000
 GIFT_NAME = {"uz": "Steviya 100 gr", "ru": "Стевия 100 г"}
 
 
@@ -243,7 +246,7 @@ def _gift_line(prod: dict) -> dict:
         "price": 0,
         "original_price": 0,
         "discount_percent": 0,
-        "bonus_value": round(float(prod.get("price") or 0) * GIFT_KG),
+        "bonus_value": GIFT_VALUE,
         "photo_id": prod.get("photo_id"),
         "promo_name": "Sovg'a",
         "promo_name_ru": "Подарок",
@@ -309,7 +312,7 @@ async def ai_line() -> str:
     if MIN_ORDER > 0:
         head = (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan, mahsulotlari (yetkazishsiz, chegirmadan keyin) "
                 f"{fmt_sum(MIN_ORDER)} so'm va undan yuqori buyurtmaga {gift_name()} (Steviya 1000g dan, shakar o'rnini "
-                "bosuvchi) bepul qo'shiladi. "
+                f"bosuvchi, qiymati {fmt_sum(GIFT_VALUE)} so'm) bepul qo'shiladi. "
                 f"{fmt_sum(MIN_ORDER)} so'mdan kam buyurtmaga sovg'a YO'Q")
     else:
         head = (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan HAR BIR buyurtmaga {gift_name()} "
