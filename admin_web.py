@@ -353,6 +353,8 @@ async def api_products_list(request: web.Request):
 # roughly 350 of them for price/stock/discount. Longer descriptions are sent
 # in full as separate text; this is only short-copy guidance for bulk edits.
 DESCRIPTION_SOFT_MAX = 650
+# Hard cap on a product / set description (owner, 2026-12-08 — was 2000).
+from long_description import DESCRIPTION_MAX  # noqa: E402
 
 
 @require_auth
@@ -490,7 +492,7 @@ async def api_descriptions_import(request: web.Request):
         for key in ("description", "description_ru"):
             if key not in row:
                 continue
-            value = _clean_str(row.get(key), 2000) or ""
+            value = _clean_str(row.get(key), DESCRIPTION_MAX) or ""
             if value != (current.get(key) or ""):
                 fields[key] = value
             if len(value) > DESCRIPTION_SOFT_MAX:
@@ -541,9 +543,9 @@ async def api_products_create(request: web.Request):
         unit=_clean_str(b.get("unit"), 20) or "kg",
         # katta qadoqda (Steviya 5kg) kiritilgan son — kg (stock_units.py)
         quantity=stock_units.from_kg(float(b.get("quantity") or 0), {"name": name, "unit": _clean_str(b.get("unit"), 20) or "kg"}),
-        description=_clean_str(b.get("description"), 2000),
+        description=_clean_str(b.get("description"), DESCRIPTION_MAX),
         name_ru=_clean_str(b.get("name_ru"), 200),
-        description_ru=_clean_str(b.get("description_ru"), 2000),
+        description_ru=_clean_str(b.get("description_ru"), DESCRIPTION_MAX),
         cost_price=float(b.get("cost_price") or 0),
         b2b_price=float(b.get("b2b_price") or 0),
         b2b_only=b2b_only,
@@ -599,8 +601,8 @@ async def api_products_update(request: web.Request):
         fields["b2b_only"] = b["b2b_only"]
     if "name" in b:             fields["name"] = _clean_str(b["name"], 200)
     if "name_ru" in b:          fields["name_ru"] = _clean_str(b["name_ru"], 200)
-    if "description" in b:      fields["description"] = _clean_str(b["description"], 2000)
-    if "description_ru" in b:   fields["description_ru"] = _clean_str(b["description_ru"], 2000)
+    if "description" in b:      fields["description"] = _clean_str(b["description"], DESCRIPTION_MAX)
+    if "description_ru" in b:   fields["description_ru"] = _clean_str(b["description_ru"], DESCRIPTION_MAX)
     if "price" in b:            fields["price"] = float(b["price"])
     if "cost_price" in b:       fields["cost_price"] = float(b["cost_price"] or 0)
     # Wholesale price per kg. Admin-only, like cost_price — the buyer
@@ -688,8 +690,8 @@ async def api_sets_create(request: web.Request):
     sid = await database.create_set(
         name=name, set_price=set_price, items=items,
         name_ru=_clean_str(b.get("name_ru"), 200),
-        description=_clean_str(b.get("description"), 2000),
-        description_ru=_clean_str(b.get("description_ru"), 2000),
+        description=_clean_str(b.get("description"), DESCRIPTION_MAX),
+        description_ru=_clean_str(b.get("description_ru"), DESCRIPTION_MAX),
         image_url=_clean_str(b.get("image_url"), 300),
     )
     return _json({"ok": True, "id": sid})
@@ -708,8 +710,8 @@ async def api_sets_update(request: web.Request):
     fields = {}
     if "name" in b:           fields["name"] = _clean_str(b["name"], 200)
     if "name_ru" in b:        fields["name_ru"] = _clean_str(b["name_ru"], 200)
-    if "description" in b:    fields["description"] = _clean_str(b["description"], 2000)
-    if "description_ru" in b: fields["description_ru"] = _clean_str(b["description_ru"], 2000)
+    if "description" in b:    fields["description"] = _clean_str(b["description"], DESCRIPTION_MAX)
+    if "description_ru" in b: fields["description_ru"] = _clean_str(b["description_ru"], DESCRIPTION_MAX)
     if "set_price" in b:      fields["set_price"] = float(b["set_price"])
     if "image_url" in b:      fields["image_url"] = _clean_str(b["image_url"], 300)
     if "is_active" in b:      fields["is_active"] = 1 if b["is_active"] else 0
