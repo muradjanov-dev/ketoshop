@@ -597,6 +597,14 @@ async def find_product_results(message: Message, state: FSMContext):
                              parse_mode="HTML")
         return
 
+    # Remembered so a finished edit and its ⬅️ come back to these results, not
+    # to the start of «Mening mahsulotlarim» (owner, 2026-12-08).
+    await state.update_data(lang=lang, edit_origin="search", edit_search=query)
+    text, kb = _search_view(results, lang)
+    await message.answer(text, reply_markup=kb, parse_mode="HTML")
+
+
+def _search_view(results: list[dict], lang: str) -> tuple[str, InlineKeyboardMarkup]:
     lines = [get_text("find_product_found", lang, count=len(results)), ""]
     rows = []
     for p in results:
@@ -605,11 +613,33 @@ async def find_product_results(message: Message, state: FSMContext):
         lines.append(f"• <b>{html.escape(name)}</b> — {int(p['price']):,} so'm{archived}"
                      .replace(",", " "))
         rows.append([InlineKeyboardButton(text=f"✏️ {name[:32]}",
-                                          callback_data=f"edit_prod:{p['id']}")])
+                                          callback_data=f"edit_prod:{p['id']}:s")])
     rows.append([InlineKeyboardButton(text=get_text("btn_back", lang),
                                       callback_data="seller:my_products")])
-    await message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
-                         parse_mode="HTML")
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@router.callback_query(F.data == "seller:find_again")
+async def find_product_again(callback: CallbackQuery, state: FSMContext):
+    """⬅️ from a product opened from search: the same results again (fresh
+    prices and names), for the same query."""
+    if callback.from_user.id not in ADMIN_IDS:
+        await callback.answer("🚫", show_alert=True)
+        return
+    query = (await state.get_data()).get("edit_search")
+    if not query:
+        await find_product_start(callback, state)
+        return
+    lang = await get_user_language(callback.from_user.id)
+    results = await admin_search_products(query)
+    if results:
+        text, kb = _search_view(results, lang)
+    else:
+        text = get_text("find_product_none", lang, query=html.escape(query))
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+            text=get_text("btn_find_product", lang), callback_data="seller:find_prod")]])
+    await _send_with_optional_photo(callback.message, text, kb, None)
+    await callback.answer()
 
 
 async def _build_my_products_view(user_id: int, lang: str, page: int = 0):
@@ -672,12 +702,100 @@ async def _build_my_products_view(user_id: int, lang: str, page: int = 0):
     return text, InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
+# Where a product's edit menu was opened from — kept across the edit's
+# state.clear() so the next screen and its ⬅️ know the way back.
+NAV_KEYS = ("edit_page", "edit_origin", "edit_search")
+
+
+def _edit_back_cb(product_id: int, nav: dict) -> str:
+    """⬅️ of the edit menu = one step back: the search results it came from,
+    else the product card on its My Products page."""
+    if nav.get("edit_origin") == "search" and nav.get("edit_search"):
+        return "seller:find_again"
+    try:
+        page = int(nav.get("edit_page") or 0)
+    except (TypeError, ValueError):
+        page = 0
+    return f"view_prod:{product_id}:{page}"
+
+
+def _edit_menu_keyboard(product_id: int, lang: str, back_cb: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text=get_text("btn_edit_name", lang), callback_data=f"editf:name:{product_id}"),
+            InlineKeyboardButton(text=get_text("btn_edit_price", lang), callback_data=f"editf:price:{product_id}"),
+        ],
+        [
+            InlineKeyboardButton(text=get_text("btn_edit_desc", lang), callback_data=f"editf:description:{product_id}"),
+            InlineKeyboardButton(text=get_text("btn_edit_quantity", lang), callback_data=f"editf:quantity:{product_id}"),
+        ],
+        # The Russian pair is entered by hand here. Editing the uz name or
+        # description auto-translates into these, which is fine as a starting
+        # point but is exactly what someone wants to override — until now
+        # there was nowhere to do it, in the bot or on the website.
+        [
+            InlineKeyboardButton(text=get_text("btn_edit_name_ru", lang), callback_data=f"editf:name_ru:{product_id}"),
+            InlineKeyboardButton(text=get_text("btn_edit_desc_ru", lang), callback_data=f"editf:description_ru:{product_id}"),
+        ],
+        # 🧾 Tarkibi — shown on the bot card and the site (2026-10-28).
+        [
+            InlineKeyboardButton(text=get_text("btn_edit_composition", lang), callback_data=f"editf:composition:{product_id}"),
+            InlineKeyboardButton(text=get_text("btn_edit_composition_ru", lang), callback_data=f"editf:composition_ru:{product_id}"),
+        ],
+        [
+            InlineKeyboardButton(text=get_text("btn_edit_photo", lang), callback_data=f"editf:photo_id:{product_id}"),
+            InlineKeyboardButton(text=get_text("btn_edit_media", lang), callback_data=f"edit_media:{product_id}"),
+        ],
+        [
+            InlineKeyboardButton(text=get_text("btn_edit_discount", lang), callback_data=f"editf:discount_percent:{product_id}"),
+            InlineKeyboardButton(text=get_text("btn_edit_low_stock", lang), callback_data=f"editf:low_stock_threshold:{product_id}"),
+        ],
+        [
+            InlineKeyboardButton(text=get_text("btn_edit_cost_price", lang), callback_data=f"editf:cost_price:{product_id}"),
+            InlineKeyboardButton(text=get_text("btn_edit_b2b_price", lang), callback_data=f"editf:b2b_price:{product_id}"),
+        ],
+        [
+            InlineKeyboardButton(text=get_text("btn_edit_category", lang), callback_data=f"editf:category:{product_id}"),
+            InlineKeyboardButton(text=get_text("btn_edit_unit", lang), callback_data=f"editf:unit:{product_id}"),
+        ],
+        [
+            InlineKeyboardButton(text=get_text("btn_edit_b2b_only", lang), callback_data=f"editf:b2b_only:{product_id}"),
+        ],
+        [InlineKeyboardButton(text=get_text("btn_back", lang), callback_data=back_cb)],
+    ])
+
+
+def _edit_menu_text(product: dict, lang: str) -> str:
+    return get_text("edit_product_choose", lang, name=html.escape(product.get("name") or "", quote=False))
+
+
 async def send_my_products_after_edit(message: Message, user_id: int, lang: str,
                                        prefix: str | None = None,
-                                       page: int = 0) -> None:
-    """After-edit nav: render the My Products list directly as a NEW message.
-    `page` defaults to 0 but callers usually pass state['edit_page'] so the
-    seller is returned to whichever page they were browsing."""
+                                       page: int = 0, product_id: int | None = None,
+                                       nav: dict | None = None, state: FSMContext | None = None) -> None:
+    """After an edit — a NEW message (the admin's typed value stays in the chat).
+
+    With product_id: the same product's edit menu again, «✅ yangilandi» on
+    top, so the next field is one tap away; its ⬅️ is one step back — the
+    search results or the My Products page it came from (owner, 2026-12-08:
+    "yana boshiga qaytib qolmasin huddi usha joyga yoki undan bitta avvalgi
+    holatga qaytsin"). The way back (NAV_KEYS) is put back into the state the
+    handler just cleared. Without a product (deleted) — the My Products list
+    at `page`."""
+    nav = {k: v for k, v in (nav or {}).items() if k in NAV_KEYS}
+    if state is not None and nav:
+        try:
+            await state.update_data(**nav)
+        except Exception:
+            logging.getLogger(__name__).debug("edit nav not kept", exc_info=True)
+    product = await get_product(product_id) if product_id else None
+    if product:
+        text = _edit_menu_text(product, lang)
+        if prefix:
+            text = f"{prefix}\n\n{text}"
+        kb = _edit_menu_keyboard(product_id, lang, _edit_back_cb(product_id, nav or {"edit_page": page}))
+        await send_product_message(message.bot, message.chat.id, {"photo_id": product_photo(product)}, text, kb)
+        return
     text, kb = await _build_my_products_view(user_id, lang, page=page)
     if prefix:
         text = f"{prefix}\n\n{text}"
@@ -743,8 +861,11 @@ async def view_product(callback: CallbackQuery):
 
 @router.callback_query(F.data.startswith("edit_prod:"))
 async def start_edit_product(callback: CallbackQuery, state: FSMContext):
-    """Show edit options for a product"""
-    product_id, page = _parse_id_page(callback.data)
+    """Show edit options for a product. `edit_prod:ID:PAGE` — from the My
+    Products list, `edit_prod:ID:s` — from search, `edit_prod:ID` (⬅️ from
+    media) — keeps whatever it was opened from."""
+    parts = callback.data.split(":")
+    product_id = int(parts[1])
     lang = await get_user_language(callback.from_user.id)
 
     product = await get_product(product_id)
@@ -753,59 +874,22 @@ async def start_edit_product(callback: CallbackQuery, state: FSMContext):
         await callback.answer("❌", show_alert=True)
         return
 
-    # Stash the originating page so all nested edit handlers (including the
-    # ones triggered by text input later) can put the seller back where they
-    # were browsing.
-    await state.update_data(edit_page=page)
-
-    from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text=get_text("btn_edit_name", lang), callback_data=f"editf:name:{product_id}"),
-            InlineKeyboardButton(text=get_text("btn_edit_price", lang), callback_data=f"editf:price:{product_id}"),
-        ],
-        [
-            InlineKeyboardButton(text=get_text("btn_edit_desc", lang), callback_data=f"editf:description:{product_id}"),
-            InlineKeyboardButton(text=get_text("btn_edit_quantity", lang), callback_data=f"editf:quantity:{product_id}"),
-        ],
-        # The Russian pair is entered by hand here. Editing the uz name or
-        # description auto-translates into these, which is fine as a starting
-        # point but is exactly what someone wants to override — until now
-        # there was nowhere to do it, in the bot or on the website.
-        [
-            InlineKeyboardButton(text=get_text("btn_edit_name_ru", lang), callback_data=f"editf:name_ru:{product_id}"),
-            InlineKeyboardButton(text=get_text("btn_edit_desc_ru", lang), callback_data=f"editf:description_ru:{product_id}"),
-        ],
-        # 🧾 Tarkibi — shown on the bot card and the site (2026-10-28).
-        [
-            InlineKeyboardButton(text=get_text("btn_edit_composition", lang), callback_data=f"editf:composition:{product_id}"),
-            InlineKeyboardButton(text=get_text("btn_edit_composition_ru", lang), callback_data=f"editf:composition_ru:{product_id}"),
-        ],
-        [
-            InlineKeyboardButton(text=get_text("btn_edit_photo", lang), callback_data=f"editf:photo_id:{product_id}"),
-            InlineKeyboardButton(text=get_text("btn_edit_media", lang), callback_data=f"edit_media:{product_id}"),
-        ],
-        [
-            InlineKeyboardButton(text=get_text("btn_edit_discount", lang), callback_data=f"editf:discount_percent:{product_id}"),
-            InlineKeyboardButton(text=get_text("btn_edit_low_stock", lang), callback_data=f"editf:low_stock_threshold:{product_id}"),
-        ],
-        [
-            InlineKeyboardButton(text=get_text("btn_edit_cost_price", lang), callback_data=f"editf:cost_price:{product_id}"),
-            InlineKeyboardButton(text=get_text("btn_edit_b2b_price", lang), callback_data=f"editf:b2b_price:{product_id}"),
-        ],
-        [
-            InlineKeyboardButton(text=get_text("btn_edit_category", lang), callback_data=f"editf:category:{product_id}"),
-            InlineKeyboardButton(text=get_text("btn_edit_unit", lang), callback_data=f"editf:unit:{product_id}"),
-        ],
-        [
-            InlineKeyboardButton(text=get_text("btn_edit_b2b_only", lang), callback_data=f"editf:b2b_only:{product_id}"),
-        ],
-        [InlineKeyboardButton(text=get_text("btn_back", lang), callback_data=f"view_prod:{product_id}")],
-    ])
+    # Stash where it was opened from so all nested edit handlers (including
+    # the ones triggered by text input later) can put the seller back there.
+    if len(parts) > 2 and parts[2] == "s":
+        await state.update_data(edit_origin="search")
+    elif len(parts) > 2:
+        try:
+            page = int(parts[2])
+        except ValueError:
+            page = 0
+        await state.update_data(edit_origin="list", edit_page=page)
+    nav = await state.get_data()
+    keyboard = _edit_menu_keyboard(product_id, lang, _edit_back_cb(product_id, nav))
 
     await _send_with_optional_photo(
         callback.message,
-        get_text("edit_product_choose", lang, name=product["name"]),
+        _edit_menu_text(product, lang),
         keyboard,
         product_photo(product),
     )
@@ -930,6 +1014,7 @@ async def process_edit_category(callback: CallbackQuery, state: FSMContext):
         callback.message, callback.from_user.id, lang,
         prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
         page=data.get("edit_page", 0),
+        product_id=product_id, nav=data, state=state,
     )
     await callback.answer()
 
@@ -968,6 +1053,7 @@ async def process_edit_unit(callback: CallbackQuery, state: FSMContext):
         callback.message, callback.from_user.id, lang,
         prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
         page=data.get("edit_page", 0),
+        product_id=product_id, nav=data, state=state,
     )
     await callback.answer()
 
@@ -1003,6 +1089,7 @@ async def process_edit_saletype(callback: CallbackQuery, state: FSMContext):
         callback.message, callback.from_user.id, lang,
         prefix=note,
         page=data.get("edit_page", 0),
+        product_id=product_id, nav=data, state=state,
     )
     await callback.answer()
 
@@ -1051,6 +1138,7 @@ async def process_edit_value(message: Message, state: FSMContext):
             message, message.from_user.id, lang,
             prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
             page=data.get("edit_page", 0),
+            product_id=product_id, nav=data, state=state,
         )
         return
 
@@ -1069,6 +1157,7 @@ async def process_edit_value(message: Message, state: FSMContext):
             message, message.from_user.id, lang,
             prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
             page=data.get("edit_page", 0),
+            product_id=product_id, nav=data, state=state,
         )
         return
 
@@ -1091,6 +1180,7 @@ async def process_edit_value(message: Message, state: FSMContext):
             message, message.from_user.id, lang,
             prefix=get_text("composition_saved", lang),
             page=data.get("edit_page", 0),
+            product_id=product_id, nav=data, state=state,
         )
         return
 
@@ -1111,6 +1201,7 @@ async def process_edit_value(message: Message, state: FSMContext):
             message, message.from_user.id, lang,
             prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
             page=data.get("edit_page", 0),
+            product_id=product_id, nav=data, state=state,
         )
             return
 
@@ -1144,6 +1235,7 @@ async def process_edit_value(message: Message, state: FSMContext):
             message, message.from_user.id, lang,
             prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
             page=data.get("edit_page", 0),
+            product_id=product_id, nav=data, state=state,
         )
 
 
@@ -1176,6 +1268,7 @@ async def process_discount_days(message: Message, state: FSMContext):
             message, message.from_user.id, lang,
             prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
             page=data.get("edit_page", 0),
+            product_id=product_id, nav=data, state=state,
         )
 
 
@@ -1194,6 +1287,7 @@ async def process_edit_photo(message: Message, state: FSMContext):
             message, message.from_user.id, lang,
             prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
             page=data.get("edit_page", 0),
+            product_id=product_id, nav=data, state=state,
         )
 
 
@@ -1212,6 +1306,7 @@ async def process_edit_photo_as_doc(message: Message, state: FSMContext, bot: Bo
             message, message.from_user.id, lang,
             prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
             page=data.get("edit_page", 0),
+            product_id=product_id, nav=data, state=state,
         )
 
 
@@ -1314,11 +1409,13 @@ async def finish_edit_extra_media(message: Message, state: FSMContext):
     """Finish adding extra media"""
     data = await state.get_data()
     lang = data.get("lang", "uz")
+    product_id = data.get("edit_product_id")
     await state.clear()
     await send_my_products_after_edit(
             message, message.from_user.id, lang,
             prefix=("✅ Mahsulot yangilandi" if lang == "uz" else "✅ Товар обновлён"),
             page=data.get("edit_page", 0),
+            product_id=product_id, nav=data, state=state,
         )
 
 
