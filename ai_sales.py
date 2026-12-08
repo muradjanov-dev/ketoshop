@@ -1747,6 +1747,7 @@ def _sales_rules() -> str:
         "gapga ham javob ber.\n"
         "- " + price_order.RULE + "\n"
         "- " + __import__("referral_program").ai_rule() + "\n"
+        "- " + __import__("system_guide").RULE + "\n"
         "- O'YINLAR bizniki: saytdagi «Bilim o'yinlari» bo'limi (jumboq, hikoya, xarita va boshqalar; natijaga "
         "Keto beriladi). 'O'yin ochilmayapti', 'o'ynashga bermayapsiz' — rad etma: saytni yopib qayta ochib "
         "ko'rishni taklif qil, bo'lmasa raqamimizni ber.\n"
@@ -1997,6 +1998,7 @@ _TOOL_SPECS = [
             "additionalProperties": False,
         },
     },
+    __import__("system_guide").TOOL_SPEC,      # tizim haqida bilim (egasi, 2026-12-08)
     {
         "name": "buyurtma_kartasi",
         "description": "Buyurtma kartasini ochadi — tugmali checkout ning tasdiq ekrani: "
@@ -3298,6 +3300,9 @@ async def _run_tool(bot: Bot, message: Message, name: str, args: dict) -> str:
         return await _tool_card(message, args)
     if name == "buyurtma_holati":
         return await _tool_order_status(user_id, args, bot, message)
+    if name == "tizim_haqida":
+        import system_guide
+        return system_guide.answer(args.get("mavzu"))
     if name == "buyurtmalar_tarixi":
         import order_history
         return order_history.history_text(await order_history.orders_for(user_id), args.get("davr"))
