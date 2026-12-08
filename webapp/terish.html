@@ -3,260 +3,452 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>🧺 Terish varag'i — Keto shop</title>
+<title>🧺 Terish paneli — Keto shop</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
+  /* Terish paneli (egasi, 2026-12-08: "kuryer panelga o'xshatib bu uchun ham
+     panel qilib berasanmi huddi javondek tushunarli qilib"). Ranglar kuryer
+     doskasidan (admin.html .kb-*): har bo'lim — bitta javon ustuni. */
   :root{
-    --bg:#F6F3EC; --surface:#FFFFFF; --surface-2:#FBF9F4; --line:#E6E0D3; --ink:#23201A; --ink-2:#5E584B; --ink-3:#8E8676;
-    --accent:#2F7D4F; --accent-wash:#E3F1E8; --amber:#B7791F; --amber-wash:#FBF0DC; --red:#B4412F; --blue:#2F62A8; --blue-wash:#E5EEF9;
-    --done:#A8A293;
+    --bg:#13110C; --panel:#1E1A13; --line:#3B3524; --chip-bg:#2A2419; --shadow:0 6px 18px -10px rgba(0,0,0,.6);
+    --ink:#D8D2C3; --ink-2:#ACA491; --ink-3:#827B68;
+    --amber:#E0AA55; --amber-wash:#3A2E12; --blue:#6FA8D6; --blue-wash:#1B2A38; --violet:#A98BD6; --violet-wash:#2A2138;
+    --accent:#E48A3D; --accent-wash:#3A2A16; --green:#8BAE5B; --green-wash:#26301A; --red:#E8746B; --red-wash:#3A1E1B;
+    --col-bg:#1B1811; --card-bg:#272117; --card-line:#3B3524;
+    --wood:#7A5A35; --wood-2:#5A4126; --wood-hi:#9C7547;
   }
-  @media (prefers-color-scheme:dark){:root{
-    --bg:#14130F; --surface:#1E1C17; --surface-2:#25221C; --line:#37332A; --ink:#ECE7DA; --ink-2:#B9B2A2; --ink-3:#8B8474;
-    --accent:#5DBB84; --accent-wash:#1F3328; --amber:#E0A84A; --amber-wash:#3A2F1C; --red:#E07A66; --blue:#7FA8E6; --blue-wash:#1E2A3B; --done:#6E685B;
-  }}
+  [data-theme="light"]{
+    --bg:#F4F1EA; --panel:#FFFFFF; --line:#E2DBCC; --chip-bg:#EAE4D7; --shadow:0 6px 18px -12px rgba(60,45,20,.35);
+    --ink:#2A251C; --ink-2:#5F584A; --ink-3:#8C8473;
+    --amber:#C9932E; --amber-wash:#FBF1DE; --blue:#3C73A8; --blue-wash:#E8F1F9; --violet:#7B5CB8; --violet-wash:#F0EBFA;
+    --accent:#C05A24; --accent-wash:#FBEDE2; --green:#5F7E33; --green-wash:#EDF2DE; --red:#B3261E; --red-wash:#FBEAE8;
+    --col-bg:#EFEBE0; --card-bg:#FFFFFF; --card-line:#E5DFD2;
+    --wood:#B58A58; --wood-2:#8E6A40; --wood-hi:#D2A974;
+  }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
-       -webkit-text-size-adjust:100%;padding-bottom:max(24px,env(safe-area-inset-bottom))}
-  header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 14px 10px}
-  .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  h1{font-size:19px;margin:0;letter-spacing:-.2px}
-  .meta{color:var(--ink-3);font-size:12.5px}
+  html,body{margin:0;background:var(--bg);color:var(--ink)}
+  body{font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%;
+       padding:10px 12px max(16px,env(safe-area-inset-bottom))}
+  button{font:inherit;cursor:pointer;color:inherit}
+  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .title{display:flex;align-items:center;gap:8px;margin-right:4px}
+  .title .logo{width:34px;height:34px;border-radius:11px;background:var(--accent-wash);display:grid;place-items:center;font-size:18px}
+  .title h1{font-size:17px;margin:0;font-weight:800;letter-spacing:-.01em}
+  .title .upd{font-size:11px;color:var(--ink-3);font-weight:700}
+  .stat{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+        padding:6px 12px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--tone,var(--accent))}
+  .stat .ic{font-size:16px}
+  .stat .lab{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);font-weight:800}
+  .stat .val{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
+  .seg{display:inline-flex;gap:3px;background:var(--chip-bg);padding:3px;border-radius:11px}
+  .seg button{border:0;background:transparent;color:var(--ink-2);font-weight:700;font-size:13px;padding:7px 13px;border-radius:9px;white-space:nowrap}
+  .seg button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+  .btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:7px 11px;font-weight:700;font-size:13px;
+       display:inline-flex;align-items:center;gap:6px}
+  .btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+  .tog{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--ink-2);cursor:pointer}
+  .live{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--ink-2);background:var(--chip-bg);
+        border-radius:20px;padding:6px 12px}
+  .live .dot{width:7px;height:7px;border-radius:50%;background:var(--ink-3)}
+  .live.on .dot{background:var(--green);animation:pulse 2.4s ease-out infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(139,174,91,.55)}70%{box-shadow:0 0 0 7px rgba(139,174,91,0)}100%{box-shadow:0 0 0 0 rgba(139,174,91,0)}}
   .sp{flex:1}
-  button,.btn{font:inherit;font-size:13.5px;font-weight:650;border:1px solid var(--line);background:var(--surface);color:var(--ink);
-      border-radius:10px;padding:7px 11px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
-  button:active{transform:translateY(1px)}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  label.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);cursor:pointer}
-  .tabs{display:flex;gap:6px;margin-top:10px}
-  .tabs button{flex:1;justify-content:center;padding:9px 8px}
-  .tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-  .progress{height:6px;border-radius:6px;background:var(--line);margin-top:10px;overflow:hidden}
-  .progress i{display:block;height:100%;background:var(--accent);width:0;transition:width .25s}
-  .progress-lab{font-size:12px;color:var(--ink-2);margin-top:4px;display:flex;justify-content:space-between}
-  main{padding:12px 14px;max-width:880px;margin:0 auto}
-  .note{background:var(--amber-wash);color:var(--ink);border-radius:12px;padding:9px 12px;margin-bottom:12px;font-size:13.5px}
-  .cat{font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--ink-3);margin:18px 2px 7px}
-  .fam{background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
-  .fam-h{display:flex;align-items:baseline;gap:8px;padding:10px 13px 6px}
-  .fam-h b{font-size:16.5px}
-  .fam-h span{color:var(--ink-3);font-size:12.5px}
-  .var{display:grid;grid-template-columns:30px 1fr auto;gap:4px 10px;align-items:start;padding:9px 13px;border-top:1px dashed var(--line);cursor:pointer;
-       -webkit-tap-highlight-color:transparent}
-  .var:first-of-type{border-top:0}
-  .box{width:26px;height:26px;border:2px solid var(--ink-3);border-radius:8px;display:grid;place-items:center;font-size:16px;margin-top:1px;color:#fff}
-  .var.done .box{background:var(--accent);border-color:var(--accent)}
-  .vname{font-weight:650}
-  .vqty{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .vqty small{font-size:12px;font-weight:600;color:var(--ink-3)}
-  .chips{grid-column:2 / 4;display:flex;flex-wrap:wrap;gap:5px}
-  .chip{font-size:13px;font-weight:700;background:var(--blue-wash);color:var(--blue);border-radius:7px;padding:2px 7px;font-variant-numeric:tabular-nums}
-  .chip em{font-style:normal;color:var(--ink);margin-left:3px}
+  .hl-banner{display:none;align-items:center;gap:10px;background:var(--blue-wash);color:var(--ink);border:1px solid var(--blue);
+             border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:700}
+  .hl-banner.on{display:flex}
+  .note{background:var(--amber-wash);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-weight:600}
+
+  /* ── column tabs ── */
+  .nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+  .nav::-webkit-scrollbar{display:none}
+  .nav button{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:5px 11px;
+              font-size:12.5px;font-weight:700;color:var(--ink-2);white-space:nowrap}
+  .nav button b{color:var(--tone);margin-left:5px}
+  .nav button.done b{color:var(--green)}
+
+  /* ── 🗄 JAVONLAR: one column per bo'lim ── */
+  .shelves{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px;align-items:flex-start;
+           overscroll-behavior-x:contain}
+  .col{flex:0 0 330px;scroll-snap-align:start;background:var(--col-bg);border:1px solid var(--line);border-radius:18px;
+       position:relative;overflow:hidden;max-height:calc(100vh - 150px);display:flex;flex-direction:column}
+  @media (max-width:700px){.col{flex-basis:calc(100vw - 40px)}}
+  .col::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--tone),transparent 85%)}
+  .col.done{border-color:var(--green)}
+  .col-h{display:flex;align-items:center;gap:9px;padding:13px 13px 10px;
+         background:linear-gradient(180deg,var(--tone-wash) 0%,var(--col-bg) 90%)}
+  .col-h .ic{width:30px;height:30px;border-radius:10px;background:var(--tone-wash);display:grid;place-items:center;font-size:15px;flex:0 0 auto}
+  .col-h h3{margin:0;font-size:13.5px;font-weight:800;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .count{font-size:12px;font-weight:800;color:var(--tone);background:var(--tone-wash);border-radius:20px;padding:3px 9px;
+         font-variant-numeric:tabular-nums;white-space:nowrap}
+  .col.done .count{color:var(--green);background:var(--green-wash)}
+  .col-b{overflow-y:auto;padding:4px 10px 14px;scrollbar-width:thin}
+  .tone-amber{--tone:var(--amber);--tone-wash:var(--amber-wash)}
+  .tone-blue{--tone:var(--blue);--tone-wash:var(--blue-wash)}
+  .tone-violet{--tone:var(--violet);--tone-wash:var(--violet-wash)}
+  .tone-accent{--tone:var(--accent);--tone-wash:var(--accent-wash)}
+  .tone-green{--tone:var(--green);--tone-wash:var(--green-wash)}
+  .tone-red{--tone:var(--red);--tone-wash:var(--red-wash)}
+
+  /* a shelf: the product family, its sizes standing on a wooden plank */
+  .shelf{margin-top:12px}
+  .shelf-h{display:flex;align-items:baseline;gap:7px;padding:0 3px 6px}
+  .shelf-h b{font-size:14.5px;font-weight:800}
+  .shelf-h span{font-size:11.5px;color:var(--ink-3);font-weight:700}
+  .shelf-items{display:flex;flex-direction:column;gap:7px;padding:0 4px 8px}
+  .plank{height:9px;border-radius:3px;background:linear-gradient(180deg,var(--wood-hi) 0,var(--wood) 35%,var(--wood-2) 100%);
+         box-shadow:0 6px 10px -6px rgba(0,0,0,.7)}
+  .jar{background:var(--card-bg);border:1px solid var(--card-line);border-radius:12px;padding:9px 10px 9px 11px;position:relative;
+       cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .2s,transform .12s,border-color .2s}
+  .jar:active{transform:scale(.985)}
+  .jar-top{display:flex;align-items:flex-start;gap:9px}
+  .tick{width:24px;height:24px;flex:0 0 auto;border:2px solid var(--ink-3);border-radius:8px;display:grid;place-items:center;
+        font-size:14px;font-weight:900;color:#fff;margin-top:1px}
+  .jar .nm{flex:1;min-width:0;font-weight:700;font-size:13.5px;line-height:1.3}
+  .qty{flex:0 0 auto;font-size:19px;font-weight:900;color:var(--tone);font-variant-numeric:tabular-nums;line-height:1}
+  .qty small{font-size:11px;font-weight:700;color:var(--ink-3);margin-left:2px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 0 33px}
+  .chip{border:0;font-size:12.5px;font-weight:800;background:var(--blue-wash);color:var(--blue);border-radius:7px;padding:2px 7px;
+        font-variant-numeric:tabular-nums}
+  .chip i{font-style:normal;color:var(--ink);margin-left:3px}
   .chip.new{background:var(--amber-wash);color:var(--amber)}
-  .chip.set{outline:1px dashed var(--blue)}
-  .var.done .vname,.var.done .vqty{color:var(--done);text-decoration:line-through}
-  .var.done .chip{opacity:.55}
-  .more{grid-column:2 / 4;font-size:12.5px;color:var(--amber);font-weight:700}
-  .ord{background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:10px 13px}
-  .ord-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .ord-h b{font-size:17px}
-  .tag{font-size:12px;font-weight:700;border-radius:7px;padding:2px 7px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
-  .tag.gift{background:var(--amber-wash);border-color:transparent;color:var(--amber)}
-  .ln{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed var(--line);cursor:pointer}
-  .ln:first-of-type{border-top:0}
-  .ln .box{width:22px;height:22px;font-size:13px}
-  .ln.done .box{background:var(--accent);border-color:var(--accent)}
-  .ln.done .t{color:var(--done);text-decoration:line-through}
-  .ln .q{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
-  .ln .s{font-size:12px;color:var(--ink-3)}
-  .ord-f{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px}
-  .ord.packed{border-color:var(--accent);background:linear-gradient(0deg,var(--accent-wash),var(--surface) 60%)}
-  .empty{text-align:center;color:var(--ink-3);padding:50px 10px}
+  .chip.set{box-shadow:inset 0 0 0 1px var(--blue)}
+  .chip.hl{background:var(--blue);color:#fff}
+  .chip.hl i{color:#fff}
+  .jar.done{opacity:.45}
+  .jar.done .tick{background:var(--green);border-color:var(--green)}
+  .jar.done .nm{text-decoration:line-through}
+  .jar.dim{opacity:.25}
+  .jar.hl{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-wash)}
+  .jar.flash{animation:flash .9s ease-out}
+  @keyframes flash{0%{box-shadow:0 0 0 3px var(--green)}100%{box-shadow:0 0 0 0 transparent}}
+  .more{margin:6px 0 0 33px;font-size:11.5px;color:var(--amber);font-weight:800}
+
+  /* ── 📦 QUTILAR: one box per order ── */
+  .boxes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+  .box{background:var(--card-bg);border:1px solid var(--card-line);border-radius:14px;padding:0 0 10px;cursor:pointer;position:relative;
+       overflow:hidden;text-align:left;box-shadow:var(--shadow)}
+  .box .lid{height:10px;background:repeating-linear-gradient(90deg,var(--wood) 0 14px,var(--wood-2) 14px 16px)}
+  .box.part .lid{background:var(--amber)}
+  .box.full .lid{background:var(--green)}
+  .box .in{padding:9px 11px 0}
+  .box .id{font-size:19px;font-weight:900;font-variant-numeric:tabular-nums}
+  .box .dl{font-size:11.5px;color:var(--ink-3);font-weight:700;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .box .prog{height:6px;background:var(--chip-bg);border-radius:6px;margin-top:9px;overflow:hidden}
+  .box .prog i{display:block;height:100%;background:var(--amber)}
+  .box.full .prog i{background:var(--green)}
+  .box .pc{display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;color:var(--ink-2);margin-top:4px}
+  .box .badges{position:absolute;right:9px;top:16px;display:flex;gap:3px;font-size:14px}
+  .box.full{border-color:var(--green)}
+
+  /* the box's sheet */
+  .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:20}
+  .sheet-bg.on{display:flex}
+  .sheet{background:var(--panel);width:min(560px,100%);max-height:86vh;border-radius:18px 18px 0 0;display:flex;flex-direction:column;
+         padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  .sheet-h{display:flex;align-items:center;gap:9px;padding:14px 16px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .sheet-h b{font-size:19px}
+  .sheet-b{overflow-y:auto;padding:4px 16px}
+  .ln{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);cursor:pointer}
+  .ln .tick{width:22px;height:22px}
+  .ln.done .tick{background:var(--green);border-color:var(--green)}
+  .ln.done .t{opacity:.5;text-decoration:line-through}
+  .ln .t{flex:1;font-weight:600}
+  .ln .s{display:block;font-size:11.5px;color:var(--ink-3);font-weight:600}
+  .ln .q{font-weight:900;font-variant-numeric:tabular-nums;color:var(--accent)}
+  .sheet-f{display:flex;gap:8px;padding:12px 16px 0}
+  .sheet-f .btn{flex:1;justify-content:center;padding:11px}
+  .tag{font-size:11.5px;font-weight:800;border-radius:7px;padding:2px 7px;background:var(--chip-bg);color:var(--ink-2)}
+  .tag.gift{background:var(--amber-wash);color:var(--amber)}
+  .empty{text-align:center;color:var(--ink-3);padding:60px 10px;font-weight:700}
   .err{color:var(--red)}
   #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;
-         font-size:13.5px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+         font-size:13.5px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90vw}
   #toast.on{opacity:1}
   @media print{
-    header .tabs,header button,header label,.progress,.progress-lab,#toast,.ord-f button{display:none!important}
-    header{position:static;border:0}
-    body{background:#fff;color:#000;font-size:12px}
-    .fam,.ord{break-inside:avoid;border-color:#999}
-    .box{border-color:#000}
-    .chip{background:none;color:#000;border:1px solid #999}
+    body{background:#fff;color:#000}
+    .bar .seg,.bar .btn,.bar .tog,.bar .live,.nav,#toast,.hl-banner{display:none!important}
+    .shelves{display:block;overflow:visible}
+    .col{max-height:none;margin-bottom:12px;break-inside:avoid;border-color:#999}
+    .col-b{overflow:visible}
+    .jar{break-inside:avoid;border-color:#999}
   }
 </style>
 </head>
 <body>
-<header>
-  <div class="top">
-    <h1>🧺 Terish varag'i</h1>
-    <span class="meta" id="meta">yuklanmoqda…</span>
-    <span class="sp"></span>
-    <label class="chk" title="Hali qabul qilinmagan (kutilayotgan) buyurtmalar ham qo'shilsin"><input type="checkbox" id="withNew"> Yangilar ham</label>
-    <button type="button" id="reload">↻</button>
-    <button type="button" id="print">🖨</button>
+<div class="bar">
+  <div class="title"><div class="logo">🧺</div><div><h1>Terish paneli</h1><div class="upd" id="upd">yuklanmoqda…</div></div></div>
+  <div class="stat" style="--tone:var(--blue)"><span class="ic">📦</span><div><div class="lab">Buyurtmalar</div><div class="val" id="sOrders">—</div></div></div>
+  <div class="stat" style="--tone:var(--accent)"><span class="ic">🧺</span><div><div class="lab">Terildi</div><div class="val" id="sPicked">—</div></div></div>
+  <div class="stat" style="--tone:var(--green)"><span class="ic">✅</span><div><div class="lab">To'la qutilar</div><div class="val" id="sBoxes">—</div></div></div>
+  <span class="sp"></span>
+  <div class="seg" id="views">
+    <button type="button" data-view="shelf" class="on">🗄 Javonlar</button>
+    <button type="button" data-view="box">📦 Qutilar</button>
   </div>
-  <div class="tabs">
-    <button type="button" data-tab="pick" class="on">1 · Mahsulot bo'yicha terish</button>
-    <button type="button" data-tab="pack">2 · Buyurtmalarga ajratish</button>
-  </div>
-  <div class="progress"><i id="bar"></i></div>
-  <div class="progress-lab"><span id="barLab"></span><button type="button" id="clear" style="padding:2px 8px;font-size:12px">Belgilarni tozalash</button></div>
-</header>
-<main id="main"><div class="empty">Yuklanmoqda…</div></main>
+  <span class="live" id="live" title="Belgilar hamma telefonda bir xil — har 3 soniyada yangilanadi"><span class="dot"></span>Jonli</span>
+  <label class="tog" title="Hali qabul qilinmagan buyurtmalar ham qo'shilsin"><input type="checkbox" id="withNew"> Yangilar ham</label>
+  <button class="btn" type="button" id="reload">↻</button>
+  <button class="btn" type="button" id="print">🖨</button>
+  <button class="btn" type="button" id="clear" title="Shu ko'rinishdagi belgilarni hammada tozalash">🧹</button>
+</div>
+<div class="hl-banner" id="hl"></div>
+<div id="top"></div>
+<div class="nav" id="nav"></div>
+<div id="main"><div class="empty">Yuklanmoqda…</div></div>
+
+<div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet"></div></div>
 <div id="toast"></div>
 <script>
-/* Egasi, 2026-12-08: "mahsulot bo'yicha yo'l yo'lakay terib ketadigan qilamiz ...
-   bir xil mahsulotlarni alohida ko'rsatadi lekin yonida qaysi buyurtma raqamiga
-   tegishli ekani ko'rinib turadi". Data: GET /admin/api/picking (picking.py). */
+/* Data: GET /admin/api/picking (picking.py). 🗄 Javonlar — mahsulot bo'yicha
+   terish, har bo'lim bitta javon; 📦 Qutilar — har buyurtma bitta quti.
+   Belgilar bazada (picking_marks): bir necha kishi birga ishlaydi, hamma bir
+   xil ko'radi — /admin/api/picking/marks har 3 soniyada. */
 const tg=window.Telegram&&window.Telegram.WebApp;
 if(tg){try{tg.ready();tg.expand();}catch(e){}}
+try{
+  const light=tg&&tg.colorScheme?tg.colorScheme==='light':matchMedia('(prefers-color-scheme: light)').matches;
+  if(light)document.documentElement.dataset.theme='light';
+}catch(e){}
 const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const STORE='ketoshop_terish_v1';
-let DATA=null, TAB=location.hash==='#pack'?'pack':'pick';   // #pack — 2-bosqichdan ochish
-document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab===TAB));
-let MARK={picked:{},packed:{}};
-try{MARK=Object.assign(MARK,JSON.parse(localStorage.getItem(STORE)||'{}'));}catch(e){}
-try{$('#withNew').checked=localStorage.getItem(STORE+'_new')==='1';}catch(e){}
-function save(){try{localStorage.setItem(STORE,JSON.stringify(MARK));}catch(e){}}
+const TONES=['amber','blue','violet','accent','green'];
+const POLL_MS=3000, RELOAD_MS=30000;
+let DATA=null, VIEW=location.hash==='#qutilar'?'box':'shelf', HL=null, OPEN=null;
+let MARKS={pick:new Set(),pack:new Set()}, MARK_SIG='', WRITING=0, FLASH=new Set();
+try{$('#withNew').checked=localStorage.getItem('ketoshop_terish_new')==='1';}catch(e){}
+const pk=(key,oid)=>key+'|'+oid;
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),2600);}
+function haptic(){if(tg&&tg.HapticFeedback)try{tg.HapticFeedback.impactOccurred('light');}catch(e){}}
 
 async function api(path,opts={}){
-  if(window.TERISH_PREVIEW&&path.startsWith('/admin/api/picking'))return window.TERISH_PREVIEW;
+  if(window.TERISH_PREVIEW)return previewApi(path,opts);
   const headers={'Content-Type':'application/json'};
   if(tg&&tg.initData)headers['Authorization']='tma '+tg.initData;
   const r=await fetch(path,{headers,credentials:'same-origin',...opts});
   const data=await r.json().catch(()=>({}));
-  if(r.status===401||r.status===403)throw new Error('Ruxsat yo‘q: sahifani botdagi «🧺 Terish varag‘i» tugmasidan oching (yoki /admin ga kiring).');
+  if(r.status===401||r.status===403)throw new Error('Ruxsat yo‘q: panelni botdagi «🧺 Terish paneli» tugmasidan oching (yoki /admin ga kiring).');
   if(!r.ok)throw new Error(data.error||('HTTP '+r.status));
   return data;
 }
-
+// Namuna fayli (serversiz): belgilar faqat shu oynada.
+function previewApi(path,opts){
+  const P=window.TERISH_PREVIEW;
+  P.marks=P.marks||{pick:[],pack:[]};
+  if(path.startsWith('/admin/api/picking/marks')){
+    if(opts.method==='POST'){
+      const b=JSON.parse(opts.body), s=new Set(P.marks[b.kind]);
+      if(b.clear)s.clear();else for(const p of b.pairs){const k=pk(p.key,p.order_id);b.on?s.add(k):s.delete(k);}
+      P.marks[b.kind]=[...s];
+    }
+    return {marks:P.marks};
+  }
+  if(path.startsWith('/admin/api/courier/'))throw new Error('Namunada status o‘zgarmaydi');
+  return P;
+}
+function applyMarks(m){
+  if(!m)return false;
+  const sig=JSON.stringify(m);
+  if(sig===MARK_SIG)return false;
+  const before=MARKS.pick;
+  MARKS={pick:new Set(m.pick||[]),pack:new Set(m.pack||[])};
+  MARK_SIG=sig;
+  // Someone else ticked a jar — let it blink once so the change is noticed.
+  if(DATA)for(const v of variants())if(vDoneIn(v,MARKS.pick)&&!vDoneIn(v,before))FLASH.add(v.key);
+  return true;
+}
 async function load(){
   try{
     DATA=await api('/admin/api/picking'+($('#withNew').checked?'?new=1':''));
-    prune();render();
-  }catch(err){$('#main').innerHTML=`<div class="empty err">⚠️ ${esc(err.message)}</div>`;$('#meta').textContent='';}
+    applyMarks(DATA.marks);FLASH.clear();
+    if(HL&&!DATA.orders.some(o=>o.id===HL))HL=null;
+    live(true);render();
+  }catch(err){live(false);$('#main').innerHTML=`<div class="empty err">⚠️ ${esc(err.message)}</div>`;$('#upd').textContent='';}
 }
-// Marks of orders that are no longer on the sheet (packed, cancelled) go.
-function prune(){
-  const live=new Set(DATA.orders.map(o=>String(o.id)));
-  for(const m of [MARK.picked,MARK.packed])for(const k of Object.keys(m))if(!live.has(k.split('|')[1]))delete m[k];
-  save();
+async function poll(){
+  if(document.hidden||!DATA||WRITING)return;
+  try{const d=await api('/admin/api/picking/marks');live(true);if(!WRITING&&applyMarks(d.marks))render();}
+  catch(e){live(false);}
 }
-const pairKey=(key,oid)=>key+'|'+oid;
-function varState(v){
-  const left=v.orders.filter(o=>!MARK.picked[pairKey(v.key,o.id)]);
-  return {done:!left.length,left};
+function live(ok){$('#live').classList.toggle('on',!!ok);}
+async function setMarks(kind,pairs,on){
+  const s=MARKS[kind];
+  for(const p of pairs){const k=pk(p.key,p.order_id);on?s.add(k):s.delete(k);}
+  render();haptic();
+  WRITING++;
+  try{
+    const d=await api('/admin/api/picking/marks',{method:'POST',body:JSON.stringify({kind,pairs,on})});
+    WRITING--;if(!WRITING){applyMarks(d.marks);render();}
+  }catch(err){WRITING--;toast('⚠️ Saqlanmadi: '+err.message);MARK_SIG='';poll();}
 }
-function qtyLabel(v){return `×${v.qty_text}${v.unit?' <small>'+esc(v.unit)+'</small>':''}`;}
 
-function renderPick(){
-  const out=[];
-  if(DATA.mystery_gift_orders.length)
-    out.push(`<div class="note">🎁 <b>Sirli sovg‘a</b> qo‘shiladi: ${DATA.mystery_gift_orders.map(i=>'#'+i).join(', ')}</div>`);
-  let cat=null;
+/* ── state helpers ── */
+const variants=()=>DATA.groups.flatMap(f=>f.variants);
+const vDoneIn=(v,set)=>v.orders.every(o=>set.has(pk(v.key,o.id)));
+function vState(v){const left=v.orders.filter(o=>!MARKS.pick.has(pk(v.key,o.id)));return {done:!left.length,left};}
+function boxState(o){const n=o.lines.filter(l=>MARKS.pack.has(pk(l.key,o.id))).length;return {n,all:o.lines.length,full:o.lines.length>0&&n===o.lines.length};}
+const fmt=q=>Number.isInteger(q)?String(q):String(+(+q).toFixed(2));
+// «🥣 Keto unlar» → ['🥣','Keto unlar']
+function splitIcon(name){
+  const m=String(name||'').match(/^(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*)\s*(.*)$/u);
+  return m?[m[1],m[2]]:['🗄',String(name||'Boshqa')];
+}
+function columns(){
+  const cols=[];
   for(const f of DATA.groups){
-    if(f.category_name!==cat){cat=f.category_name;out.push(`<div class="cat">${esc(cat)}</div>`);}
-    out.push(`<section class="fam"><div class="fam-h"><b>${esc(f.family)}</b><span>${f.order_count} ta buyurtma</span></div>`);
-    for(const v of f.variants){
-      const st=varState(v), partial=!st.done&&st.left.length<v.orders.length;
-      const chips=v.orders.map(o=>{
-        const isNew=partial&&!MARK.picked[pairKey(v.key,o.id)];
-        return `<span class="chip${isNew?' new':''}${o.sets.length?' set':''}" title="${o.sets.length?'Set ichida: '+esc(o.sets.join(', ')):''}">#${o.id}${o.qty!==1?'<em>×'+esc(o.qty_text)+'</em>':''}</span>`;
-      }).join('');
-      out.push(`<div class="var${st.done?' done':''}" data-var="${esc(v.key)}">
-        <div class="box">${st.done?'✓':''}</div>
-        <div class="vname">${esc(v.name)}</div>
-        <div class="vqty">${qtyLabel(v)}</div>
-        <div class="chips">${chips}</div>
-        ${partial?`<div class="more">+ yana ${st.left.length} ta buyurtma qo‘shildi — sariqlari</div>`:''}
-      </div>`);
-    }
-    out.push('</section>');
+    let c=cols[cols.length-1];
+    if(!c||c.name!==f.category_name){c={name:f.category_name,families:[],gift:f.gift};cols.push(c);}
+    c.families.push(f);
   }
-  return out.join('')||'<div class="empty">Hozir teriladigan buyurtma yo‘q 🎉</div>';
+  cols.forEach((c,i)=>{c.tone=c.gift?'red':TONES[i%TONES.length];c.id='col'+i;
+    const vs=c.families.flatMap(f=>f.variants);c.total=vs.length;c.left=vs.filter(v=>!vState(v).done).length;});
+  return cols;
 }
 
-function renderPack(){
-  const out=[];
-  for(const o of DATA.orders){
-    const done=o.lines.filter(l=>MARK.packed[pairKey(l.key,o.id)]).length, all=o.lines.length;
-    const full=all&&done===all;
-    out.push(`<section class="ord${full?' packed':''}" data-order="${o.id}">
-      <div class="ord-h"><b>#${o.id}</b><span class="tag">${esc(o.delivery_label||o.delivery_method||'—')}</span>
-        ${o.status==='pending'?'<span class="tag">⏳ Qabul qilinmagan</span>':''}
-        ${o.mystery_gift?'<span class="tag gift">🎁 Sirli sovg‘a</span>':''}
-        <span class="sp"></span><span class="meta">${done}/${all}</span></div>
-      ${o.lines.map(l=>`<div class="ln${MARK.packed[pairKey(l.key,o.id)]?' done':''}" data-ln="${esc(l.key)}">
-          <div class="box">${MARK.packed[pairKey(l.key,o.id)]?'✓':''}</div>
-          <div><div class="t">${l.gift?'🎁 ':''}${esc(l.name)}</div>${l.set?`<div class="s">📦 ${esc(l.set)} ichidan</div>`:''}</div>
-          <div class="q">×${esc(fmt(l.qty))}${l.unit?' '+esc(l.unit):''}</div></div>`).join('')}
-      <div class="ord-f"><span class="meta">${full?'✅ Hammasi qutida':''}</span>
-        ${o.status!=='pending'?`<button type="button" class="${full?'primary':''}" data-ready="${o.id}">📦 Tayyor</button>`:''}</div>
-    </section>`);
-  }
-  return out.join('')||'<div class="empty">Hozir qadoqlanadigan buyurtma yo‘q 🎉</div>';
-}
-function fmt(q){return Number.isInteger(q)?String(q):String(+q.toFixed(2));}
-
+/* ── render ── */
 function render(){
   if(!DATA)return;
-  const t=DATA.totals;
-  $('#meta').textContent=`${t.orders} ta buyurtma · ${t.products} xil mahsulot · ${new Date().toLocaleTimeString('uz',{hour:'2-digit',minute:'2-digit'})}`;
-  $('#main').innerHTML=TAB==='pick'?renderPick():renderPack();
-  let total=0,done=0;
-  if(TAB==='pick'){for(const f of DATA.groups)for(const v of f.variants){total++;if(varState(v).done)done++;}}
-  else{for(const o of DATA.orders)for(const l of o.lines){total++;if(MARK.packed[pairKey(l.key,o.id)])done++;}}
-  $('#bar').style.width=total?(100*done/total)+'%':'0';
-  $('#barLab').textContent=TAB==='pick'?`Terildi: ${done} / ${total} qator`:`Qutiga solindi: ${done} / ${total} qator`;
+  const vs=variants(), picked=vs.filter(v=>vState(v).done).length;
+  const full=DATA.orders.filter(o=>boxState(o).full).length;
+  $('#sOrders').textContent=DATA.totals.orders;
+  $('#sPicked').textContent=`${picked} / ${vs.length}`;
+  $('#sBoxes').textContent=`${full} / ${DATA.orders.length}`;
+  $('#upd').textContent=`${DATA.totals.products} xil mahsulot · ${new Date().toLocaleTimeString('uz',{hour:'2-digit',minute:'2-digit'})}`;
+  $$('#views button').forEach(b=>b.classList.toggle('on',b.dataset.view===VIEW));
+  $('#top').innerHTML=DATA.mystery_gift_orders.length
+    ?`<div class="note">🎁 <b>Sirli sovg‘a</b> qo‘shiladigan qutilar: ${DATA.mystery_gift_orders.map(i=>'#'+i).join(', ')}</div>`:'';
+  renderHl();
+  if(VIEW==='shelf')renderShelves();else renderBoxes();
+  if(OPEN)renderSheet();
+  FLASH.clear();
 }
+function renderHl(){
+  const el=$('#hl');
+  if(!HL){el.classList.remove('on');el.innerHTML='';return;}
+  const o=DATA.orders.find(x=>x.id===HL);
+  el.classList.add('on');
+  el.innerHTML=`🔵 <span>#${HL}: ${o?o.lines.length:0} ta mahsulot javonlarda ko‘k</span><span class="sp"></span>`
+    +`<button class="btn" type="button" data-open="${HL}">📦 Qutisi</button><button class="btn" type="button" data-hl-off>✕</button>`;
+}
+function renderShelves(){
+  const cols=columns();
+  if(!cols.length){$('#nav').innerHTML='';$('#main').innerHTML='<div class="empty">Hozir teriladigan buyurtma yo‘q 🎉</div>';return;}
+  $('#nav').innerHTML=cols.map(c=>{const [ic,tx]=splitIcon(c.name);
+    return `<button type="button" class="tone-${c.tone}${c.left?'':' done'}" data-go="${c.id}">${ic} ${esc(tx)}<b>${c.left?c.left:'✓'}</b></button>`;}).join('');
+  const html=cols.map(c=>{
+    const [ic,tx]=splitIcon(c.name);
+    return `<section class="col tone-${c.tone}${c.left?'':' done'}" id="${c.id}">
+      <div class="col-h"><div class="ic">${ic}</div><h3>${esc(tx)}</h3><span class="count">${c.left?c.left+' qoldi':'✓ terildi'}</span></div>
+      <div class="col-b">${c.families.map(shelfHtml).join('')}</div></section>`;
+  }).join('');
+  // Keep where the picker is — a poll must not throw them back to the first shelf.
+  const sc=$('#main .shelves'), x=sc?sc.scrollLeft:0, ys={};
+  $$('#main .col-b').forEach(b=>{ys[b.parentNode.id]=b.scrollTop;});
+  $('#main').innerHTML=`<div class="shelves">${html}</div>`;
+  $('#main .shelves').scrollLeft=x;
+  $$('#main .col-b').forEach(b=>{if(ys[b.parentNode.id])b.scrollTop=ys[b.parentNode.id];});
+}
+function shelfHtml(f){
+  return `<div class="shelf"><div class="shelf-h"><b>${esc(f.family)}</b><span>${f.order_count} ta buyurtma</span></div>
+    <div class="shelf-items">${f.variants.map(jarHtml).join('')}</div><div class="plank"></div></div>`;
+}
+function jarHtml(v){
+  const st=vState(v), partial=!st.done&&st.left.length<v.orders.length;
+  const has=HL&&v.orders.some(o=>o.id===HL);
+  const chips=v.orders.map(o=>{
+    const isNew=partial&&!MARKS.pick.has(pk(v.key,o.id));
+    return `<button type="button" class="chip${isNew?' new':''}${o.sets.length?' set':''}${o.id===HL?' hl':''}" data-hl="${o.id}"`
+      +`${o.sets.length?` title="Set ichida: ${esc(o.sets.join(', '))}"`:''}>#${o.id}${o.qty!==1?'<i>×'+esc(o.qty_text)+'</i>':''}</button>`;
+  }).join('');
+  return `<div class="jar${st.done?' done':''}${HL?(has?' hl':' dim'):''}${FLASH.has(v.key)?' flash':''}" data-var="${esc(v.key)}">
+    <div class="jar-top"><div class="tick">${st.done?'✓':''}</div><div class="nm">${esc(v.name)}</div>
+      <div class="qty">×${esc(v.qty_text)}${v.unit?'<small>'+esc(v.unit)+'</small>':''}</div></div>
+    <div class="chips">${chips}</div>
+    ${partial?`<div class="more">+ yana ${st.left.length} ta yangi buyurtma — sariqlari</div>`:''}</div>`;
+}
+function renderBoxes(){
+  $('#nav').innerHTML='';
+  if(!DATA.orders.length){$('#main').innerHTML='<div class="empty">Hozir qadoqlanadigan buyurtma yo‘q 🎉</div>';return;}
+  $('#main').innerHTML='<div class="boxes">'+DATA.orders.map(o=>{
+    const s=boxState(o), pct=s.all?Math.round(100*s.n/s.all):0;
+    return `<button type="button" class="box${s.full?' full':(s.n?' part':'')}" data-open="${o.id}">
+      <div class="lid"></div><div class="badges">${o.mystery_gift?'🎁':''}${o.status==='pending'?'⏳':''}</div>
+      <div class="in"><div class="id">#${o.id}</div><div class="dl">${esc(o.delivery_label||'—')}</div>
+      <div class="prog"><i style="width:${pct}%"></i></div>
+      <div class="pc"><span>${s.n}/${s.all} mahsulot</span><span>${s.full?'✅':''}</span></div></div></button>`;
+  }).join('')+'</div>';
+}
+function renderSheet(){
+  const o=DATA.orders.find(x=>x.id===OPEN);
+  if(!o){closeSheet();return;}
+  const s=boxState(o);
+  $('#sheet').innerHTML=`<div class="sheet-h"><b>📦 #${o.id}</b><span class="tag">${esc(o.delivery_label||'—')}</span>
+      ${o.mystery_gift?'<span class="tag gift">🎁 Sirli sovg‘a</span>':''}${o.status==='pending'?'<span class="tag">⏳ Qabul qilinmagan</span>':''}
+      <span class="sp"></span><b style="font-size:14px">${s.n}/${s.all}</b><button class="btn" type="button" data-close>✕</button></div>
+    <div class="sheet-b">${o.lines.map(l=>{const d=MARKS.pack.has(pk(l.key,o.id));
+      return `<div class="ln${d?' done':''}" data-ln="${esc(l.key)}"><div class="tick">${d?'✓':''}</div>
+        <div class="t">${l.gift?'🎁 ':''}${esc(l.name)}${l.set?`<span class="s">📦 ${esc(l.set)} ichidan</span>`:''}</div>
+        <div class="q">×${esc(fmt(l.qty))}${l.unit?' '+esc(l.unit):''}</div></div>`;}).join('')}</div>
+    <div class="sheet-f"><button class="btn" type="button" data-all>${s.full?'Belgilarni olish':'☑ Hammasi qutida'}</button>
+      ${o.status!=='pending'?`<button class="btn${s.full?' primary':''}" type="button" data-ready="${o.id}">📦 Tayyor</button>`:''}</div>`;
+}
+function openSheet(id){OPEN=id;renderSheet();$('#sheetBg').classList.add('on');}
+function closeSheet(){OPEN=null;$('#sheetBg').classList.remove('on');}
 
-$('#main').addEventListener('click',async e=>{
-  const ready=e.target.closest('[data-ready]');
+/* ── events ── */
+document.addEventListener('click',async e=>{
+  const t=e.target;
+  if(t.closest('[data-hl-off]')){HL=null;render();return;}
+  const chip=t.closest('[data-hl]');
+  if(chip){const id=+chip.dataset.hl;HL=HL===id?null:id;haptic();render();return;}
+  const go=t.closest('[data-go]');
+  if(go){const c=document.getElementById(go.dataset.go);if(c)c.scrollIntoView({behavior:'smooth',inline:'start',block:'nearest'});return;}
+  const jar=t.closest('[data-var]');
+  if(jar){
+    const v=variants().find(x=>x.key===jar.dataset.var);
+    setMarks('pick',v.orders.map(o=>({key:v.key,order_id:o.id})),!vState(v).done);return;
+  }
+  const open=t.closest('[data-open]');
+  if(open){openSheet(+open.dataset.open);return;}
+  if(t.closest('[data-close]')||t===$('#sheetBg')){closeSheet();return;}
+  const ln=t.closest('[data-ln]');
+  if(ln){setMarks('pack',[{key:ln.dataset.ln,order_id:OPEN}],!MARKS.pack.has(pk(ln.dataset.ln,OPEN)));return;}
+  if(t.closest('[data-all]')){
+    const o=DATA.orders.find(x=>x.id===OPEN);
+    setMarks('pack',o.lines.map(l=>({key:l.key,order_id:o.id})),!boxState(o).full);return;
+  }
+  const ready=t.closest('[data-ready]');
   if(ready){
     const id=+ready.dataset.ready, o=DATA.orders.find(x=>x.id===id);
-    const packed=o.lines.every(l=>MARK.packed[pairKey(l.key,id)]);
-    if(!confirm(`#${id} «Tayyor» ga o‘tkazilsinmi?`+(packed?'':'\n\n⚠️ Hamma mahsulot belgilanmagan.')+'\n(Mijozga xabar ketadi)'))return;
+    if(!confirm(`#${id} «Tayyor» ga o‘tkazilsinmi?`+(boxState(o).full?'':'\n\n⚠️ Hamma mahsulot belgilanmagan.')+'\n(Mijozga xabar ketadi)'))return;
     ready.disabled=true;
     try{
       await api(`/admin/api/courier/orders/${id}/move`,{method:'POST',body:JSON.stringify({status:'ready',from:o.status,notify:true})});
-      toast(`✅ #${id} tayyor`);await load();
+      toast(`✅ #${id} tayyor — kuryer doskasida`);closeSheet();await load();
     }catch(err){toast('⚠️ '+err.message);ready.disabled=false;}
-    return;
-  }
-  const v=e.target.closest('[data-var]');
-  if(v){
-    const variant=DATA.groups.flatMap(f=>f.variants).find(x=>x.key===v.dataset.var);
-    const st=varState(variant);
-    for(const o of variant.orders){const k=pairKey(variant.key,o.id);if(st.done)delete MARK.picked[k];else MARK.picked[k]=1;}
-    save();render();
-    if(tg&&tg.HapticFeedback)try{tg.HapticFeedback.impactOccurred('light');}catch(e){}
-    return;
-  }
-  const ln=e.target.closest('[data-ln]');
-  if(ln){
-    const k=pairKey(ln.dataset.ln,ln.closest('[data-order]').dataset.order);
-    if(MARK.packed[k])delete MARK.packed[k];else MARK.packed[k]=1;
-    save();render();
   }
 });
-document.querySelector('.tabs').addEventListener('click',e=>{
-  const b=e.target.closest('[data-tab]');if(!b)return;
-  TAB=b.dataset.tab;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
-  try{history.replaceState(null,'',TAB==='pack'?'#pack':location.pathname+location.search);}catch(e){}
+$('#views').addEventListener('click',e=>{
+  const b=e.target.closest('[data-view]');if(!b)return;
+  VIEW=b.dataset.view;
+  try{history.replaceState(null,'',VIEW==='box'?'#qutilar':location.pathname+location.search);}catch(e){}
   render();window.scrollTo(0,0);
 });
 $('#reload').addEventListener('click',load);
 $('#print').addEventListener('click',()=>window.print());
-$('#withNew').addEventListener('change',()=>{try{localStorage.setItem(STORE+'_new',$('#withNew').checked?'1':'0');}catch(e){}load();});
-$('#clear').addEventListener('click',()=>{
-  if(!confirm(TAB==='pick'?'Terish belgilari tozalansinmi?':'Qutiga solish belgilari tozalansinmi?'))return;
-  if(TAB==='pick')MARK.picked={};else MARK.packed={};save();render();
+$('#withNew').addEventListener('change',()=>{try{localStorage.setItem('ketoshop_terish_new',$('#withNew').checked?'1':'0');}catch(e){}load();});
+$('#clear').addEventListener('click',async()=>{
+  const kind=VIEW==='shelf'?'pick':'pack';
+  if(!confirm(kind==='pick'?'Javonlardagi «terildi» belgilari HAMMADA tozalansinmi?':'Qutilardagi belgilar HAMMADA tozalansinmi?'))return;
+  try{const d=await api('/admin/api/picking/marks',{method:'POST',body:JSON.stringify({kind,clear:true})});applyMarks(d.marks);render();}
+  catch(err){toast('⚠️ '+err.message);}
 });
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
 load();
-setInterval(()=>{if(!document.hidden)load();},60000);
+setInterval(poll,POLL_MS);
+setInterval(()=>{if(!document.hidden&&!OPEN&&!WRITING)load();},RELOAD_MS);
 </script>
 </body>
 </html>

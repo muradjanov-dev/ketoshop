@@ -859,10 +859,10 @@ def courier_panel_button(lang: str = "uz") -> InlineKeyboardButton | None:
 
 
 def picking_page_button(lang: str = "uz") -> InlineKeyboardButton | None:
-    """🧺 Terish varag'i (/terish, picking.py) — buyurtmalar mahsulot bo'yicha."""
+    """🧺 Terish paneli (/terish, picking.py) — buyurtmalar mahsulot bo'yicha."""
     if not WEBAPP_URL:
         return None
-    text = "🧺 Лист сборки" if lang == "ru" else "🧺 Terish varag'i"
+    text = "🧺 Панель сборки" if lang == "ru" else "🧺 Terish paneli"
     return InlineKeyboardButton(text=text, web_app=WebAppInfo(url=WEBAPP_URL.rstrip("/") + "/terish"))
 
 

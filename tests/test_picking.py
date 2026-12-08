@@ -132,21 +132,22 @@ class WebTest(unittest.TestCase):
         with patch.object(admin_web, "_authed", return_value=False):
             self.assertEqual(asyncio.run(admin_web.api_picking(req)).status, 401)
 
-    def test_api_returns_the_sheet(self):
+    def test_api_returns_the_sheet_with_shared_marks(self):
         req = make_mocked_request("GET", "/admin/api/picking?new=1")
         with patch.object(admin_web, "_authed", return_value=True), \
+                patch.object(picking, "marks", AsyncMock(return_value={"pick": ["p:1|5"], "pack": []})), \
                 patch.object(picking, "load", AsyncMock(return_value={"groups": []})) as load:
             resp = asyncio.run(admin_web.api_picking(req))
-        self.assertEqual(json.loads(resp.body), {"groups": []})
+        self.assertEqual(json.loads(resp.body), {"groups": [], "marks": {"pick": ["p:1|5"], "pack": []}})
         self.assertEqual(load.await_args.kwargs, {"include_new": True})
 
     def test_routes_and_page(self):
         app = web.Application()
         admin_web.setup_admin_routes(app)
         gets = {r.resource.canonical for r in app.router.routes() if r.method == "GET"}
-        self.assertTrue({"/terish", "/admin/api/picking"} <= gets)
+        self.assertTrue({"/terish", "/admin/api/picking", "/admin/api/picking/marks"} <= gets)
         resp = asyncio.run(admin_web.terish_page(make_mocked_request("GET", "/terish")))
-        self.assertIn("Terish varag", resp.text)
+        self.assertIn("Terish paneli", resp.text)
         self.assertIn("/admin/api/picking", resp.text)
         board = (Path(__file__).parent.parent / "webapp" / "admin.html").read_text(encoding="utf-8")
         self.assertIn('href="/terish"', board)
@@ -157,6 +158,87 @@ class WebTest(unittest.TestCase):
                                              courier.get_courier_keyboard("uz"))
                     for row in kb.inline_keyboard for b in row if b.web_app]
         self.assertEqual(urls.count("https://keto.example/terish"), 2)
+
+
+class FakeMarksConn:
+    """picking_marks in memory."""
+
+    def __init__(self):
+        self.rows = {}
+
+    async def execute(self, sql, *args):
+        if sql.startswith("DELETE FROM picking_marks WHERE kind = $1") and len(args) == 1:
+            self.rows = {k: v for k, v in self.rows.items() if k[0] != args[0]}
+
+    async def executemany(self, sql, rows):
+        for r in rows:
+            if sql.strip().startswith("INSERT"):
+                self.rows.setdefault(tuple(r[:3]), r[3])
+            else:
+                self.rows.pop(tuple(r), None)
+
+    async def fetch(self, sql, *args):
+        return [{"kind": k, "item_key": key, "order_id": o} for (k, key, o) in self.rows]
+
+
+def marks_pool(conn):
+    class Ctx:
+        async def __aenter__(self):
+            return conn
+
+        async def __aexit__(self, *exc):
+            return False
+    return MagicMock(acquire=MagicMock(side_effect=lambda: Ctx()))
+
+
+class SharedMarksTest(unittest.TestCase):
+    """2026-12-08: "bir vaqtda bir nechta odam ishlashi mumkin bo'lsin real time"."""
+
+    def setUp(self):
+        self.conn = FakeMarksConn()
+        for p in (patch("database.pool", marks_pool(self.conn)), patch.object(picking, "_table_ready", True)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_one_phone_ticks_and_every_phone_sees_it(self):
+        pairs = [{"key": "p:1", "order_id": 1201}, {"key": "p:1", "order_id": 1202}]
+        asyncio.run(picking.set_marks("pick", pairs, True, by_user=7))
+        asyncio.run(picking.set_marks("pick", pairs, True, by_user=8))         # second tap — no duplicate
+        self.assertEqual(asyncio.run(picking.marks()), {"pick": ["p:1|1201", "p:1|1202"], "pack": []})
+        self.assertEqual(self.conn.rows[("pick", "p:1", 1201)], 7)               # who ticked first
+        asyncio.run(picking.set_marks("pick", pairs[:1], False))
+        self.assertEqual(asyncio.run(picking.marks())["pick"], ["p:1|1202"])
+
+    def test_bad_input_is_ignored(self):
+        self.assertEqual(asyncio.run(picking.set_marks("pack", [{"key": "", "order_id": 1}, {"order_id": "x"}], True)), 0)
+        with self.assertRaises(ValueError):
+            asyncio.run(picking.set_marks("delete", [], True))
+
+    def test_clear_only_one_kind(self):
+        asyncio.run(picking.set_marks("pick", [{"key": "p:1", "order_id": 1}], True))
+        asyncio.run(picking.set_marks("pack", [{"key": "p:1", "order_id": 1}], True))
+        asyncio.run(picking.clear_marks("pick"))
+        self.assertEqual(asyncio.run(picking.marks()), {"pick": [], "pack": ["p:1|1"]})
+
+    def call(self, method, body=None):
+        req = make_mocked_request(method, "/admin/api/picking/marks")
+        req.json = AsyncMock(return_value=body or {})
+        with patch.object(admin_web, "_authed", return_value=True):
+            resp = asyncio.run(admin_web.api_picking_marks(req))
+        return resp.status, json.loads(resp.body)
+
+    def test_endpoint(self):
+        status, d = self.call("POST", {"kind": "pack", "pairs": [{"key": "p:4", "order_id": 1203}], "on": True})
+        self.assertEqual((status, d["marks"]["pack"]), (200, ["p:4|1203"]))
+        self.assertEqual(self.call("GET")[1]["marks"]["pack"], ["p:4|1203"])
+        self.assertEqual(self.call("POST", {"kind": "pack", "clear": True})[1]["marks"]["pack"], [])
+        self.assertEqual(self.call("POST", {"kind": "boshqa"})[0], 400)
+
+    def test_page_polls_the_shared_marks(self):
+        html = (Path(__file__).parent.parent / "webapp" / "terish.html").read_text(encoding="utf-8")
+        for hook in ("/admin/api/picking/marks", "POLL_MS=3000", "setInterval(poll,POLL_MS)", "Javonlar", "Qutilar"):
+            self.assertIn(hook, html)
+        self.assertNotIn("ketoshop_terish_v1", html)                            # marks never per-phone
 
 
 if __name__ == "__main__":

@@ -46,6 +46,11 @@ def _int_or_none(value):
         return None
 
 
+def _cap(text: str) -> str:
+    """«kokos uni» → «Kokos uni» — bir oila ikki xil yozilmasin."""
+    return text[:1].upper() + text[1:]
+
+
 def _qty_text(qty: float) -> str:
     return str(int(qty)) if float(qty).is_integer() else f"{qty:.2f}".rstrip("0").rstrip(".")
 
@@ -61,7 +66,7 @@ def build(orders: list[dict], products: dict[int, dict], set_parts: dict[int, li
 
     def add(order_id: int, key: str, name: str, qty: float, unit: str, category, *, gift=False, from_set=None):
         v = variants.setdefault(key, {
-            "key": key, "name": name, "family": ("🎁 " if gift else "") + base_name(name),
+            "key": key, "name": name, "family": ("🎁 " if gift else "") + _cap(base_name(name)),
             "category": category, "unit": unit, "gift": gift, "qty": 0.0, "orders": {},
         })
         v["qty"] += qty
@@ -177,3 +182,82 @@ async def load(include_new: bool = False) -> dict:
     result = build(orders, products, set_parts, categories)
     result["statuses"] = statuses
     return result
+
+# ── Umumiy belgilar (egasi, 2026-12-08: "bir vaqtda bir nechta odam ishlashi
+# mumkin bo'lsin real time yangilanib turadigan bo'lib") ─────────────────────
+# «terildi» (pick) va «qutiga solindi» (pack) belgilari bazada: hamma telefon bir
+# xil ko'radi, panel har 3 soniyada /admin/api/picking/marks ni so'raydi.
+MARK_KINDS = ("pick", "pack")
+_table_ready = False
+
+
+async def _ensure(conn) -> None:
+    global _table_ready
+    if _table_ready:
+        return
+    await conn.execute("""
+        CREATE TABLE IF NOT EXISTS picking_marks (
+            kind TEXT NOT NULL,
+            item_key TEXT NOT NULL,
+            order_id INTEGER NOT NULL,
+            by_user BIGINT,
+            marked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (kind, item_key, order_id)
+        )""")
+    _table_ready = True
+
+
+async def marks(include_new: bool = True) -> dict:
+    """{"pick": ["key|order_id", ...], "pack": [...]} — faqat hali terilayotgan buyurtmalar."""
+    statuses = list(PICK_STATUSES) + ([NEW_STATUS] if include_new else [])
+    async with database.pool.acquire() as conn:
+        await _ensure(conn)
+        rows = await conn.fetch(
+            """SELECT m.kind, m.item_key, m.order_id FROM picking_marks m
+                 JOIN orders o ON o.id = m.order_id
+                WHERE o.status = ANY($1::text[])""", statuses)
+    out = {k: [] for k in MARK_KINDS}
+    for r in rows:
+        if r["kind"] in out:
+            out[r["kind"]].append(f"{r['item_key']}|{r['order_id']}")
+    for k in out:
+        out[k].sort()
+    return out
+
+
+async def set_marks(kind: str, pairs: list, on: bool, by_user: int | None = None) -> int:
+    """pairs — [{"key": "p:12", "order_id": 1201}, ...]; on=False olib tashlaydi."""
+    if kind not in MARK_KINDS:
+        raise ValueError("kind")
+    clean = []
+    for p in pairs or []:
+        try:
+            key, oid = str(p["key"])[:120], int(p["order_id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if key:
+            clean.append((key, oid))
+    if not clean:
+        return 0
+    async with database.pool.acquire() as conn:
+        await _ensure(conn)
+        if on:
+            await conn.executemany(
+                """INSERT INTO picking_marks (kind, item_key, order_id, by_user) VALUES ($1, $2, $3, $4)
+                   ON CONFLICT (kind, item_key, order_id) DO NOTHING""",
+                [(kind, k, o, by_user) for k, o in clean])
+        else:
+            await conn.executemany(
+                "DELETE FROM picking_marks WHERE kind = $1 AND item_key = $2 AND order_id = $3",
+                [(kind, k, o) for k, o in clean])
+        # Yopilgan buyurtmalarning eski belgilari yig'ilib qolmasin.
+        await conn.execute("DELETE FROM picking_marks WHERE marked_at < CURRENT_TIMESTAMP - INTERVAL '14 days'")
+    return len(clean)
+
+
+async def clear_marks(kind: str) -> None:
+    if kind not in MARK_KINDS:
+        raise ValueError("kind")
+    async with database.pool.acquire() as conn:
+        await _ensure(conn)
+        await conn.execute("DELETE FROM picking_marks WHERE kind = $1", kind)
