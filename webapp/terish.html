@@ -120,8 +120,23 @@
   .jar.done .nm{text-decoration:line-through}
   .jar.dim{opacity:.25}
   .jar.hl{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue-wash)}
-  .jar.flash{animation:flash .9s ease-out}
-  @keyframes flash{0%{box-shadow:0 0 0 3px var(--green)}100%{box-shadow:0 0 0 0 transparent}}
+  /* Someone else changed this card: a few soft wisps of smoke drift up from it
+     (egasi, 2026-12-08: "yonib o'chsa chalg'itadi, nozik bir mo'jizaga o'xshash
+     tutunchalar chiqsin"). Quiet enough not to pull the eye off one's own shelf. */
+  .wisp{position:absolute;left:var(--x);bottom:var(--y);width:var(--s);height:var(--s);border-radius:50%;pointer-events:none;
+        z-index:3;opacity:0;filter:blur(2.5px);
+        background:radial-gradient(circle,rgba(255,248,230,.6) 0,rgba(205,228,180,.28) 45%,transparent 70%);
+        animation:wisp var(--d) cubic-bezier(.25,.6,.35,1) var(--w) forwards}
+  @keyframes wisp{
+    0%{opacity:0;transform:translate(0,8px) scale(.45)}
+    30%{opacity:.7}
+    100%{opacity:0;transform:translate(var(--dx),-52px) scale(1.8)}}
+  .glint{position:absolute;left:var(--x);bottom:var(--y);pointer-events:none;z-index:3;font-size:9px;color:rgba(255,240,200,.85);
+         opacity:0;animation:glint 1.6s ease-out var(--w) forwards}
+  @keyframes glint{0%{opacity:0;transform:translateY(4px) scale(.6)}35%{opacity:.9}100%{opacity:0;transform:translateY(-34px) scale(1)}}
+  [data-theme="light"] .wisp{background:radial-gradient(circle,rgba(150,170,130,.45) 0,rgba(190,200,170,.22) 45%,transparent 70%)}
+  [data-theme="light"] .glint{color:rgba(170,130,60,.8)}
+  @media (prefers-reduced-motion:reduce){.wisp,.glint{display:none}}
   .more{margin:6px 0 0 33px;font-size:11.5px;color:var(--amber);font-weight:800}
 
   /* ── 📦 QUTILAR: one box per order ── */
@@ -216,7 +231,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const TONES=['amber','blue','violet','accent','green'];
 const POLL_MS=3000, RELOAD_MS=30000;
 let DATA=null, VIEW=location.hash==='#qutilar'?'box':'shelf', HL=null, OPEN=null;
-let MARKS={pick:new Set(),pack:new Set()}, MARK_SIG='', WRITING=0, FLASH=new Set();
+let MARKS={pick:new Set(),pack:new Set()}, MARK_SIG='', WRITING=0, CHANGED={jars:new Set(),boxes:new Set()};
 try{$('#withNew').checked=localStorage.getItem('ketoshop_terish_new')==='1';}catch(e){}
 const pk=(key,oid)=>key+'|'+oid;
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),2600);}
@@ -251,17 +266,21 @@ function applyMarks(m){
   if(!m)return false;
   const sig=JSON.stringify(m);
   if(sig===MARK_SIG)return false;
-  const before=MARKS.pick;
+  const before=MARKS;
   MARKS={pick:new Set(m.pick||[]),pack:new Set(m.pack||[])};
   MARK_SIG=sig;
-  // Someone else ticked a jar — let it blink once so the change is noticed.
-  if(DATA)for(const v of variants())if(vDoneIn(v,MARKS.pick)&&!vDoneIn(v,before))FLASH.add(v.key);
+  // What someone else changed (one's own taps are already in `before`) — those
+  // cards breathe out a little smoke after the next render.
+  if(DATA){
+    for(const v of variants())if(vDoneIn(v,MARKS.pick)!==vDoneIn(v,before.pick))CHANGED.jars.add(v.key);
+    for(const o of DATA.orders)if(packedIn(o,MARKS.pack)!==packedIn(o,before.pack))CHANGED.boxes.add(o.id);
+  }
   return true;
 }
 async function load(){
   try{
     DATA=await api('/admin/api/picking'+($('#withNew').checked?'?new=1':''));
-    applyMarks(DATA.marks);FLASH.clear();
+    applyMarks(DATA.marks);CHANGED.jars.clear();CHANGED.boxes.clear();
     if(HL&&!DATA.orders.some(o=>o.id===HL))HL=null;
     live(true);render();
   }catch(err){live(false);$('#main').innerHTML=`<div class="empty err">⚠️ ${esc(err.message)}</div>`;$('#upd').textContent='';}
@@ -286,6 +305,23 @@ async function setMarks(kind,pairs,on){
 /* ── state helpers ── */
 const variants=()=>DATA.groups.flatMap(f=>f.variants);
 const vDoneIn=(v,set)=>v.orders.every(o=>set.has(pk(v.key,o.id)));
+const packedIn=(o,set)=>o.lines.filter(l=>set.has(pk(l.key,o.id))).length;
+function puff(el){
+  if(!el)return;
+  const r=Math.random;
+  for(let i=0;i<5;i++){
+    const w=document.createElement('span');w.className='wisp';
+    w.style.cssText=`--x:${18+r()*64}%;--y:${10+r()*40}%;--s:${16+r()*16}px;--dx:${(r()-.5)*26}px;`
+      +`--d:${1.5+r()*.9}s;--w:${(i*.12+r()*.1).toFixed(2)}s`;
+    el.appendChild(w);
+  }
+  for(let i=0;i<2;i++){
+    const g=document.createElement('span');g.className='glint';g.textContent='✦';
+    g.style.cssText=`--x:${25+r()*50}%;--y:${30+r()*30}%;--w:${(.15+i*.35).toFixed(2)}s`;
+    el.appendChild(g);
+  }
+  setTimeout(()=>el.querySelectorAll('.wisp,.glint').forEach(s=>s.remove()),3200);
+}
 function vState(v){const left=v.orders.filter(o=>!MARKS.pick.has(pk(v.key,o.id)));return {done:!left.length,left};}
 function boxState(o){const n=o.lines.filter(l=>MARKS.pack.has(pk(l.key,o.id))).length;return {n,all:o.lines.length,full:o.lines.length>0&&n===o.lines.length};}
 const fmt=q=>Number.isInteger(q)?String(q):String(+(+q).toFixed(2));
@@ -321,7 +357,9 @@ function render(){
   renderHl();
   if(VIEW==='shelf')renderShelves();else renderBoxes();
   if(OPEN)renderSheet();
-  FLASH.clear();
+  for(const k of CHANGED.jars)puff(document.querySelector(`.jar[data-var="${CSS.escape(k)}"]`));
+  for(const id of CHANGED.boxes)puff(document.querySelector(`.box[data-open="${id}"]`));
+  CHANGED.jars.clear();CHANGED.boxes.clear();
 }
 function renderHl(){
   const el=$('#hl');
@@ -361,7 +399,7 @@ function jarHtml(v){
     return `<button type="button" class="chip${isNew?' new':''}${o.sets.length?' set':''}${o.id===HL?' hl':''}" data-hl="${o.id}"`
       +`${o.sets.length?` title="Set ichida: ${esc(o.sets.join(', '))}"`:''}>#${o.id}${o.qty!==1?'<i>×'+esc(o.qty_text)+'</i>':''}</button>`;
   }).join('');
-  return `<div class="jar${st.done?' done':''}${HL?(has?' hl':' dim'):''}${FLASH.has(v.key)?' flash':''}" data-var="${esc(v.key)}">
+  return `<div class="jar${st.done?' done':''}${HL?(has?' hl':' dim'):''}" data-var="${esc(v.key)}">
     <div class="jar-top"><div class="tick">${st.done?'✓':''}</div><div class="nm">${esc(v.name)}</div>
       <div class="qty">×${esc(v.qty_text)}${v.unit?'<small>'+esc(v.unit)+'</small>':''}</div></div>
     <div class="chips">${chips}</div>

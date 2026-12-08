@@ -238,7 +238,15 @@ class SharedMarksTest(unittest.TestCase):
         html = (Path(__file__).parent.parent / "webapp" / "terish.html").read_text(encoding="utf-8")
         for hook in ("/admin/api/picking/marks", "POLL_MS=3000", "setInterval(poll,POLL_MS)", "Javonlar", "Qutilar"):
             self.assertIn(hook, html)
-        self.assertNotIn("ketoshop_terish_v1", html)                            # marks never per-phone
+        self.assertNotIn("ketoshop_terish_v1", html)                            # marks never per-phone
+
+    def test_others_changes_breathe_smoke_not_blink(self):
+        """2026-12-08: "yonib o'chsa chalg'itadi, nozik bir mo'jizaga o'xshash tutunchalar chiqsin"."""
+        html = (Path(__file__).parent.parent / "webapp" / "terish.html").read_text(encoding="utf-8")
+        for hook in ("function puff(el)", "@keyframes wisp", "CHANGED.jars", "CHANGED.boxes",
+                     "@media (prefers-reduced-motion:reduce){.wisp,.glint{display:none}}"):
+            self.assertIn(hook, html)
+        self.assertNotIn("@keyframes flash", html)
 
 
 if __name__ == "__main__":
