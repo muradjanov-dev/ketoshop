@@ -2858,6 +2858,21 @@ def require_courier_auth(handler):
     return wrapped
 
 
+async def terish_page(request: web.Request):
+    """/terish — 🧺 terish varag'i (picking.py): buyurtmalar mahsulot bo'yicha.
+    Botdan Telegram oynasi bo'lib ochiladi (kuryer paneli kabi) yoki admin sessiyasi bilan."""
+    html = (Path(__file__).parent / "webapp" / "terish.html").read_text(encoding="utf-8")
+    return web.Response(text=html, content_type="text/html",
+                        headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+
+@require_courier_auth
+async def api_picking(request: web.Request):
+    """GET /admin/api/picking[?new=1] — qadoqlanadigan buyurtmalar mahsulot bo'yicha."""
+    import picking
+    return _json(await picking.load(include_new=request.query.get("new") == "1"))
+
+
 async def kuryer_page(request: web.Request):
     """/kuryer — the same admin.html, booted in courier mode: only the Kanban
     board, no tabs, no dashboard, Telegram login instead of the password."""
@@ -3004,6 +3019,8 @@ async def api_courier_location(request: web.Request):
 def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin", admin_page)
     app.router.add_get("/kuryer", kuryer_page)
+    app.router.add_get("/terish", terish_page)
+    app.router.add_get("/admin/api/picking", api_picking)
     app.router.add_get("/nav", nav_page)
     app.router.add_post("/admin/api/login", api_login)
     app.router.add_post("/admin/api/logout", api_logout)

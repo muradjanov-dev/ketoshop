@@ -858,6 +858,14 @@ def courier_panel_button(lang: str = "uz") -> InlineKeyboardButton | None:
     return InlineKeyboardButton(text=text, web_app=WebAppInfo(url=url))
 
 
+def picking_page_button(lang: str = "uz") -> InlineKeyboardButton | None:
+    """🧺 Terish varag'i (/terish, picking.py) — buyurtmalar mahsulot bo'yicha."""
+    if not WEBAPP_URL:
+        return None
+    text = "🧺 Лист сборки" if lang == "ru" else "🧺 Terish varag'i"
+    return InlineKeyboardButton(text=text, web_app=WebAppInfo(url=WEBAPP_URL.rstrip("/") + "/terish"))
+
+
 def admin_order_filter_keyboard(lang: str, counts: dict | None = None) -> InlineKeyboardMarkup:
     """Order filter menu. If `counts` (a {status: int} dict, including
     "all") is provided, append the count to each label so the admin sees
@@ -870,7 +878,7 @@ def admin_order_filter_keyboard(lang: str, counts: dict | None = None) -> Inline
 
     all_label = _label("all", "📋 Hammasi" if lang == "uz" else "📋 Все")
     # Courier board in its own window — the way in from "Buyurtmalar" (2026-10-01).
-    courier_row = [[b] for b in [courier_panel_button(lang)] if b]
+    courier_row = [[b] for b in [courier_panel_button(lang), picking_page_button(lang)] if b]
     # 🔎 Raqam bo'yicha qidirish (egasi, 2026-12-07) — handlers/order_search.py.
     search_label = "🔎 Поиск по номеру" if lang == "ru" else "🔎 Raqam bo'yicha qidirish"
     return InlineKeyboardMarkup(inline_keyboard=courier_row + [

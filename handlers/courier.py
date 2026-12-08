@@ -183,9 +183,9 @@ async def is_courier(user_id: int) -> bool:
     return user_id in couriers or user_id in ADMIN_IDS
 
 def get_courier_keyboard(lang: str) -> InlineKeyboardMarkup:
-    from keyboards import courier_panel_button
-    board = courier_panel_button(lang)
-    return InlineKeyboardMarkup(inline_keyboard=([[board]] if board else []) + [
+    from keyboards import courier_panel_button, picking_page_button
+    top = [[b] for b in (courier_panel_button(lang), picking_page_button(lang)) if b]
+    return InlineKeyboardMarkup(inline_keyboard=top + [
         [InlineKeyboardButton(text="📦 Yangi buyurtmalar", callback_data="courier:new_orders")],
         [InlineKeyboardButton(text="🚚 Mening buyurtmalarim", callback_data="courier:my_orders")],
         # 🔎 Raqam bo'yicha qidirish (egasi, 2026-12-07) — handlers/order_search.py.

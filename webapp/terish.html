@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>🧺 Terish varag'i — Keto shop</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --bg:#F6F3EC; --surface:#FFFFFF; --surface-2:#FBF9F4; --line:#E6E0D3; --ink:#23201A; --ink-2:#5E584B; --ink-3:#8E8676;
+    --accent:#2F7D4F; --accent-wash:#E3F1E8; --amber:#B7791F; --amber-wash:#FBF0DC; --red:#B4412F; --blue:#2F62A8; --blue-wash:#E5EEF9;
+    --done:#A8A293;
+  }
+  @media (prefers-color-scheme:dark){:root{
+    --bg:#14130F; --surface:#1E1C17; --surface-2:#25221C; --line:#37332A; --ink:#ECE7DA; --ink-2:#B9B2A2; --ink-3:#8B8474;
+    --accent:#5DBB84; --accent-wash:#1F3328; --amber:#E0A84A; --amber-wash:#3A2F1C; --red:#E07A66; --blue:#7FA8E6; --blue-wash:#1E2A3B; --done:#6E685B;
+  }}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+       -webkit-text-size-adjust:100%;padding-bottom:max(24px,env(safe-area-inset-bottom))}
+  header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 14px 10px}
+  .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  h1{font-size:19px;margin:0;letter-spacing:-.2px}
+  .meta{color:var(--ink-3);font-size:12.5px}
+  .sp{flex:1}
+  button,.btn{font:inherit;font-size:13.5px;font-weight:650;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+      border-radius:10px;padding:7px 11px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  label.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);cursor:pointer}
+  .tabs{display:flex;gap:6px;margin-top:10px}
+  .tabs button{flex:1;justify-content:center;padding:9px 8px}
+  .tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .progress{height:6px;border-radius:6px;background:var(--line);margin-top:10px;overflow:hidden}
+  .progress i{display:block;height:100%;background:var(--accent);width:0;transition:width .25s}
+  .progress-lab{font-size:12px;color:var(--ink-2);margin-top:4px;display:flex;justify-content:space-between}
+  main{padding:12px 14px;max-width:880px;margin:0 auto}
+  .note{background:var(--amber-wash);color:var(--ink);border-radius:12px;padding:9px 12px;margin-bottom:12px;font-size:13.5px}
+  .cat{font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--ink-3);margin:18px 2px 7px}
+  .fam{background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+  .fam-h{display:flex;align-items:baseline;gap:8px;padding:10px 13px 6px}
+  .fam-h b{font-size:16.5px}
+  .fam-h span{color:var(--ink-3);font-size:12.5px}
+  .var{display:grid;grid-template-columns:30px 1fr auto;gap:4px 10px;align-items:start;padding:9px 13px;border-top:1px dashed var(--line);cursor:pointer;
+       -webkit-tap-highlight-color:transparent}
+  .var:first-of-type{border-top:0}
+  .box{width:26px;height:26px;border:2px solid var(--ink-3);border-radius:8px;display:grid;place-items:center;font-size:16px;margin-top:1px;color:#fff}
+  .var.done .box{background:var(--accent);border-color:var(--accent)}
+  .vname{font-weight:650}
+  .vqty{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .vqty small{font-size:12px;font-weight:600;color:var(--ink-3)}
+  .chips{grid-column:2 / 4;display:flex;flex-wrap:wrap;gap:5px}
+  .chip{font-size:13px;font-weight:700;background:var(--blue-wash);color:var(--blue);border-radius:7px;padding:2px 7px;font-variant-numeric:tabular-nums}
+  .chip em{font-style:normal;color:var(--ink);margin-left:3px}
+  .chip.new{background:var(--amber-wash);color:var(--amber)}
+  .chip.set{outline:1px dashed var(--blue)}
+  .var.done .vname,.var.done .vqty{color:var(--done);text-decoration:line-through}
+  .var.done .chip{opacity:.55}
+  .more{grid-column:2 / 4;font-size:12.5px;color:var(--amber);font-weight:700}
+  .ord{background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:10px 13px}
+  .ord-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ord-h b{font-size:17px}
+  .tag{font-size:12px;font-weight:700;border-radius:7px;padding:2px 7px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+  .tag.gift{background:var(--amber-wash);border-color:transparent;color:var(--amber)}
+  .ln{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed var(--line);cursor:pointer}
+  .ln:first-of-type{border-top:0}
+  .ln .box{width:22px;height:22px;font-size:13px}
+  .ln.done .box{background:var(--accent);border-color:var(--accent)}
+  .ln.done .t{color:var(--done);text-decoration:line-through}
+  .ln .q{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
+  .ln .s{font-size:12px;color:var(--ink-3)}
+  .ord-f{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px}
+  .ord.packed{border-color:var(--accent);background:linear-gradient(0deg,var(--accent-wash),var(--surface) 60%)}
+  .empty{text-align:center;color:var(--ink-3);padding:50px 10px}
+  .err{color:var(--red)}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:10px;
+         font-size:13.5px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+  #toast.on{opacity:1}
+  @media print{
+    header .tabs,header button,header label,.progress,.progress-lab,#toast,.ord-f button{display:none!important}
+    header{position:static;border:0}
+    body{background:#fff;color:#000;font-size:12px}
+    .fam,.ord{break-inside:avoid;border-color:#999}
+    .box{border-color:#000}
+    .chip{background:none;color:#000;border:1px solid #999}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>🧺 Terish varag'i</h1>
+    <span class="meta" id="meta">yuklanmoqda…</span>
+    <span class="sp"></span>
+    <label class="chk" title="Hali qabul qilinmagan (kutilayotgan) buyurtmalar ham qo'shilsin"><input type="checkbox" id="withNew"> Yangilar ham</label>
+    <button type="button" id="reload">↻</button>
+    <button type="button" id="print">🖨</button>
+  </div>
+  <div class="tabs">
+    <button type="button" data-tab="pick" class="on">1 · Mahsulot bo'yicha terish</button>
+    <button type="button" data-tab="pack">2 · Buyurtmalarga ajratish</button>
+  </div>
+  <div class="progress"><i id="bar"></i></div>
+  <div class="progress-lab"><span id="barLab"></span><button type="button" id="clear" style="padding:2px 8px;font-size:12px">Belgilarni tozalash</button></div>
+</header>
+<main id="main"><div class="empty">Yuklanmoqda…</div></main>
+<div id="toast"></div>
+<script>
+/* Egasi, 2026-12-08: "mahsulot bo'yicha yo'l yo'lakay terib ketadigan qilamiz ...
+   bir xil mahsulotlarni alohida ko'rsatadi lekin yonida qaysi buyurtma raqamiga
+   tegishli ekani ko'rinib turadi". Data: GET /admin/api/picking (picking.py). */
+const tg=window.Telegram&&window.Telegram.WebApp;
+if(tg){try{tg.ready();tg.expand();}catch(e){}}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STORE='ketoshop_terish_v1';
+let DATA=null, TAB=location.hash==='#pack'?'pack':'pick';   // #pack — 2-bosqichdan ochish
+document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab===TAB));
+let MARK={picked:{},packed:{}};
+try{MARK=Object.assign(MARK,JSON.parse(localStorage.getItem(STORE)||'{}'));}catch(e){}
+try{$('#withNew').checked=localStorage.getItem(STORE+'_new')==='1';}catch(e){}
+function save(){try{localStorage.setItem(STORE,JSON.stringify(MARK));}catch(e){}}
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),2600);}
+
+async function api(path,opts={}){
+  if(window.TERISH_PREVIEW&&path.startsWith('/admin/api/picking'))return window.TERISH_PREVIEW;
+  const headers={'Content-Type':'application/json'};
+  if(tg&&tg.initData)headers['Authorization']='tma '+tg.initData;
+  const r=await fetch(path,{headers,credentials:'same-origin',...opts});
+  const data=await r.json().catch(()=>({}));
+  if(r.status===401||r.status===403)throw new Error('Ruxsat yo‘q: sahifani botdagi «🧺 Terish varag‘i» tugmasidan oching (yoki /admin ga kiring).');
+  if(!r.ok)throw new Error(data.error||('HTTP '+r.status));
+  return data;
+}
+
+async function load(){
+  try{
+    DATA=await api('/admin/api/picking'+($('#withNew').checked?'?new=1':''));
+    prune();render();
+  }catch(err){$('#main').innerHTML=`<div class="empty err">⚠️ ${esc(err.message)}</div>`;$('#meta').textContent='';}
+}
+// Marks of orders that are no longer on the sheet (packed, cancelled) go.
+function prune(){
+  const live=new Set(DATA.orders.map(o=>String(o.id)));
+  for(const m of [MARK.picked,MARK.packed])for(const k of Object.keys(m))if(!live.has(k.split('|')[1]))delete m[k];
+  save();
+}
+const pairKey=(key,oid)=>key+'|'+oid;
+function varState(v){
+  const left=v.orders.filter(o=>!MARK.picked[pairKey(v.key,o.id)]);
+  return {done:!left.length,left};
+}
+function qtyLabel(v){return `×${v.qty_text}${v.unit?' <small>'+esc(v.unit)+'</small>':''}`;}
+
+function renderPick(){
+  const out=[];
+  if(DATA.mystery_gift_orders.length)
+    out.push(`<div class="note">🎁 <b>Sirli sovg‘a</b> qo‘shiladi: ${DATA.mystery_gift_orders.map(i=>'#'+i).join(', ')}</div>`);
+  let cat=null;
+  for(const f of DATA.groups){
+    if(f.category_name!==cat){cat=f.category_name;out.push(`<div class="cat">${esc(cat)}</div>`);}
+    out.push(`<section class="fam"><div class="fam-h"><b>${esc(f.family)}</b><span>${f.order_count} ta buyurtma</span></div>`);
+    for(const v of f.variants){
+      const st=varState(v), partial=!st.done&&st.left.length<v.orders.length;
+      const chips=v.orders.map(o=>{
+        const isNew=partial&&!MARK.picked[pairKey(v.key,o.id)];
+        return `<span class="chip${isNew?' new':''}${o.sets.length?' set':''}" title="${o.sets.length?'Set ichida: '+esc(o.sets.join(', ')):''}">#${o.id}${o.qty!==1?'<em>×'+esc(o.qty_text)+'</em>':''}</span>`;
+      }).join('');
+      out.push(`<div class="var${st.done?' done':''}" data-var="${esc(v.key)}">
+        <div class="box">${st.done?'✓':''}</div>
+        <div class="vname">${esc(v.name)}</div>
+        <div class="vqty">${qtyLabel(v)}</div>
+        <div class="chips">${chips}</div>
+        ${partial?`<div class="more">+ yana ${st.left.length} ta buyurtma qo‘shildi — sariqlari</div>`:''}
+      </div>`);
+    }
+    out.push('</section>');
+  }
+  return out.join('')||'<div class="empty">Hozir teriladigan buyurtma yo‘q 🎉</div>';
+}
+
+function renderPack(){
+  const out=[];
+  for(const o of DATA.orders){
+    const done=o.lines.filter(l=>MARK.packed[pairKey(l.key,o.id)]).length, all=o.lines.length;
+    const full=all&&done===all;
+    out.push(`<section class="ord${full?' packed':''}" data-order="${o.id}">
+      <div class="ord-h"><b>#${o.id}</b><span class="tag">${esc(o.delivery_label||o.delivery_method||'—')}</span>
+        ${o.status==='pending'?'<span class="tag">⏳ Qabul qilinmagan</span>':''}
+        ${o.mystery_gift?'<span class="tag gift">🎁 Sirli sovg‘a</span>':''}
+        <span class="sp"></span><span class="meta">${done}/${all}</span></div>
+      ${o.lines.map(l=>`<div class="ln${MARK.packed[pairKey(l.key,o.id)]?' done':''}" data-ln="${esc(l.key)}">
+          <div class="box">${MARK.packed[pairKey(l.key,o.id)]?'✓':''}</div>
+          <div><div class="t">${l.gift?'🎁 ':''}${esc(l.name)}</div>${l.set?`<div class="s">📦 ${esc(l.set)} ichidan</div>`:''}</div>
+          <div class="q">×${esc(fmt(l.qty))}${l.unit?' '+esc(l.unit):''}</div></div>`).join('')}
+      <div class="ord-f"><span class="meta">${full?'✅ Hammasi qutida':''}</span>
+        ${o.status!=='pending'?`<button type="button" class="${full?'primary':''}" data-ready="${o.id}">📦 Tayyor</button>`:''}</div>
+    </section>`);
+  }
+  return out.join('')||'<div class="empty">Hozir qadoqlanadigan buyurtma yo‘q 🎉</div>';
+}
+function fmt(q){return Number.isInteger(q)?String(q):String(+q.toFixed(2));}
+
+function render(){
+  if(!DATA)return;
+  const t=DATA.totals;
+  $('#meta').textContent=`${t.orders} ta buyurtma · ${t.products} xil mahsulot · ${new Date().toLocaleTimeString('uz',{hour:'2-digit',minute:'2-digit'})}`;
+  $('#main').innerHTML=TAB==='pick'?renderPick():renderPack();
+  let total=0,done=0;
+  if(TAB==='pick'){for(const f of DATA.groups)for(const v of f.variants){total++;if(varState(v).done)done++;}}
+  else{for(const o of DATA.orders)for(const l of o.lines){total++;if(MARK.packed[pairKey(l.key,o.id)])done++;}}
+  $('#bar').style.width=total?(100*done/total)+'%':'0';
+  $('#barLab').textContent=TAB==='pick'?`Terildi: ${done} / ${total} qator`:`Qutiga solindi: ${done} / ${total} qator`;
+}
+
+$('#main').addEventListener('click',async e=>{
+  const ready=e.target.closest('[data-ready]');
+  if(ready){
+    const id=+ready.dataset.ready, o=DATA.orders.find(x=>x.id===id);
+    const packed=o.lines.every(l=>MARK.packed[pairKey(l.key,id)]);
+    if(!confirm(`#${id} «Tayyor» ga o‘tkazilsinmi?`+(packed?'':'\n\n⚠️ Hamma mahsulot belgilanmagan.')+'\n(Mijozga xabar ketadi)'))return;
+    ready.disabled=true;
+    try{
+      await api(`/admin/api/courier/orders/${id}/move`,{method:'POST',body:JSON.stringify({status:'ready',from:o.status,notify:true})});
+      toast(`✅ #${id} tayyor`);await load();
+    }catch(err){toast('⚠️ '+err.message);ready.disabled=false;}
+    return;
+  }
+  const v=e.target.closest('[data-var]');
+  if(v){
+    const variant=DATA.groups.flatMap(f=>f.variants).find(x=>x.key===v.dataset.var);
+    const st=varState(variant);
+    for(const o of variant.orders){const k=pairKey(variant.key,o.id);if(st.done)delete MARK.picked[k];else MARK.picked[k]=1;}
+    save();render();
+    if(tg&&tg.HapticFeedback)try{tg.HapticFeedback.impactOccurred('light');}catch(e){}
+    return;
+  }
+  const ln=e.target.closest('[data-ln]');
+  if(ln){
+    const k=pairKey(ln.dataset.ln,ln.closest('[data-order]').dataset.order);
+    if(MARK.packed[k])delete MARK.packed[k];else MARK.packed[k]=1;
+    save();render();
+  }
+});
+document.querySelector('.tabs').addEventListener('click',e=>{
+  const b=e.target.closest('[data-tab]');if(!b)return;
+  TAB=b.dataset.tab;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  try{history.replaceState(null,'',TAB==='pack'?'#pack':location.pathname+location.search);}catch(e){}
+  render();window.scrollTo(0,0);
+});
+$('#reload').addEventListener('click',load);
+$('#print').addEventListener('click',()=>window.print());
+$('#withNew').addEventListener('change',()=>{try{localStorage.setItem(STORE+'_new',$('#withNew').checked?'1':'0');}catch(e){}load();});
+$('#clear').addEventListener('click',()=>{
+  if(!confirm(TAB==='pick'?'Terish belgilari tozalansinmi?':'Qutiga solish belgilari tozalansinmi?'))return;
+  if(TAB==='pick')MARK.picked={};else MARK.packed={};save();render();
+});
+load();
+setInterval(()=>{if(!document.hidden)load();},60000);
+</script>
+</body>
+</html>
