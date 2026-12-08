@@ -22,6 +22,14 @@
   browser_fallback_url back to this page with s=2;
   the stops are joined with "~", never ";" — ";" splits an intent URI.
   Query: p=lat,lon~lat,lon~… (all stops), from=lat,lon (optional origin), s=step.
+
+  Coming back (owner, 2026-12-09: "ortga qaytishda ortga qaytadigan oyna ham
+  yani tugma ham kerak dashboardga qaytadigan tugma kattaroq, chunki hozir
+  qayta kirib ketyapti"): the app is launched by itself only once per route
+  (localStorage, NAV_ONCE_MS) — back from Navigator, or a reload of this page,
+  shows «✅ Navigator ochildi» and a big «⬅️ Kuryer paneliga qaytish» (back to
+  the bot in Telegram, where the panel is) instead of jumping into Navigator
+  again.
 -->
 <style>
   :root{--bg:#F6F2E8;--card:#FFFFFF;--ink:#1F1B14;--ink2:#6B6252;--line:#E4DCCB;--accent:#E48A3D;--accent2:#D97A28}
@@ -37,6 +45,9 @@
        text-decoration:none;border:1.5px solid var(--line);color:var(--ink);background:var(--card)}
   .btn.p{background:var(--accent);border-color:var(--accent);color:#fff}
   .web{display:inline-block;margin-top:6px;font-size:13px;color:var(--ink2)}
+  .btn.back{margin-top:8px;padding:20px 16px;font-size:19px;border-radius:16px;
+            background:#5F8F3A;border-color:#5F8F3A;color:#fff;box-shadow:0 6px 18px -8px rgba(60,90,30,.7)}
+  .back-hint{margin:-2px 0 4px;font-size:12.5px;color:var(--ink2)}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -48,6 +59,8 @@
   <a class="btn p" id="navi" href="#">🧭 Yandex Navigator'da ochish</a>
   <a class="btn" id="maps" href="#">🗺 Yandex Maps'da ochish</a>
   <a class="btn" id="inst" href="#" hidden>⬇️ Yandex Navigator'ni o'rnatish</a>
+  <a class="btn back" id="back" href="#">⬅️ Kuryer paneliga qaytish</a>
+  <div class="back-hint" id="backHint">Telegram'dagi botga qaytasiz — kuryer paneli o'sha yerda</div>
   <a class="web" id="web" href="#" rel="noopener">Brauzerda ochish</a>
 </div>
 <script>
@@ -64,6 +77,14 @@
   var step=parseInt(q.get('s'),10)||1;
   var ua=navigator.userAgent||'', android=/Android/i.test(ua), ios=/iPhone|iPad|iPod/i.test(ua);
   var $=function(id){return document.getElementById(id);};
+  // ⬅️ back to Telegram: the bot's chat, where the courier panel stays open.
+  var BOT='{{BOT_USERNAME}}';
+  if(!/^[A-Za-z0-9_]{3,64}$/.test(BOT))BOT='ketoshopbot';
+  $('back').href='tg://resolve?domain='+BOT;
+  if($('back').addEventListener)$('back').addEventListener('click',function(){
+    // No Telegram app handled tg:// (page still here) → the same chat via t.me.
+    setTimeout(function(){if(!document.hidden)location.href='https://t.me/'+BOT;},1500);
+  });
   if(!pts.length){
     $('ic').textContent='⚠️';$('ttl').textContent='Manzil topilmadi';
     $('msg').textContent='Kuryer panelidan qaytadan 🧭 tugmasini bosing.';
@@ -95,19 +116,44 @@
     $('msg').textContent='Navigator o’rnatilgan bo’lsa, ochish tugmasini bosing. Aks holda ilovani o’rnating va qayta urinib ko’ring.';
     $('inst').hidden=false;$('inst').className='btn p';$('navi').className='btn';
   }
+  // Launched by itself once per route: back from Navigator (or this page
+  // reloaded) is a «you are back» screen, never another jump into the app.
+  var NAV_ONCE_MS=30*60*1000, KEY='ketoshop_nav_launch', store=null;
+  try{store=window.localStorage||null;}catch(e){store=null;}
+  function launchedBefore(){
+    try{var m=JSON.parse(store.getItem(KEY)||'null');return !!m&&m.r===rtext&&Date.now()-m.t<NAV_ONCE_MS;}
+    catch(e){return false;}
+  }
+  function markLaunched(){try{store.setItem(KEY,JSON.stringify({r:rtext,t:Date.now()}));}catch(e){}}
+  var shown=false;
+  function returned(){
+    if(shown)return;shown=true;
+    $('ic').textContent='✅';$('ttl').textContent='Navigator ochildi';
+    $('msg').textContent='Kuryer paneliga qaytish uchun pastdagi katta yashil tugmani bosing. Marshrut yana kerak bo’lsa — «🧭 Yandex Navigator’da ochish».';
+    $('navi').className='btn';$('inst').hidden=true;$('maps').hidden=true;
+  }
+  var away=false;
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden)away=true;
+    else if(away)returned();                     // came back from the app
+  });
+  window.addEventListener&&window.addEventListener('pageshow',function(e){if(e&&e.persisted)returned();});
   window.__nav={mapsUrl:mapsUrl,naviUrl:naviUrl,webUrl:webUrl,mapsHref:mapsHref,naviHref:naviHref,step:step};
-  if(android){
-    if(step===1)location.replace(naviHref);
+  var again=(android||ios)&&step===1&&launchedBefore();
+  if(again){
+    returned();
+  }else if(android){
+    if(step===1){markLaunched();location.replace(naviHref);}
     else noApp();
   }else if(ios){
-    var left=false;
-    document.addEventListener('visibilitychange',function(){if(document.hidden)left=true;});
+    markLaunched();
     location.href=naviUrl;
-    setTimeout(function(){if(!left)noApp();},3400);
+    setTimeout(function(){if(!away)noApp();},3400);
   }else{
     $('ttl').textContent='Telefonda oching';
     $('msg').textContent='Bu tugma telefonda Yandex Navigator’ni ochadi. Kompyuterda — brauzerda:';
     $('web').className='btn p';$('maps').hidden=true;$('navi').hidden=true;
+    $('back').hidden=true;$('backHint').hidden=true;
   }
 })();
 </script>

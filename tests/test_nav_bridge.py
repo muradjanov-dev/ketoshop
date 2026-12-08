@@ -108,6 +108,39 @@ class NavBridgeTest(unittest.TestCase):
         self.assertEqual(self.r["originFallback"]["state"]["naviUrl"],
                          self.r["origin"]["state"]["naviUrl"])
 
+    # Egasi, 2026-12-09: "ortga qaytishda ortga qaytadigan oyna ham yani tugma ham
+    # kerak dashboardga qaytadigan tugma kattaroq, chunki hozir qayta kirib ketyapti".
+    def test_reload_after_navigator_does_not_jump_back_into_it(self):
+        self.assertIsNotNone(self.r["onceFirst"]["nav"]["replaced"])
+        r = self.r["onceReload"]
+        self.assertIsNone(r["nav"]["replaced"])
+        self.assertEqual(r["nav"]["assigned"], [])
+        self.assertEqual(r["view"]["ttl"]["text"], "Navigator ochildi")
+        self.assertEqual(r["view"]["navi"]["cls"], "btn")                # Navigator only on a tap now
+        self.assertEqual(self.r["iosReload"]["nav"]["assigned"], [])
+
+    def test_a_new_route_or_a_later_trip_opens_by_itself_again(self):
+        self.assertIsNotNone(self.r["onceOtherRoute"]["nav"]["replaced"])
+        self.assertIsNotNone(self.r["onceLater"]["nav"]["replaced"])       # 30 min on
+
+    def test_coming_back_from_the_app_shows_the_way_back(self):
+        for key in ("backFromApp", "iosBackFromApp"):
+            r = self.r[key]
+            self.assertEqual(r["view"]["ttl"]["text"], "Navigator ochildi", key)
+            self.assertTrue(r["view"]["inst"]["hidden"], key)
+            self.assertEqual(len(r["nav"]["assigned"]) + (1 if r["nav"]["replaced"] else 0), 1, key)
+
+    def test_big_back_button_goes_to_the_bot(self):
+        for key in ("android1", "iosStay", "onceReload"):
+            back = self.r[key]["view"]["back"]
+            self.assertFalse(back["hidden"], key)
+            self.assertEqual(back["href"], "tg://resolve?domain=ketoshopbot")
+        self.assertTrue(self.r["pc"]["view"]["back"]["hidden"])
+        page = (ROOT / "webapp" / "nav.html").read_text(encoding="utf-8")
+        self.assertIn('<a class="btn back" id="back" href="#">⬅️ Kuryer paneliga qaytish</a>', page)
+        self.assertIn(".btn.back{margin-top:8px;padding:20px 16px;font-size:19px", page)   # bigger than the rest
+        self.assertIn("location.href='https://t.me/'+BOT", page)
+
 
 class NavRouteTest(unittest.TestCase):
     def test_route_registered_and_page_served(self):
@@ -119,6 +152,9 @@ class NavRouteTest(unittest.TestCase):
         self.assertEqual(resp.status, 200)
         self.assertEqual(resp.content_type, "text/html")
         self.assertIn("yandexmaps://", resp.text)
+        self.assertNotIn("{{BOT_USERNAME}}", resp.text)
+        from config import BOT_USERNAME
+        self.assertIn(f"var BOT='{BOT_USERNAME}';", resp.text)
 
 
 if __name__ == "__main__":

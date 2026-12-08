@@ -8,14 +8,17 @@ const vm = require('vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'webapp', 'nav.html'), 'utf8');
 const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
 
-function run(ua, search, { hide = false } = {}) {
+function run(ua, search, { hide = false, comeBack = false, storage = null, now = null } = {}) {
   const els = {};
-  const el = id => els[id] || (els[id] = { id, hidden: false, href: '#', textContent: '', className: '' });
-  ['ic', 'ttl', 'msg', 'maps', 'navi', 'inst', 'web'].forEach(el);
+  const el = id => els[id] || (els[id] = { id, hidden: false, href: '#', textContent: '', className: '', clicks: [],
+                                           addEventListener(t, fn) { this.clicks.push(fn); } });
+  ['ic', 'ttl', 'msg', 'maps', 'navi', 'inst', 'web', 'back', 'backHint'].forEach(el);
   els.inst.hidden = true;
   const nav = { replaced: null, assigned: [] };
   const timers = [];
   const listeners = {};
+  const on = (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); };
+  const fire = t => (listeners[t] || []).forEach(fn => fn());
   const location = {
     origin: 'https://keto.test', pathname: '/nav', search,
     replace(u) { nav.replaced = u; },
@@ -24,17 +27,23 @@ function run(ua, search, { hide = false } = {}) {
   const document = {
     hidden: false,
     getElementById: el,
-    addEventListener: (t, fn) => { listeners[t] = fn; },
+    addEventListener: on,
+  };
+  const store = storage && {
+    getItem: k => (k in storage ? storage[k] : null),
+    setItem: (k, v) => { storage[k] = String(v); },
   };
   const ctx = {
     URLSearchParams, location, document, navigator: { userAgent: ua },
-    setTimeout: (fn, ms) => timers.push([ms, fn]), window: {},
-    encodeURIComponent, parseInt, isFinite, Math,
+    setTimeout: (fn, ms) => timers.push([ms, fn]), window: { localStorage: store, addEventListener: () => {} },
+    encodeURIComponent, parseInt, isFinite, Math, JSON,
+    Date: { now: () => (now == null ? 1_000_000_000 : now) },
   };
   vm.createContext(ctx);
   vm.runInContext(script, ctx);
-  if (hide) { document.hidden = true; listeners.visibilitychange && listeners.visibilitychange(); }
+  if (hide || comeBack) { document.hidden = true; fire('visibilitychange'); }
   timers.sort((a, b) => a[0] - b[0]).forEach(([, fn]) => fn());
+  if (comeBack) { document.hidden = false; fire('visibilitychange'); }
   const view = {};
   for (const [id, e] of Object.entries(els)) view[id] = { hidden: e.hidden, href: e.href, text: e.textContent, cls: e.className };
   return { nav, view, state: ctx.window.__nav || null };
@@ -57,4 +66,21 @@ process.stdout.write(JSON.stringify({
   origin: run(ANDROID, P + '&from=41.35,69.3'),
   originFallback: run(ANDROID, P + '&from=41.35,69.3&s=2'),
   many: run(ANDROID, '?p=' + Array.from({length: 30}, (_, i) => (41 + i / 1000) + ',69.2').join('~')),
+  ...(() => {
+    // One phone, one browser tab: the same storage across reloads.
+    const s = {};
+    const first = run(ANDROID, P, { storage: s });
+    const reload = run(ANDROID, P, { storage: s, now: 1_000_000_000 + 60_000 });
+    const other = run(ANDROID, '?p=41.2,69.1', { storage: s, now: 1_000_000_000 + 120_000 });
+    const later = run(ANDROID, P, { storage: { ketoshop_nav_launch: s.ketoshop_nav_launch },
+                                    now: 1_000_000_000 + 31 * 60_000 });
+    const iosS = {};
+    run(IOS, P, { storage: iosS, hide: true });
+    const iosReload = run(IOS, P, { storage: iosS });
+    return {
+      onceFirst: first, onceReload: reload, onceOtherRoute: other, onceLater: later, iosReload,
+      backFromApp: run(ANDROID, P, { storage: {}, comeBack: true }),
+      iosBackFromApp: run(IOS, P, { storage: {}, comeBack: true }),
+    };
+  })(),
 }));
