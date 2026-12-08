@@ -1095,6 +1095,10 @@ async def handle_conversation(bot: Bot | None, session, ident: dict, conv: dict,
         rows = await statuses([m["message_id"] for m in trailing])
     pending = [m for m in trailing if (rows.get(m["message_id"]) or {}).get("status") == "new"]
     if not pending:
+        # 2026-12-08: AI o'chiq paytda kelgan xabar oraliq javobsiz qolgan bo'lsa (mijoz xabari oxirgi) —
+        # avval late_reply faqat bizning javobimiz oxirgi bo'lganda ishlardi va bunday suhbat javobsiz qolardi.
+        if any(_held_for_ai(rows.get(m["message_id"])) for m in trailing):
+            return await late_reply(session, ident, conv, now, batch=trailing)
         return "none"
     ids = [m["message_id"] for m in pending]
     if not in_window(trailing, now):
@@ -1207,8 +1211,8 @@ def last_customer_batch(conv: dict) -> list[dict]:
     return batch
 
 
-async def late_reply(session, ident: dict, conv: dict, now: datetime) -> str:
-    batch = last_customer_batch(conv)
+async def late_reply(session, ident: dict, conv: dict, now: datetime, batch: list[dict] | None = None) -> str:
+    batch = batch if batch is not None else last_customer_batch(conv)
     if not batch or not in_window(batch, now):
         return "none"
     rows = await statuses([m["message_id"] for m in batch])
