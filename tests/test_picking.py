@@ -150,7 +150,7 @@ class WebTest(unittest.TestCase):
         self.assertIn("Terish paneli", resp.text)
         self.assertIn("/admin/api/picking", resp.text)
         board = (Path(__file__).parent.parent / "webapp" / "admin.html").read_text(encoding="utf-8")
-        self.assertIn('href="/terish"', board)
+        self.assertIn("switchView('terish')", board)        # the board's button opens the 🧺 Terish section
 
     def test_bot_buttons(self):
         with patch.object(keyboards, "WEBAPP_URL", "https://keto.example"):

@@ -2875,8 +2875,15 @@ def require_courier_auth(handler):
 
 async def terish_page(request: web.Request):
     """/terish — 🧺 terish paneli (picking.py): buyurtmalar mahsulot bo'yicha.
-    Botdan Telegram oynasi bo'lib ochiladi (kuryer paneli kabi) yoki admin sessiyasi bilan."""
+    Botdan Telegram oynasi bo'lib ochiladi (kuryer paneli kabi) yoki admin sessiyasi bilan.
+    ?embed=1 — /admin «🧺 Terish» bo'limi va kuryer panelining ichidagi oyna: Telegram
+    skripti yuklanmaydi (sahifa ota oynaning Telegram.WebApp'idan foydalanadi)."""
+    import site_music
     html = (Path(__file__).parent / "webapp" / "terish.html").read_text(encoding="utf-8")
+    html = html.replace("{{MUSIC_PLAYLIST}}", json.dumps(site_music.playlist("terish"), ensure_ascii=False)
+                        .replace("</", "<\\/"))
+    if request.query.get("embed") == "1":
+        html = html.replace('<script src="https://telegram.org/js/telegram-web-app.js"></script>', "", 1)
     return web.Response(text=html, content_type="text/html",
                         headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
