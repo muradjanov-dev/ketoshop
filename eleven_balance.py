@@ -50,8 +50,10 @@ def cost(who: str, seconds: float, terms: bool = True) -> float:
 
 
 async def cost_line(who: str, seconds: float, gpt: float | None = None) -> str:
-    """«💸 Sarf: …» under a heard voice (admin only). gpt — None: no model was asked."""
-    hear = cost(who, seconds)
+    """«💸 Sarf: …» under a heard voice (admin only). gpt — None: no model was asked.
+    who "matn" — a typed order (voice_order.TEXT_WHO): nothing was heard, GPT only."""
+    typed = who == "matn"
+    hear = 0.0 if typed else cost(who, seconds)
     total = hear + (gpt or 0)
     som = ""
     try:
@@ -60,7 +62,7 @@ async def cost_line(who: str, seconds: float, gpt: float | None = None) -> str:
         som = f" (≈ {_num(round(total * rate))} so'm)" if rate else ""
     except Exception:
         logger.debug("USD rate unavailable for the cost line", exc_info=True)
-    parts = [f"eshitish ({who}) ${hear:.4f}"] + ([f"GPT ${gpt:.4f}"] if gpt is not None else [])
+    parts = ([] if typed else [f"eshitish ({who}) ${hear:.4f}"]) + ([f"GPT ${gpt:.4f}"] if gpt is not None else [])
     return f"💸 Sarf: {' + '.join(parts)}" + (f" = <b>${total:.4f}</b>" if len(parts) > 1 else "") + som
 
 
