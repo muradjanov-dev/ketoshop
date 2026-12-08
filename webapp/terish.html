@@ -137,6 +137,10 @@
   [data-theme="light"] .wisp{background:radial-gradient(circle,rgba(150,170,130,.45) 0,rgba(190,200,170,.22) 45%,transparent 70%)}
   [data-theme="light"] .glint{color:rgba(170,130,60,.8)}
   @media (prefers-reduced-motion:reduce){.wisp,.glint{display:none}}
+  .btn.back{padding:7px 10px}
+  body.embed .btn.back{display:none}
+  .btn.music{min-width:38px;justify-content:center}
+  .btn.music.off{opacity:.55}
   .more{margin:6px 0 0 33px;font-size:11.5px;color:var(--amber);font-weight:800}
 
   /* ── 📦 QUTILAR: one box per order ── */
@@ -192,6 +196,7 @@
 </head>
 <body>
 <div class="bar">
+  <button class="btn back" type="button" id="back" title="Orqaga">← Orqaga</button>
   <div class="title"><div class="logo">🧺</div><div><h1>Terish paneli</h1><div class="upd" id="upd">yuklanmoqda…</div></div></div>
   <div class="stat" style="--tone:var(--blue)"><span class="ic">📦</span><div><div class="lab">Buyurtmalar</div><div class="val" id="sOrders">—</div></div></div>
   <div class="stat" style="--tone:var(--accent)"><span class="ic">🧺</span><div><div class="lab">Terildi</div><div class="val" id="sPicked">—</div></div></div>
@@ -203,6 +208,7 @@
   </div>
   <span class="live" id="live" title="Belgilar hamma telefonda bir xil — har 3 soniyada yangilanadi"><span class="dot"></span>Jonli</span>
   <label class="tog" title="Hali qabul qilinmagan buyurtmalar ham qo'shilsin"><input type="checkbox" id="withNew"> Yangilar ham</label>
+  <button class="btn music" type="button" id="music" hidden title="Fon musiqasi">🎶</button>
   <button class="btn" type="button" id="reload">↻</button>
   <button class="btn" type="button" id="print">🖨</button>
   <button class="btn" type="button" id="clear" title="Shu ko'rinishdagi belgilarni hammada tozalash">🧹</button>
@@ -214,13 +220,26 @@
 
 <div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet"></div></div>
 <div id="toast"></div>
+<script type="application/json" id="music-playlist">{{MUSIC_PLAYLIST}}</script>
 <script>
 /* Data: GET /admin/api/picking (picking.py). 🗄 Javonlar — mahsulot bo'yicha
    terish, har bo'lim bitta javon; 📦 Qutilar — har buyurtma bitta quti.
    Belgilar bazada (picking_marks): bir necha kishi birga ishlaydi, hamma bir
    xil ko'radi — /admin/api/picking/marks har 3 soniyada. */
-const tg=window.Telegram&&window.Telegram.WebApp;
-if(tg){try{tg.ready();tg.expand();}catch(e){}}
+// ?embed=1 — /admin «🧺 Terish» bo'limi yoki kuryer panelining ichida: Telegram
+// skripti yo'q, ota oynaning Telegram.WebApp'i (initData, rang, tebranish) olinadi.
+const EMBED=new URLSearchParams(location.search).get('embed')==='1';
+if(EMBED)document.body.classList.add('embed');
+const tg=EMBED
+  ?(()=>{try{return window.parent.Telegram&&window.parent.Telegram.WebApp;}catch(e){return null;}})()
+  :(window.Telegram&&window.Telegram.WebApp);
+if(tg&&!EMBED){try{tg.ready();tg.expand();}catch(e){}}
+// Ko'rinib turibdimi: telefon ekranida va (ichki oyna bo'lsa) ota sahifada ochiq bo'limda.
+function shown(){
+  if(document.hidden)return false;
+  try{const f=window.frameElement;if(f&&!f.getClientRects().length)return false;}catch(e){}
+  return true;
+}
 try{
   const light=tg&&tg.colorScheme?tg.colorScheme==='light':matchMedia('(prefers-color-scheme: light)').matches;
   if(light)document.documentElement.dataset.theme='light';
@@ -286,7 +305,7 @@ async function load(){
   }catch(err){live(false);$('#main').innerHTML=`<div class="empty err">⚠️ ${esc(err.message)}</div>`;$('#upd').textContent='';}
 }
 async function poll(){
-  if(document.hidden||!DATA||WRITING)return;
+  if(!shown()||!DATA||WRITING)return;
   try{const d=await api('/admin/api/picking/marks');live(true);if(!WRITING&&applyMarks(d.marks))render();}
   catch(e){live(false);}
 }
@@ -484,9 +503,101 @@ $('#clear').addEventListener('click',async()=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
+/* ← Orqaga (egasi, 2026-12-08: "terish panelidan ortga qaytish qismi yo'q ekan").
+   Botdan ochilgan Telegram oynasi — yopiladi (chatga qaytadi); brauzerda — oldingi
+   sahifa yoki /admin «🧺 Terish». Ichki oynada (embed) tugma yo'q: ota sahifaning
+   o'z tablari bor. */
+function goBack(){
+  if(tg&&tg.initData&&!EMBED){try{tg.close();return;}catch(e){}}
+  try{if(document.referrer&&new URL(document.referrer).origin===location.origin&&history.length>1){history.back();return;}}catch(e){}
+  location.href='/admin#terish';
+}
+$('#back').addEventListener('click',goBack);
+if(tg&&!EMBED&&tg.BackButton){try{tg.BackButton.show();tg.BackButton.onClick(goBack);}catch(e){}}
+
+/* 🎶 Fon musiqasi (egasi, 2026-12-08: "saytdek klassik musiqa yoki andijon polka kabi
+   kayfiyatni ko'taradigan musiqalar ... o'chirish imkonini ham qo'sh huddi saytdek
+   o'chirib yoqsa boshqa musiqa"). Ro'yxat — site_music.TERISH_TRACKS (Public domain
+   yozuvlar, server keshidan /music/<id>.mp3, ochilmasa Wikimedia'dan). Tanlov
+   (yoqiq/o'chiq, qaysi asar) shu telefonda eslab qolinadi; sahifa yashirin yoki
+   ichki oyna boshqa bo'limda bo'lsa — jim. Telefon birinchi teginishni kutsa —
+   istalgan teginishda boshlanadi. */
+const Music=(()=>{
+  let PL=[];
+  try{PL=JSON.parse($('#music-playlist').textContent)||[];}catch(e){PL=[];}
+  if(!Array.isArray(PL))PL=[];
+  const KEY='ketoshop_terish_music', PIECE='ketoshop_terish_piece', LEVEL=0.45;
+  const btn=$('#music');
+  let el=null, piece=-1, playing=false, blocked=false;
+  const isOff=()=>{try{return localStorage.getItem(KEY)==='off';}catch(e){return false;}};
+  const saved=()=>{try{return parseInt(localStorage.getItem(PIECE)||'0',10)||0;}catch(e){return 0;}};
+  const name=()=>PL[piece]?PL[piece].uz:'';
+  function audio(){
+    if(el)return el;
+    el=document.createElement('audio');
+    el.preload='auto';el.setAttribute('playsinline','');el.volume=LEVEL;
+    el.addEventListener('ended',()=>start(piece+1));
+    el.addEventListener('playing',()=>{blocked=false;});
+    el.addEventListener('error',()=>{
+      // Serverdagi nusxa yo'q — o'sha fayl to'g'ridan-to'g'ri Wikimedia'dan, bir marta.
+      const p=PL[piece];
+      if(p&&p.remote&&el.getAttribute('src')!==p.remote){el.src=p.remote;if(playing){playing=false;play();}return;}
+      if(playing)setTimeout(()=>start(piece+1),3000);
+    });
+    return el;
+  }
+  const ok=()=>PL.length>0&&!isOff()&&shown();
+  function start(i){
+    if(!PL.length)return;
+    piece=((i%PL.length)+PL.length)%PL.length;
+    try{localStorage.setItem(PIECE,String(piece));}catch(e){}
+    audio().src=PL[piece].src;
+    playing=false;sync();play();
+  }
+  function play(){
+    if(!ok()||blocked)return;
+    const a=audio();
+    if(!a.getAttribute('src')){start(saved());return;}
+    playing=true;
+    const p=a.play();
+    if(p&&typeof p.catch==='function')p.catch(()=>{playing=false;blocked=true;});   // teginish kerak
+  }
+  function pause(){if(el&&playing){playing=false;el.pause();}}
+  function tick(){
+    if(!PL.length)return;
+    if(!ok()){pause();return;}
+    if(!playing||audio().paused)play();
+  }
+  function sync(){
+    if(!PL.length)return;
+    const off=isOff();
+    btn.hidden=false;
+    btn.textContent=off?'🔇':'🎶';
+    btn.classList.toggle('off',off);
+    btn.title=off?'Musiqa o‘chiq — yoqish':'🎶 '+name()+' — o‘chirish';
+  }
+  function toggle(){
+    const off=!isOff();
+    try{localStorage.setItem(KEY,off?'off':'on');}catch(e){}
+    if(off){pause();toast('🔇 Musiqa o‘chirildi');}
+    else{blocked=false;start(piece<0?saved()+1:piece+1);toast('🎶 '+name());}   // qayta yoqilsa — keyingi asar
+    sync();
+  }
+  btn.addEventListener('click',toggle);
+  // Har teginish — brauzer ovozga ruxsat beradigan payt (touchend/click, pointerdown emas).
+  ['touchend','click'].forEach(ev=>document.addEventListener(ev,e=>{
+    if(e.target&&e.target.closest&&e.target.closest('#music'))return;
+    if(ok()&&(blocked||!el||el.paused)){blocked=false;tick();}
+  },{passive:true}));
+  document.addEventListener('visibilitychange',tick);
+  setInterval(tick,1000);
+  sync();tick();
+  return {toggle,tick,state:()=>({piece,playing,blocked,src:el&&el.getAttribute('src'),paused:el?el.paused:true})};
+})();
+
 load();
 setInterval(poll,POLL_MS);
-setInterval(()=>{if(!document.hidden&&!OPEN&&!WRITING)load();},RELOAD_MS);
+setInterval(()=>{if(shown()&&!OPEN&&!WRITING)load();},RELOAD_MS);
 </script>
 </body>
 </html>

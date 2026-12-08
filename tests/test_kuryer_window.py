@@ -94,7 +94,7 @@ class KuryerWindowApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("window.KURYER_MODE=true", html)
         self.assertIn("telegram-web-app.js", html)
-        self.assertIn("body.kuryer-mode .view:not(#view-courier){display:none!important}", html)
+        self.assertIn("body.kuryer-mode .view:not(#view-courier):not(#view-terish){display:none!important}", html)
 
 
 class KuryerButtonTest(unittest.TestCase):

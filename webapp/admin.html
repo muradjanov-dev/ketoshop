@@ -794,7 +794,17 @@
 body.kuryer-mode #loginView,
 body.kuryer-mode .tabs,
 body.kuryer-mode #logoutBtn,
-body.kuryer-mode .view:not(#view-courier){display:none!important}
+body.kuryer-mode .view:not(#view-courier):not(#view-terish){display:none!important}
+/* 🧺 Terish — o'z bo'limi (egasi, 2026-12-08: "terish bo'limi alohida bo'lim bo'lsin kuryer
+   bo'limiga o'xshab" / "yoki kuryer paneli ichida katta bo'lim bo'lsin"): /admin'da tab,
+   kuryer panelida «🚚 Doska | 🧺 Terish» almashtirgich. Ichida /terish?embed=1. */
+.kq-tabs{display:none}
+body.kuryer-mode .kq-tabs{display:flex;gap:6px;background:var(--chip-bg);padding:5px;border-radius:13px;
+  margin:0 0 12px;width:max-content;max-width:100%}
+body.kuryer-mode .kq-tabs .tab{padding:8px 18px}
+#view-terish .terish-frame{display:block;width:100%;height:calc(100dvh - 150px);min-height:520px;border:0;
+  border-radius:14px;background:#16130f}
+body.kuryer-mode #view-terish .terish-frame{height:calc(100dvh - 120px)}
 body.kuryer-mode .kb-admin-only{display:none!important}
 .kuryer-denied{min-height:100dvh;display:grid;place-items:center;padding:24px;text-align:center;
   font-size:16px;line-height:1.5;color:var(--ink-2)}
@@ -924,6 +934,7 @@ body.kuryer-mode .kb-admin-only{display:none!important}
     <button class="tab" data-view="mijozlar">🧑‍🤝‍🧑 Mijozlar</button>
     <button class="tab" data-view="order-costs">🧾 Buyurtma tannarxi</button>
     <button class="tab" data-view="courier">🚚 Kuryer</button>
+    <button class="tab" data-view="terish">🧺 Terish</button>
     <button class="tab" data-view="products">📦 Mahsulotlar</button>
     <button class="tab" data-view="sets">🎁 To'plamlar (Set)</button>
     <button class="tab" data-view="promos">🎁 Aksiya / Bonus</button>
@@ -934,6 +945,10 @@ body.kuryer-mode .kb-admin-only{display:none!important}
     <button class="tab" data-view="expenses">📉 Chiqimlar</button>
     <button class="tab" data-view="pickup">🏪 Olib ketish</button>
     <button class="tab" data-view="ilova">📲 Ilova</button>
+  </div>
+  <div class="kq-tabs" id="kqTabs">
+    <button class="tab active" type="button" data-view="courier">🚚 Doska</button>
+    <button class="tab" type="button" data-view="terish">🧺 Terish</button>
   </div>
 
   <!-- ===== DASHBOARD VIEW ===== -->
@@ -1361,7 +1376,7 @@ body.kuryer-mode .kb-admin-only{display:none!important}
       </label>
       <button class="kb-live on" id="kbAutoBtn" type="button"><span class="dot"></span><span id="kbAutoLab">Jonli</span></button>
       <button class="btn btn-o btn-sm" id="kbRefreshBtn" type="button">↻ Yangilash</button>
-      <a class="btn btn-o btn-sm" href="/terish" title="Buyurtmalar mahsulot bo’yicha — terish varag’i">🧺 Terish</a>
+      <button class="btn btn-o btn-sm" type="button" onclick="switchView('terish')" title="Buyurtmalar mahsulot bo’yicha — terish paneli">🧺 Terish</button>
       <button class="btn btn-o btn-sm kb-admin-only" id="kbTestBtn" type="button"
               title="Kuryer paneli sinovi uchun «Yo’lda» buyurtma — 0 so’m, tushumga kirmaydi">🧪 Test buyurtma</button>
     </div>
@@ -1392,6 +1407,11 @@ body.kuryer-mode .kb-admin-only{display:none!important}
       <iframe id="kbRouteFrame" title="Marshrut — Yandex xarita" src="about:blank" allow="geolocation"></iframe>
       <div class="hint" id="kbRouteViewHint"></div>
     </div>
+  </section>
+
+  <!-- ===== 🧺 TERISH (picking.py, webapp/terish.html) ===== -->
+  <section class="view" id="view-terish">
+    <iframe class="terish-frame" id="terishFrame" title="Terish paneli" loading="lazy"></iframe>
   </section>
 
   <section class="view" id="view-ilova">
@@ -2971,7 +2991,7 @@ $('#dashCustomDateBtn').addEventListener('click', () => {
 });
 
 /* ===== tabs ===== */
-const VIEWS=['dashboard','faollik','prognoz','izohlar','mijozlar','order-costs','courier','products','sets','promos','keto','bloggers','reklama','retention','expenses','pickup'];
+const VIEWS=['dashboard','faollik','prognoz','izohlar','mijozlar','order-costs','courier','terish','products','sets','promos','keto','bloggers','reklama','retention','expenses','pickup'];
 function switchView(v){
   if(!VIEWS.includes(v))v='dashboard';
   if(!window.KURYER_MODE){
@@ -2983,7 +3003,8 @@ function switchView(v){
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
   document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active',s.id==='view-'+v));
   // the Kanban needs the full width; every other tab keeps the 1200px column
-  $('#shell').classList.toggle('wide',v==='courier');
+  $('#shell').classList.toggle('wide',v==='courier'||v==='terish');
+  if(v==='terish'){const f=$('#terishFrame');if(f&&!f.getAttribute('src'))f.src='/terish?embed=1';}
   if(v==='courier'){loadCourier();kbPollOn();}else{kbPollOff();}
   if(v==='dashboard'){loadDashboard();loadFaStrip();loadIzohStrip();loadAdStrip();}
   if(v==='faollik')loadFaollik();

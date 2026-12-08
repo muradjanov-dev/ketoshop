@@ -34,6 +34,7 @@ CACHE_DIR = Path(os.getenv("SITE_MUSIC_DIR", "/tmp/ketoshop-music"))
 # manzili (config.WEBAPP_URL); SITE_MUSIC_CONTACT bilan almashtirsa bo'ladi.
 CONTACT = (os.getenv("SITE_MUSIC_CONTACT") or os.getenv("WEBAPP_URL") or "").strip()
 FAIL_PAUSE = 3600                     # yuklab bo'lmadi — bir soat qayta urinmaymiz
+PREFETCH_GAP = 3                      # keshga yuklashda fayllar orasida, soniya
 _C = "https://upload.wikimedia.org/wikipedia/commons/"
 
 # nom → (manba, nomi uz, nomi ru, litsenziya)
@@ -65,6 +66,51 @@ TRACKS: dict[str, tuple[str, str, str, str]] = {
         "Public domain"),
 }
 
+# 🧺 Terish paneli (egasi, 2026-12-08: "klassik musiqa yoki andijon polka kabi
+# kayfiyatni ko'taradigan musiqalar") — tetik polka, marsh va raqslar. Hammasi
+# 2026-12-08 da Commons API orqali tekshirilgan: Public domain. «Andijon
+# polkasi»ning erkin litsenziyali yozuvi Commons'da yo'q — shuning uchun yo'q.
+TERISH_TRACKS: dict[str, tuple[str, str, str, str]] = {
+    "tritsch-tratsch": (
+        _C + "transcoded/6/6f/Akkordeonorchester_Hof_-_Tritsch-Tratsch_Polka_-_audio.ogg/"
+             "Akkordeonorchester_Hof_-_Tritsch-Tratsch_Polka_-_audio.ogg.mp3",
+        "Shtraus — «Trich-trach» polkasi", "Штраус — полька «Трик-трак»", "Public domain (Akkordeonorchester Hof)"),
+    "radetzky": (
+        _C + "e/ef/USMC_Band_-_Radetzky_March.mp3",
+        "Shtraus (otasi) — Radetskiy marshi", "Штраус-отец — Марш Радецкого", "Public domain (US Marine Band)"),
+    "mozart-allegro": (
+        _C + "transcoded/6/68/Mozart_K525_Serenade_in_G_Major_1_-_Allegro.ogg/"
+             "Mozart_K525_Serenade_in_G_Major_1_-_Allegro.ogg.mp3",
+        "Motsart — «Kichik tungi serenada»: Allegro", "Моцарт — «Маленькая ночная серенада»: Аллегро",
+        "Public domain"),
+    "thunder-polka": (
+        _C + "transcoded/d/d6/Johann_Strauss_II_-_Thunder_and_Lightning_Polka_Op.324.ogg/"
+             "Johann_Strauss_II_-_Thunder_and_Lightning_Polka_Op.324.ogg.mp3",
+        "Shtraus — «Momaqaldiroq va chaqmoq» polkasi", "Штраус — полька «Гром и молния»", "Public domain"),
+    "hungarian-1": (
+        _C + "2/23/Hungarian_Dance_No._1_-_Strolling_Strings_-_United_States_Air_Force_Band.mp3",
+        "Brams — Venger raqsi №1", "Брамс — Венгерский танец №1", "Public domain (US Air Force Band)"),
+    "alla-turca": (
+        _C + "transcoded/b/bd/Rondo_Alla_Turka.ogg/Rondo_Alla_Turka.ogg.mp3",
+        "Motsart — «Turk marshi»", "Моцарт — «Турецкий марш»", "Public domain"),
+    "can-can": (
+        _C + "transcoded/7/7d/Jacques_Offenbach_-_Galop_Infernal_from_Orpheus_in_the_Underworld_%28Can_Can%29_"
+             "%281858%29.ogg/Jacques_Offenbach_-_Galop_Infernal_from_Orpheus_in_the_Underworld_%28Can_Can%29_"
+             "%281858%29.ogg.mp3",
+        "Offenbax — Kankan", "Оффенбах — Канкан", "Public domain"),
+    "mozart-rondo": (
+        _C + "transcoded/3/3b/Mozart_K525_Serenade_in_G_Major_4_-_Rondo.ogg/"
+             "Mozart_K525_Serenade_in_G_Major_4_-_Rondo.ogg.mp3",
+        "Motsart — «Kichik tungi serenada»: Rondo", "Моцарт — «Маленькая ночная серенада»: Рондо",
+        "Public domain"),
+    "blue-danube": (
+        _C + "d/de/%22An_der_sch%C3%B6nen%2C_blauen_Donau%22%2C_performed_by_the_US_Marine_Band.mp3",
+        "Shtraus — «Moviy Dunay» valsi", "Штраус — вальс «На прекрасном голубом Дунае»",
+        "Public domain (US Marine Band)"),
+}
+PLAYLISTS = {"site": TRACKS, "terish": TERISH_TRACKS}
+_ALL: dict[str, tuple[str, str, str, str]] = {**TRACKS, **TERISH_TRACKS}
+
 _locks: dict[str, asyncio.Lock] = {}
 _failed: dict[str, float] = {}
 
@@ -84,7 +130,7 @@ def path_for(name: str) -> Path:
 
 async def ensure(name: str, session: aiohttp.ClientSession | None = None) -> Path | None:
     """Kesh fayli (kerak bo'lsa yuklab olinadi) yoki None — manba ochilmadi."""
-    if name not in TRACKS or not enabled():
+    if name not in _ALL or not enabled():
         return None
     path = path_for(name)
     if path.exists() and path.stat().st_size > 0:
@@ -100,7 +146,7 @@ async def ensure(name: str, session: aiohttp.ClientSession | None = None) -> Pat
         own = session is None
         session = session or aiohttp.ClientSession()
         try:
-            async with session.get(TRACKS[name][0], headers={"User-Agent": user_agent()},
+            async with session.get(_ALL[name][0], headers={"User-Agent": user_agent()},
                                    timeout=aiohttp.ClientTimeout(total=180)) as resp:
                 if resp.status != 200:
                     logger.warning("site music %s: HTTP %s", name, resp.status)
@@ -129,7 +175,7 @@ async def music_file(request: web.Request) -> web.StreamResponse:
     name = request.match_info.get("name", "").removesuffix(".mp3")
     path = await ensure(name)
     if path is None:
-        return web.Response(status=404 if name not in TRACKS else 503)
+        return web.Response(status=404 if name not in _ALL else 503)
     return web.FileResponse(path, headers={"Cache-Control": "public, max-age=604800",
                                            "Content-Type": "audio/mpeg"})
 
@@ -137,8 +183,11 @@ async def music_file(request: web.Request) -> web.StreamResponse:
 async def prefetch() -> None:
     """Ishga tushganda hammasini birma-bir keshga — birinchi xaridor kutmasin."""
     async with aiohttp.ClientSession() as session:
-        for name in TRACKS:
+        for name in _ALL:                      # the site's first, then the terish panel's
+            cached = path_for(name).exists()
             await ensure(name, session)
+            if not cached:
+                await asyncio.sleep(PREFETCH_GAP)   # Wikimedia answers a quick series with 429
 
 
 def setup_routes(app: web.Application) -> None:
@@ -151,9 +200,9 @@ def setup_routes(app: web.Application) -> None:
     app.on_startup.append(_start)
 
 
-def playlist() -> list[dict]:
-    """Sahifa uchun (#music-playlist): [{id, src, remote, uz, ru}] — tartib bilan.
+def playlist(kind: str = "site") -> list[dict]:
+    """Sahifa uchun (kind: "site" — sayt, "terish" — 🧺 terish paneli) (#music-playlist): [{id, src, remote, uz, ru}] — tartib bilan.
     src — bizning server (kesh yoqilgan bo'lsa) yoki to'g'ridan-to'g'ri Wikimedia;
     remote — Wikimedia (serverdagi nusxa ochilmasa, sahifa shunga o'tadi)."""
     return [{"id": k, "src": f"/music/{k}.mp3" if enabled() else v[0], "remote": v[0], "uz": v[1], "ru": v[2]}
-            for k, v in TRACKS.items()]
+            for k, v in PLAYLISTS.get(kind, TRACKS).items()]
