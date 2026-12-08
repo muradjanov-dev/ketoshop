@@ -40,6 +40,23 @@ router = Router()
 WELCOME_KETO = 100
 CASHBACK_PERCENT = 3
 
+
+def ai_rule(instagram: bool = False) -> str:
+    """AI uchun «Bepul xarid qilish» qoidasi (egasi, 2026-12-08: "sendan bepul sotib olish haqida so'rashsa bu
+    bizdagi referal funksiya ... ular sabab kelgan xaridorlarni sotuvidan ularga ulush ajratiladi"). Raqamlar
+    shu fayldagi haqiqiy qoidadan — AI hech qachon boshqasini va'da qilmaydi."""
+    where = ("Telegram botimiz @ketoshopbot dagi «🎁 Bepul xarid qilish» bo'limi" if instagram
+             else "botning asosiy menyusidagi «🎁 Bepul xarid qilish» bo'limi")
+    return ("«BEPUL XARID QILISH» — BU REFERAL DASTURIMIZ (egasi, 2026-12-08). Mijoz 'bepul xarid', 'bepul olish', "
+            "'tekinga olish', 'referal', 'do'st taklif qilish', 'бесплатно' haqida so'rasa (yetkazish yoki pochta "
+            "bepulmi degan savol — bu EMAS) — aksiya yoki sovg'a bilan "
+            f"ADASHTIRMA, shuni sodda tushuntir: {where}da har bir mijozning shaxsiy havolasi bor; shu havola orqali "
+            f"kelgan har bir odam BIRINCHI marta xarid qilganda, o'sha xariddan {CASHBACK_PERCENT}% taklif qilgan "
+            "mijozga Keto tanga bo'lib tushadi (1 Keto = 1 so'm, keyingi xaridda to'lov sifatida ishlatiladi); "
+            f"havola orqali kelgan do'stga ham {WELCOME_KETO} Keto sovg'a. Ya'ni do'stlari sabab bo'lgan "
+            "xariddan ulush oladi va o'z xaridlarini shu tangalar bilan to'laydi. Mahsulotni pulsiz berish yo'q — "
+            "va'da qilma, boshqa foiz yoki shart to'qima.")
+
 _pending_table_ready = False
 
 

@@ -385,6 +385,8 @@ sog'lom keto va PP mahsulotlarimizni ko'rib chiqishga iliq taklif. Har safar o'z
 izoh yozuvida. Havola YOZMA — uni o'zimiz oxiriga qo'shamiz. Spam va haqoratga — bo'sh qator."""
 import price_order  # noqa: E402
 RULES = RULES.replace("{kanal}", CHANNEL).replace("{price_rule}", price_order.RULE)
+import referral_program  # noqa: E402
+RULES += "\n\n" + referral_program.ai_rule(instagram=True)   # 2026-12-08
 
 
 # Egasi, 2026-11-27: "izohlarga ham foydali va pp va keto retseptlarni saytimizdan olishlari

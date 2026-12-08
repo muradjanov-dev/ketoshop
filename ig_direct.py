@@ -806,6 +806,7 @@ def rules() -> str:
             .replace("{channel_link}", CHANNEL_LINK).replace("{channel}", CHANNEL)
             .replace("{address}", SHOP_ADDRESS_URL).replace("{phone}", phone)
             + "\n\n" + off_topic.RULE + "\n\n" + __import__("price_order").RULE
+            + "\n\n" + __import__("referral_program").ai_rule(instagram=True)
             + "\n\nSAMIMIYLIK (egasi, 2026-11-27: \"zo'r deb ikki marotaba ... boshlapsan bu notabiiy, "
               "bir xillikdan qoch\"): javobni 'Zo'r', 'Ajoyib', 'Juda yaxshi' kabi maqtov so'zi bilan "
               "boshlama va oldingi xabarimizdagi kirish so'zini takrorlama. Mijozning gapiga to'g'ridan-to'g'ri, "
