@@ -180,7 +180,8 @@ async def start(message: Message, state: FSMContext, wait: Message, raw: dict, t
             logger.warning("USD rate unavailable for an expense", exc_info=True)
     items, warnings = build(raw, await categories(), text, rate)
     await state.set_data({"lang": (await state.get_data()).get("lang", "uz"), "exp": items})
-    lines = [f"🎧 <b>Eshitilgani</b> ({who}):", f"<blockquote expandable>{html.escape(text[:1500], quote=False)}</blockquote>", ""]
+    head = "📝 <b>Yozilgani</b>:" if who == "matn" else f"🎧 <b>Eshitilgani</b> ({who}):"   # typed (voice_order.TEXT_WHO)
+    lines = [head, f"<blockquote expandable>{html.escape(text[:1500], quote=False)}</blockquote>", ""]
     lines += [("" if w.startswith("⚠️") else "⚠️ ") + html.escape(w, quote=False) for w in ([warn] if warn else []) + warnings]
     await wait.edit_text("\n".join(lines + [cost_line]), parse_mode="HTML")
     await _show(message, state)

@@ -362,10 +362,87 @@ class FlowTest(unittest.TestCase):
         self.assertIn("ismini yozib", m.answer.return_value.edit_text.await_args.args[0])
         self.assertEqual(state.data, {"lang": "uz"})
 
+    # Egasi, 2026-12-09: "ovozli buyurtma qilayotganda matn bilan ham rasmiylashtirish uslubini qo'sh, matn yuborib".
+    def typed(self, text, answer=None, **data):
+        state = State(**(data or {"lang": "uz", "voice_entry": True}))
+        m = message(text=text)
+        with patch.object(vo, "parse", AsyncMock(return_value=answer or raw())) as parse, \
+                patch.object(admin, "_show_manual_confirm", AsyncMock()), patch.object(admin, "ask_manual_payment", AsyncMock()):
+            asyncio.run(vo.on_typed(m, state))
+        return m, state, parse
+
+    def test_typed_order_goes_the_voice_way_without_hearing(self):
+        text = "Dilnoza, 90 123 45 67, Chilonzor 5. Bodom uni 500 g 2 ta, naqd, kuryer"
+        m, state, parse = self.typed(text)
+        vo.transcribe.assert_not_awaited()                              # nothing to hear, nothing paid for it
+        self.assertEqual(parse.await_args.args[0], text)
+        self.assertEqual(state.state, vo.VoiceStates.review)
+        self.assertEqual((state.data["name"], state.data["phone"]), ("Dilnoza", "+998901234567"))
+        shown = m.answer.return_value.edit_text.await_args.args[0]
+        self.assertIn("📝 <b>Yozilgani</b>", shown)
+        self.assertNotIn("Eshitilgani", shown)
+        self.assertEqual(vo.voice_log.heard.await_args.args[2:4], ("matn", 0))
+        self.assertEqual(m.answer.await_args_list[0].args[0], "📝 O'qiyapman…")
+
+    def test_a_name_or_the_plain_manual_order_is_left_to_the_usual_steps(self):
+        from aiogram.dispatcher.event.bases import SkipHandler
+        for text, data in (("Dilnoza opa", {"lang": "uz", "voice_entry": True}),          # just the name
+                           ("Dilnoza, 90 123 45 67, bodom uni 2 ta", {"lang": "uz"})):  # «📝 Qo'lda buyurtma»
+            with self.assertRaises(SkipHandler), patch.object(vo, "parse", AsyncMock()) as parse:
+                asyncio.run(vo.on_typed(message(text=text), State(**data)))
+            parse.assert_not_awaited()
+        m = message(text="Dilnoza, 90 123 45 67, bodom uni 2 ta")
+        m.from_user.id = 9                                              # not an admin
+        with self.assertRaises(SkipHandler):
+            asyncio.run(vo.on_typed(m, State(lang="uz", voice_entry=True)))
+
+    def test_what_counts_as_a_whole_order(self):
+        for t in ("Dilnoza, Chilonzor", "Dilnoza 901234567", "Dilnoza\nbodom uni", "rasxodga benzin uchun yozib qo'y",
+                  "Dilnoza opa Chilonzor bodom uni"):
+            self.assertTrue(vo.looks_like_order(t), t)
+        for t in ("Dilnoza", "Dilnoza opa", "Abdullayeva Dilnoza Akmal qizi", "/admin", "", None):
+            self.assertFalse(vo.looks_like_order(t), t)
+
+    def test_entry_points_switch_the_typed_way_on(self):
+        for run in ("menu", "command"):
+            state = State()
+            with patch.object(database, "get_user_language", AsyncMock(return_value="uz")):
+                if run == "menu":
+                    cb = MagicMock(data="voice_order:start", message=message())
+                    cb.from_user.id, cb.answer, cb.message.chat.type = 1, AsyncMock(), "private"
+                    asyncio.run(vo.on_menu_button(cb, state))
+                    howto = cb.message.answer.await_args.args[0]
+                else:
+                    m = message()
+                    m.chat.type = "private"
+                    asyncio.run(vo.cmd_start(m, state))
+                    howto = m.answer.await_args.args[0]
+            self.assertTrue(state.data.get("voice_entry"), run)
+            self.assertIn("matn yozib", howto)
+
+    def test_typed_failure_says_text_not_voice(self):
+        state = State(lang="uz", voice_entry=True)
+        m = message(text="Dilnoza, 90 123 45 67, bodom uni 2 ta")
+        with patch.object(vo, "parse", AsyncMock(side_effect=RuntimeError("x"))):
+            asyncio.run(vo.on_typed(m, state))
+        self.assertIn("Matnni tushuna olmadim", m.answer.return_value.edit_text.await_args.args[0])
+
     def test_too_long_is_not_sent_anywhere(self):
         m = message(voice=MagicMock(duration=900, file_size=1000), audio=None, video_note=None)
         asyncio.run(vo.on_voice(m, State(lang="uz")))
         m.bot.download.assert_not_awaited()
+
+
+class TypedCostTest(unittest.TestCase):
+    def test_typed_order_pays_gpt_only(self):
+        import eleven_balance
+        import targets
+        with patch.object(targets, "current_usd_rate", AsyncMock(return_value=(12800, None))):
+            line = asyncio.run(eleven_balance.cost_line("matn", 0, 0.0012))
+            heard = asyncio.run(eleven_balance.cost_line("ElevenLabs", 30, 0.0012))
+        self.assertNotIn("eshitish", line)
+        self.assertIn("GPT $0.0012", line)
+        self.assertIn("eshitish (ElevenLabs)", heard)
 
 
 class KeyTest(unittest.TestCase):

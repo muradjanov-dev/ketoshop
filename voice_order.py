@@ -22,6 +22,13 @@ tushunadigan ai ulashimiz kerak" — ElevenLabs (kalitini o'zi oldi).
 Admin tanlagan/almashtirgan mahsulot voice_learned jadvalida eslab qolinadi:
 keyingi safar shu so'zga birinchi taklif bo'ladi.
 
+Matn bilan ham (egasi, 2026-12-09: "yangi buyurtmalarni ovozli buyurtma
+qilayotganda matn bilan ham rasmiylashtirish uslubini qo'sh, matn yuborib"):
+«🎤 Ovozli buyurtma» da ovoz o'rniga xuddi shu gapni yozib yuborsa ham bo'ladi —
+eshitish bosqichisiz, qolgani (parse → build → tekshiruv oynasi) aynan bir xil.
+Faqat butun buyurtmaga o'xshagan matn (looks_like_order); qisqa ism — odatdagi
+qo'lda buyurtmaga (admin routeri).
+
 Kalit: /ovoz_kalit <kalit> (faqat shaxsiy chatda; xabar darhol o'chiriladi,
 kalit ElevenLabs'da tekshiriladi). Alohida jadvalda, zaxira nusxaga kirmaydi.
 Ovoz va matn jurnalga yozilmaydi; matn voice_samples jadvalida qoladi
@@ -40,6 +47,7 @@ import time
 
 import aiohttp
 from aiogram import F, Router
+from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -64,6 +72,8 @@ OPENAI_MODELS = ("gpt-transcribe", "gpt-4o-transcribe", "whisper-1")
 KEY_NAME = "elevenlabs"
 MAX_SECONDS = 300
 MAX_BYTES = 20 * 1024 * 1024
+MAX_TEXT = 3000                    # a typed order — about five minutes of speech
+TEXT_WHO = "matn"                  # «heard by» for a typed order: nothing was heard
 
 
 class VoiceStates(StatesGroup):
@@ -435,9 +445,12 @@ def _join(items: list[dict]) -> list[dict]:
 
 # ───────────────────────── bot ─────────────────────────
 
-HOWTO = ("🎤 <b>Ovozli buyurtma yoki xarajat</b>\n\nOvozli xabar yuboring (5 daqiqagacha). Masalan:\n"
+HOWTO = ("🎤 <b>Ovozli buyurtma yoki xarajat</b>\n\nOvozli xabar yuboring (5 daqiqagacha) "
+         "yoki xuddi shunday <b>matn yozib</b> yuboring. Masalan:\n"
          "<i>«Dilnoza, to'qson, bir yuz yigirma uch, qirq besh, oltmish yetti. Chilonzor 5-kvartal. Bodom uni besh yuz "
          "grammlik ikkita, steviya ikki yuz grammlik bitta. Naqd, kuryer, tasdiqlangan»</i>\n\n"
+         "📝 Matn bilan: <i>Dilnoza, 90 123 45 67, Chilonzor 5-kvartal. Bodom uni 500 g 2 ta, steviya 200 g 1 ta. "
+         "Naqd, kuryer</i>\n\n"
          "💸 Xarajat: <i>«Rasxodga 425 ming yozib qo'y, benzin uchun»</i>\n\n"
          "Keyin hammasini ko'rib, istalgan joyini tugma bilan o'zgartirasiz. Siz tasdiqlamaguncha hech narsa "
          "saqlanmaydi. Bekor qilish: /admin")
@@ -450,7 +463,7 @@ async def on_menu_button(cb: CallbackQuery, state: FSMContext):
     if cb.from_user.id not in ADMIN_IDS or cb.message.chat.type != "private":
         return
     lang = await database.get_user_language(cb.from_user.id) or "uz"
-    await state.set_data({"lang": lang})
+    await state.set_data({"lang": lang, "voice_entry": True})
     await state.set_state(AdminStates.manual_name)
     await cb.message.answer(HOWTO, parse_mode="HTML")
 
@@ -460,7 +473,7 @@ async def cmd_start(message: Message, state: FSMContext):
     if message.chat.type != "private" or message.from_user.id not in ADMIN_IDS:
         return
     lang = await database.get_user_language(message.from_user.id) or "uz"
-    await state.set_data({"lang": lang})
+    await state.set_data({"lang": lang, "voice_entry": True})
     await state.set_state(AdminStates.manual_name)
     await message.answer(HOWTO, parse_mode="HTML")
 
@@ -474,10 +487,48 @@ async def on_voice(message: Message, state: FSMContext):
         await message.answer("⚠️ Ovoz 5 daqiqa va 20 MB dan oshmasin.")
         return
     wait = await message.answer("🎧 Eshityapman…")
+    media = message.voice or message.audio or message.video_note
+
+    async def hear(catalog):
+        return await _hear(message, catalog)
+
+    await _understand(message, state, wait, hear, media.duration or 0)
+
+
+def looks_like_order(text: str | None) -> bool:
+    """Typed in place of a voice: a whole order or expense («Dilnoza, 90 123 45 67,
+    bodom uni 2 ta»), not just the customer's name («Dilnoza opa») — a name goes
+    on through the usual manual steps."""
+    t = (text or "").strip()
+    if not t or t.startswith("/"):
+        return False
+    return bool(re.search(r"\d", t)) or "," in t or "\n" in t or len(re.findall(r"\w+", t)) >= 5
+
+
+@router.message(AdminStates.manual_name, F.text)
+async def on_typed(message: Message, state: FSMContext):
+    """«🎤 Ovozli buyurtma» — the same order typed instead of said."""
+    if message.from_user.id not in ADMIN_IDS or not looks_like_order(message.text):
+        raise SkipHandler()
+    if not (await state.get_data()).get("voice_entry"):
+        raise SkipHandler()                # «📝 Qo'lda buyurtma»: the text is the customer's name, as before
+    text = message.text.strip()[:MAX_TEXT]
+    wait = await message.answer("📝 O'qiyapman…")
+
+    async def read(catalog):
+        return text, TEXT_WHO, ""
+
+    await _understand(message, state, wait, read, 0)
+
+
+async def _understand(message: Message, state: FSMContext, wait: Message, get_text, seconds: float) -> None:
+    """Voice or typed text → parse → the draft order (or an expense) → the review steps."""
     lang = (await state.get_data()).get("lang", "uz")
+    typed = False
     try:
         catalog, known = await products(), await learned()
-        text, who, warn = await _hear(message, catalog)
+        text, who, warn = await get_text(catalog)
+        typed = who == TEXT_WHO
         if len(text) < 3:
             await wait.edit_text("🤔 Ovozda gap eshitilmadi. Qayta yuboring yoki ismni yozing.")
             return
@@ -485,19 +536,20 @@ async def on_voice(message: Message, state: FSMContext):
         draft = None if voice_expense.is_expense(raw) else build(raw, catalog, text, known)
     except Exception:
         logger.exception("Voice order failed")
-        await wait.edit_text("⚠️ Ovozni tushuna olmadim. Qayta yuboring yoki mijoz ismini yozib, odatdagidek davom eting.")
+        await wait.edit_text("⚠️ " + ("Matnni" if typed else "Ovozni")
+                             + " tushuna olmadim. Qayta yuboring yoki mijoz ismini yozib, odatdagidek davom eting.")
         return
-    media = message.voice or message.audio or message.video_note
-    cost_line = await eleven_balance.cost_line(who, media.duration or 0, float(raw.get("_cost") or 0))
+    cost_line = await eleven_balance.cost_line(who, seconds, float(raw.get("_cost") or 0))
     if draft is None:                      # «rasxodga 425 ming yozib qo'y benzin uchun»
         await voice_expense.start(message, state, wait, raw, text, who, warn, cost_line)
         return
     if raw.get("expenses"):
         draft["warnings"].append("xarajat ham aytildi — uni alohida ovozda yuboring")
-    sample = await voice_log.heard(message.from_user.id, text, who, media.duration or 0, _model(), raw)
+    sample = await voice_log.heard(message.from_user.id, text, who, seconds, _model(), raw)
     await state.set_data({"lang": lang, "voice": True, "sample": sample, "latitude": None, "longitude": None,
                           **{k: draft[k] for k in ("name", "phone", "address", "items", "payment", "delivery", "status", "todo", "said")}})
-    lines = [f"🎧 <b>Eshitilgani</b> ({who}):", f"<blockquote expandable>{html.escape(text[:1500], quote=False)}</blockquote>", ""]
+    head = "📝 <b>Yozilgani</b>:" if typed else f"🎧 <b>Eshitilgani</b> ({who}):"
+    lines = [head, f"<blockquote expandable>{html.escape(text[:1500], quote=False)}</blockquote>", ""]
     if draft["todo"]:                      # a question comes next; without one the review card itself does
         lines += _summary(draft) + [""]
     for w in ([warn] if warn else []) + draft["warnings"]:
