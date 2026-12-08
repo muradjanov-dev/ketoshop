@@ -1748,6 +1748,7 @@ def _sales_rules() -> str:
         "- " + price_order.RULE + "\n"
         "- " + __import__("referral_program").ai_rule() + "\n"
         "- " + __import__("system_guide").RULE + "\n"
+        "- " + __import__("product_offer").RULE + "\n"
         "- O'YINLAR bizniki: saytdagi «Bilim o'yinlari» bo'limi (jumboq, hikoya, xarita va boshqalar; natijaga "
         "Keto beriladi). 'O'yin ochilmayapti', 'o'ynashga bermayapsiz' — rad etma: saytni yopib qayta ochib "
         "ko'rishni taklif qil, bo'lmasa raqamimizni ber.\n"
@@ -2320,6 +2321,15 @@ async def _tool_pack_options(args: dict) -> str:
         return f"Xato: {product['name']} hozir sotuvda yo'q."
     kind = "ml" if unit in ("ml", "litr") else "g"
     return pack_math.options_text(packs, pack_math.requested_amount(amount, unit), kind)
+
+
+# Javob mahsulot taklifi emas — buyurtma, tarix, tizim yoki savat bilan ish (egasi, 2026-12-08: offer tuzatishi).
+_OFFER_SKIP = {"buyurtma_holati", "buyurtmalar_tarixi", "tizim_haqida", "savatga_qoshish", "set_qoshish",
+               "savatni_korish", "savatdan_ochirish", "buyurtma_kartasi"}
+
+
+def product_offer_skip(done: set[str]) -> bool:
+    return bool(_OFFER_SKIP & set(done))
 
 
 def _catalog_products(catalog: str) -> list[dict]:
@@ -3499,6 +3509,13 @@ async def _respond(bot: Bot, message: Message, user_text: str, tools=None) -> st
                     bad = prices.bad(reply_text)
                     if bad:
                         fix, kind = price_fix(bad), "price"
+                # Mahsulot so'raldi, javobda narxsiz tilga olindi (egasi, 2026-12-08) — narx bilan taklif.
+                if (fix is None and "offer" not in corrected and not session.get("card")
+                        and not product_offer_skip(done)):
+                    import product_offer
+                    names = product_offer.unpriced(reply_text, getattr(message, "text", None) or "", products)
+                    if names:
+                        fix, kind = product_offer.fix_text(names), "offer"
                 # Qator miqdori va summasi bir-biriga mos (egasi, 2026-11-06): «500gr - 1 ta:
                 # 43 500» yoki «500gr - 1 kg: 87 000» — ikkalasi ham narx × qadoq emas.
                 if fix is None and "qty" not in corrected and not session.get("card"):
