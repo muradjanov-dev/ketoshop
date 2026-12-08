@@ -2962,8 +2962,10 @@ async def nav_page(request: web.Request):
     on a phone (webapp/nav.html). Public: it holds no data of its own, only
     the coordinates already in its URL."""
     html_path = Path(__file__).parent / "webapp" / "nav.html"
+    from config import BOT_USERNAME
+    html = html_path.read_text(encoding="utf-8").replace("{{BOT_USERNAME}}", BOT_USERNAME or "ketoshopbot")
     return web.Response(
-        text=html_path.read_text(encoding="utf-8"), content_type="text/html",
+        text=html, content_type="text/html",
         headers={"Cache-Control": "no-cache", "Referrer-Policy": "no-referrer"},
     )
 
