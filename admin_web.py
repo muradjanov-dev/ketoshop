@@ -2858,6 +2858,45 @@ def require_courier_auth(handler):
     return wrapped
 
 
+async def terish_page(request: web.Request):
+    """/terish — 🧺 terish paneli (picking.py): buyurtmalar mahsulot bo'yicha.
+    Botdan Telegram oynasi bo'lib ochiladi (kuryer paneli kabi) yoki admin sessiyasi bilan."""
+    html = (Path(__file__).parent / "webapp" / "terish.html").read_text(encoding="utf-8")
+    return web.Response(text=html, content_type="text/html",
+                        headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+
+@require_courier_auth
+async def api_picking(request: web.Request):
+    """GET /admin/api/picking[?new=1] — qadoqlanadigan buyurtmalar mahsulot bo'yicha."""
+    import picking
+    data = await picking.load(include_new=request.query.get("new") == "1")
+    data["marks"] = await picking.marks()
+    return _json(data)
+
+
+@require_courier_auth
+async def api_picking_marks(request: web.Request):
+    """Umumiy «terildi»/«qutiga solindi» belgilari — bir necha kishi birga terganda
+    hamma telefon bir xil ko'radi. GET — hozirgi belgilar (panel 3 soniyada so'raydi);
+    POST {kind: pick|pack, pairs: [{key, order_id}], on: bool} yoki {kind, clear: true}."""
+    import picking
+    if request.method == "POST":
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        kind = body.get("kind")
+        if kind not in picking.MARK_KINDS:
+            return _json({"error": "kind: pick yoki pack"}, status=400)
+        if body.get("clear"):
+            await picking.clear_marks(kind)
+        else:
+            await picking.set_marks(kind, body.get("pairs") or [], bool(body.get("on")),
+                                    request.get("courier_actor"))
+    return _json({"marks": await picking.marks()})
+
+
 async def kuryer_page(request: web.Request):
     """/kuryer — the same admin.html, booted in courier mode: only the Kanban
     board, no tabs, no dashboard, Telegram login instead of the password."""
@@ -3004,6 +3043,10 @@ async def api_courier_location(request: web.Request):
 def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin", admin_page)
     app.router.add_get("/kuryer", kuryer_page)
+    app.router.add_get("/terish", terish_page)
+    app.router.add_get("/admin/api/picking", api_picking)
+    app.router.add_get("/admin/api/picking/marks", api_picking_marks)
+    app.router.add_post("/admin/api/picking/marks", api_picking_marks)
     app.router.add_get("/nav", nav_page)
     app.router.add_post("/admin/api/login", api_login)
     app.router.add_post("/admin/api/logout", api_logout)
