@@ -36,7 +36,8 @@ def basket(*pairs, delivery=CITY):
 class TierTest(unittest.TestCase):
     def test_owner_variant_a(self):
         sums = (0, 299_999, 300_000, 499_999, 500_000, 799_999, 800_000, 999_999, 1_000_000, 5_000_000)
-        self.assertEqual([o.tier_percent(s) for s in sums], [0, 0, 2, 2, 3, 3, 5, 5, 6, 6])
+        # Egasi, 2026-12-08: faqat 1 000 000 dan −5%, undan kamiga chegirma yo'q.
+        self.assertEqual([o.tier_percent(s) for s in sums], [0, 0, 0, 0, 0, 0, 0, 0, 5, 5])
         self.assertEqual(o.MIN_SUM, 300_000)
 
     def test_free_courier_is_the_shops_own_threshold(self):
@@ -44,26 +45,32 @@ class TierTest(unittest.TestCase):
         self.assertEqual(o.FREE_COURIER_SUM, FREE_DELIVERY_FROM)
 
     def test_next_tier_hint(self):
-        self.assertEqual(o.next_tier(120_000), {"need": 180_000, "percent": 2, "free_courier": False})
-        self.assertEqual(o.next_tier(700_000), {"need": 100_000, "percent": 5, "free_courier": True})
+        self.assertEqual(o.next_tier(120_000), {"need": 880_000, "percent": 5, "free_courier": True})
+        self.assertEqual(o.next_tier(700_000), {"need": 300_000, "percent": 5, "free_courier": True})
         self.assertIsNone(o.next_tier(1_000_000))
 
 
 class PriceTest(unittest.TestCase):
     def test_discount_by_sum_not_by_pieces(self):
-        r = basket((1, 5))                                             # 500 000 → −3%
-        self.assertEqual((r["percent"], r["lines"][0]["price"], r["lines"][0]["original_price"]), (3, 97000, 100000))
-        self.assertEqual((r["shelf_total"], r["subtotal"], r["savings"]), (500000, 485000, 15000))
-        self.assertEqual((r["delivery_fee"], r["total"]), (25000, 510000))
-        self.assertEqual(r["savings_year"], 180000)
+        r = basket((1, 5))                                             # 500 000 → no discount (2026-12-08)
+        self.assertEqual((r["percent"], r["lines"][0]["price"]), (0, 100000))
+        self.assertNotIn("original_price", r["lines"][0])
+        self.assertEqual((r["shelf_total"], r["subtotal"], r["savings"]), (500000, 500000, 0))
+        self.assertEqual((r["delivery_fee"], r["total"], r["ready"]), (25000, 525000, True))
+        r = basket((1, 10))                                            # 1 000 000 → −5%
+        self.assertEqual((r["percent"], r["lines"][0]["price"], r["lines"][0]["original_price"]), (5, 95000, 100000))
+        self.assertEqual((r["shelf_total"], r["subtotal"], r["savings"]), (1000000, 950000, 50000))
+        self.assertEqual(r["savings_year"], 600000)
+        self.assertEqual(basket((1, 9), (4, 1))["percent"], 5)           # 1 000 000 exactly, any pieces
+        self.assertEqual(basket((1, 9))["percent"], 0)                   # 900 000 — none
 
     def test_protected_products_keep_their_price(self):
-        r = basket((1, 2), (2, 1), (4, 1), (5, 1))                     # 200 + 150 + 100 + 100 = 550 000 → −3%
-        self.assertEqual(r["percent"], 3)
+        r = basket((1, 8), (2, 1), (4, 1), (5, 1))                     # 800 + 150 + 100 + 100 = 1 150 000 → −5%
+        self.assertEqual(r["percent"], 5)
         prices = {l["product_id"]: l["price"] for l in r["lines"]}
-        self.assertEqual(prices, {1: 97000, 2: 150000, 4: 100000, 5: 100000})
+        self.assertEqual(prices, {1: 95000, 2: 150000, 4: 100000, 5: 100000})
         self.assertNotIn("discount_percent", next(l for l in r["lines"] if l["product_id"] == 4))
-        self.assertEqual((r["savings"], r["fixed"]), (6000, 3))        # they count to the sum, not to the discount
+        self.assertEqual((r["savings"], r["fixed"]), (40000, 3))       # they count to the sum, not to the discount
 
     def test_every_discounted_line_still_earns(self):
         for pid, p in P.items():
@@ -71,10 +78,12 @@ class PriceTest(unittest.TestCase):
                 self.assertGreater(o._shelf(p) * .94, p["cost_price"])
 
     def test_free_courier_stays_free_after_the_discount(self):
-        r = basket((1, 8))                                             # 800 000 → −5% = 760 000
-        self.assertEqual((r["percent"], r["subtotal"], r["delivery_fee"], r["free_courier"]), (5, 760000, 0, True))
-        self.assertEqual(r["savings"], 40000)                          # the shop gives the courier to everyone here
-        self.assertEqual(basket((1, 10))["percent"], 6)
+        r = basket((1, 10))                                            # 1 000 000 → −5% = 950 000
+        self.assertEqual((r["percent"], r["subtotal"], r["delivery_fee"], r["free_courier"]), (5, 950000, 0, True))
+        self.assertEqual(r["savings"], 50000)                          # the shop gives the courier to everyone here
+        r = basket((1, 8))                                             # 800 000: free courier, no discount
+        self.assertEqual((r["percent"], r["subtotal"], r["delivery_fee"], r["free_courier"]), (0, 800000, 0, True))
+        self.assertEqual(r["savings"], 0)
 
     def test_outside_city_km_still_paid_with_free_courier(self):
         import courier_zone
@@ -120,10 +129,10 @@ class GiftTest(unittest.TestCase):
                 patch.object(gift_campaign, "gift_lines", AsyncMock(return_value=[gift])) as gl, \
                 patch("handlers.cart._notify_sellers", notify), patch("handlers.cart.send_order_thanks", AsyncMock()):
             out = asyncio.run(o.place_order(MagicMock(), 42))
-        self.assertEqual(out, {"order_id": 77, "total": 510000})
+        self.assertEqual(out, {"order_id": 77, "total": 525000})        # 500 000, no discount + 25 000 courier
         self.assertEqual(gl.await_args.args[0], 42)
         self.assertEqual(create.await_args.kwargs["items"][-1], gift)
-        self.assertEqual(create.await_args.kwargs["total"], 510000)
+        self.assertEqual(create.await_args.kwargs["total"], 525000)
         self.assertEqual(notify.await_args.args[2][-1], gift)
 
 
@@ -164,7 +173,7 @@ class GifTest(unittest.TestCase):
 
 class TextTest(unittest.TestCase):
     def test_summary_in_each_language(self):
-        r = basket((1, 8), (4, 1))
+        r = basket((1, 10), (4, 1))
         sub = {"day": 15, "status": "active"}
         uz = o.summary_text(sub, r, "uz", date(2026, 12, 1))
         self.assertIn("−5%", uz)
@@ -172,12 +181,21 @@ class TextTest(unittest.TestCase):
         self.assertIn("qo'shilmaydi", uz)
         self.assertIn("SOVGA", o.summary_text(sub, r, "uz", date(2026, 12, 1), "SOVGA"))
         plain = o.summary_text(sub, basket((4, 3)), "uz", date(2026, 12, 1))      # nothing is discounted
-        self.assertNotIn("−2%", plain)
+        self.assertNotIn("−5%", plain)
         self.assertNotIn("<s>", plain)
         self.assertIn("tejaysiz", uz)
         self.assertIn("15.12", uz)
         self.assertIn("экономите", o.summary_text(sub, r, "ru", date(2026, 12, 1)))
         self.assertNotIn("tejaysiz", o.summary_text(sub, r, "uz_cyr", date(2026, 12, 1)))
+
+    def test_intro_lists_only_the_one_discount(self):
+        # Egasi, 2026-12-08: faqat 1 000 000 dan −5%.
+        uz, ru = o.TEXTS["uz"]["none"], o.TEXTS["ru"]["none"]
+        self.assertIn("1 000 000 so'mdan — −5% chegirma", uz)
+        self.assertIn("от 1 000 000 сум — скидка −5%", ru)
+        for old in ("−2%", "−3%", "−6%"):
+            self.assertNotIn(old, uz)
+            self.assertNotIn(old, ru)
 
 
 if __name__ == "__main__":

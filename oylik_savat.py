@@ -49,10 +49,12 @@ logger = logging.getLogger(__name__)
 PUBLIC = os.getenv("OYLIK_SAVAT_PUBLIC", "0").strip() == "1"
 
 # (savat summasi do'kon narxida kamida shuncha so'm, chegirma %) — kattasidan boshlab.
-# Egasi, 2026-11-30, A variant: 300 000 — 2%, 500 000 — 3%, 800 000 — 5% va bepul
-# kuryer, 1 000 000 — 6% va bepul kuryer.
-TIERS = ((1_000_000, 6), (800_000, 5), (500_000, 3), (300_000, 2))
-MIN_SUM = TIERS[-1][0]
+# Egasi, 2026-12-08: "chegirmani faqat 1mln so'mdan yuqori summa uchun 5% joriy qil
+# undan kamlariga chegirmani olib tashla" — bitta pog'ona. (2026-11-30 dan 2026-12-08
+# gacha: 300 000 — 2%, 500 000 — 3%, 800 000 — 5%, 1 000 000 — 6%.)
+TIERS = ((1_000_000, 5),)
+# Obuna shu summadan (chegirmasiz ham) — pog'onalardan alohida, o'zgarmadi.
+MIN_SUM = 300_000
 FREE_COURIER_SUM = FREE_DELIVERY_FROM
 MIN_MARGIN = 0.20
 MAX_LINES = 40
@@ -549,9 +551,9 @@ TEXTS = {
         "when": "📅 Har oy {day}-sanada · keyingisi: {next}",
         "paused": "⏸ Hozir to'xtatilgan",
         "none": ("📦 <b>Oylik savat</b>\n\nKerakli mahsulotlarni bir marta yig'ing, har oy o'zi uyingizga "
-                 "keladi. Savat qancha katta bo'lsa, chegirma shuncha ko'p:\n"
-                 "• 300 000 so'mdan — −2%\n• 500 000 so'mdan — −3%\n• 800 000 so'mdan — −5% va bepul yetkazish\n"
-                 "• 1 000 000 so'mdan — −6% va bepul yetkazish"),
+                 "keladi:\n"
+                 "• 300 000 so'mdan — obuna\n• 800 000 so'mdan — bepul yetkazish\n"
+                 "• 1 000 000 so'mdan — −5% chegirma va bepul yetkazish"),
         "btn_build": "📦 Savatni yig'ish",
         "btn_order": "✅ Olib keling",
         "btn_edit": "✏️ O'zgartirish",
@@ -580,9 +582,9 @@ TEXTS = {
         "when": "📅 Каждый месяц {day}-го · следующая: {next}",
         "paused": "⏸ Сейчас на паузе",
         "none": ("📦 <b>Ежемесячная корзина</b>\n\nСоберите нужные продукты один раз — каждый месяц они "
-                 "сами приедут к вам. Чем больше корзина, тем больше скидка:\n"
-                 "• от 300 000 сум — −2%\n• от 500 000 сум — −3%\n• от 800 000 сум — −5% и бесплатная доставка\n"
-                 "• от 1 000 000 сум — −6% и бесплатная доставка"),
+                 "сами приедут к вам:\n"
+                 "• от 300 000 сум — подписка\n• от 800 000 сум — бесплатная доставка\n"
+                 "• от 1 000 000 сум — скидка −5% и бесплатная доставка"),
         "btn_build": "📦 Собрать корзину",
         "btn_order": "✅ Привезите",
         "btn_edit": "✏️ Изменить",
