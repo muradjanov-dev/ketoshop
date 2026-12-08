@@ -248,14 +248,29 @@ async def post_to_channel(bot: Bot, product: dict, day=None) -> bool:
         # No single reader to rate, so the channel advertises the entry-level
         # cashback every buyer is guaranteed — never more than they'd get.
         rate = gamification.EARN_RATE if await gamification.is_enabled() else None
+        # 5000+ belgilik tavsif: kartochkada boshi, qolgani yig'iladigan iqtibosda
+        # (long_description.py, egasi 2026-12-08).
+        import long_description
+        from locales import localize_product_text
+        desc = localize_product_text(product.get("description"), product.get("description_ru"), CHANNEL_LANG) or ""
+        card, rest = product, ""
+        if long_description.needs_fold(desc):
+            lead, rest = long_description.split_lead(desc)
+            card = dict(product, description=lead, description_ru=lead)
         caption = await product_card.build_caption(
-            product, CHANNEL_LANG, rate, _extra(product, CHANNEL_LANG, day))
+            card, CHANNEL_LANG, rate, _extra(product, CHANNEL_LANG, day))
         import channel_voice
         caption = await channel_voice.rewrite(caption, "kun_mahsuloti", 1024 - 120)
         caption = await with_price(caption, product)
         caption = with_winter(caption, product, CHANNEL_LANG, day)
         caption = f"{caption.rstrip()}\n\n{channel_link_line(product['id'])}"
-        await product_card.send_product_message(bot, REQUIRED_CHANNEL_ID, product, caption, None)
+        sent = await product_card.send_product_message(bot, REQUIRED_CHANNEL_ID, product, caption, None)
+        if rest:
+            try:
+                await long_description.post_folded(bot, REQUIRED_CHANNEL_ID, rest, CHANNEL_LANG,
+                                                   getattr(sent, "message_id", None))
+            except Exception:
+                logger.exception("Spotlight: folded description failed (card is out)")
         return True
     except Exception:
         logger.exception("Spotlight channel post failed")

@@ -143,6 +143,8 @@
   .modal{background:var(--panel);border-radius:18px;box-shadow:0 24px 60px -12px rgba(0,0,0,.35);width:100%;max-width:560px;padding:26px;margin:4vh 0}
   .modal h2{font-size:18px;margin-bottom:4px}
   .modal .hint{font-size:12.5px;color:var(--ink-2);margin-bottom:6px}
+  .desc-count{font-size:11.5px;color:var(--ink-3);text-align:right;margin-top:3px;font-variant-numeric:tabular-nums}
+  .desc-count.fold{color:var(--accent)}
   .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
   .form-grid .full{grid-column:1/-1}
   .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:22px}
@@ -1979,8 +1981,8 @@ body.kuryer-mode .kb-admin-only{display:none!important}
       <div><label>Qoldiq (miqdor)</label><input name="quantity" type="number" min="0" step="any" value="0">
         <div style="font-size:11.5px;color:var(--ink-3);margin-top:3px">Nomida 1 kg'dan katta qadoq bo'lsa (masalan, 5kg) — kg'da yozing</div></div>
       <div><label>Chegirma (%)</label><input name="discount_percent" type="number" min="0" max="100" step="1" value="0"></div>
-      <div class="full"><label>Tavsif (UZ)</label><textarea name="description" rows="2" maxlength="2000"></textarea></div>
-      <div class="full"><label>Tavsif (RU)</label><textarea name="description_ru" rows="2" maxlength="2000" placeholder="Bo'sh qoldirsangiz avtomatik tarjima ishlatiladi"></textarea></div>
+      <div class="full"><label>Tavsif (UZ)</label><textarea name="description" rows="4" maxlength="10000"></textarea></div>
+      <div class="full"><label>Tavsif (RU)</label><textarea name="description_ru" rows="4" maxlength="10000" placeholder="Bo'sh qoldirsangiz avtomatik tarjima ishlatiladi"></textarea></div>
       <div class="full"><label>🧾 Tarkibi (UZ)</label><textarea name="composition" rows="2" maxlength="1500" placeholder="Qadoqdagi yorliqdan, masalan: Bodom uni — 100%"></textarea></div>
       <div class="full"><label>🧾 Tarkibi (RU)</label><textarea name="composition_ru" rows="2" maxlength="1500" placeholder="Например: Миндальная мука — 100%"></textarea>
         <div class="hint" style="margin-top:4px">Bot kartochkasida va saytda «Tarkibi» bo'lib darhol chiqadi. Kirilcha avtomatik.</div></div>
@@ -2013,7 +2015,7 @@ body.kuryer-mode .kb-admin-only{display:none!important}
     <div class="form-grid">
       <div class="full"><label>To'plam nomi (UZ) *</label><input name="name" required maxlength="200" placeholder="Masalan: Keto Start to'plami"></div>
       <div class="full"><label>To'plam nomi (RU)</label><input name="name_ru" maxlength="200"></div>
-      <div class="full"><label>Tavsif (UZ)</label><textarea name="description" rows="2" maxlength="2000"></textarea></div>
+      <div class="full"><label>Tavsif (UZ)</label><textarea name="description" rows="4" maxlength="10000"></textarea></div>
     </div>
 
     <label>Mahsulotlar *</label>
@@ -6514,6 +6516,20 @@ function bootKuryer(){
   showShell();switchView('courier');
   kbLocate();   // asked once up front, so every 🧭 opens from where the courier is
 }
+/* Tavsif 10 000 belgigacha (egasi, 2026-12-08): hisoblagich va o'sib boradigan maydon.
+   5000 dan oshsa kanalda asosiy qismi yig'iladigan iqtibosda chiqadi (long_description.py). */
+function descCount(t){
+  let c=t.nextElementSibling;
+  if(!c||!c.classList.contains('desc-count')){c=document.createElement('div');c.className='desc-count';t.after(c);}
+  const n=t.value.length, max=+(t.getAttribute('maxlength')||10000), fold=t.name==='description'&&n>5000;
+  c.classList.toggle('fold',fold);
+  c.textContent=`${n.toLocaleString('ru')} / ${max.toLocaleString('ru')} belgi`
+    +(fold?' · kanalda asosiy qismi yig‘iladigan iqtibos ichida chiqadi':'');
+  t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,520)+'px';
+}
+['input','focusin'].forEach(ev=>document.addEventListener(ev,e=>{
+  if(e.target.matches&&e.target.matches('textarea[name="description"],textarea[name="description_ru"]'))descCount(e.target);
+}));
 if(window.KURYER_MODE){bootKuryer();}
 else{(async()=>{try{await boot();}catch(e){showLogin();}})();}
 </script>

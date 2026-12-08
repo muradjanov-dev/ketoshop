@@ -171,6 +171,9 @@ async def add_line(method):
         return method
     text = getattr(method, field)
     if is_channel(method.chat_id):
+        import channel_signature
+        if channel_signature.is_plain():               # the folded rest of a card — the card has the line
+            return method
         import channel_questions
         if channel_questions.is_question(text):         # a question of its own — only the mood line
             new = with_mood(text, mood_line("uz_cyr"), limit)

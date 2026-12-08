@@ -30,6 +30,27 @@ from aiogram.methods import SendAnimation, SendDocument, SendMessage, SendPhoto,
 
 from config import REQUIRED_CHANNEL_ID, REQUIRED_CHANNEL_USERNAME
 
+import contextlib
+import contextvars
+
+# Continuation messages of one post (long_description.py — the folded full
+# description under a product card) carry no signature and no «savolingiz
+# bo'lsa» line: the card itself has them, once.
+_PLAIN: contextvars.ContextVar[bool] = contextvars.ContextVar("channel_plain", default=False)
+
+
+@contextlib.contextmanager
+def plain_posts():
+    token = _PLAIN.set(True)
+    try:
+        yield
+    finally:
+        _PLAIN.reset(token)
+
+
+def is_plain() -> bool:
+    return _PLAIN.get()
+
 logger = logging.getLogger(__name__)
 
 SIGNATURE = f"💚 @{REQUIRED_CHANNEL_USERNAME} — Сизнинг Кето дўконингиз"
@@ -75,6 +96,9 @@ def sign_method(method):
     links never sell (channel_words.py, owner 2026-12-02)."""
     import channel_words
     if isinstance(method, SendMessage) and is_channel(method.chat_id):
+        if is_plain():
+            text = channel_words.clean(method.text)
+            return method if text == method.text else method.model_copy(update={"text": text})
         text = signed(channel_words.clean(method.text), TEXT_LIMIT)
         return method if text == method.text else method.model_copy(update={"text": text})
     if isinstance(method, _CAPTIONED) and is_channel(method.chat_id) and method.caption:
