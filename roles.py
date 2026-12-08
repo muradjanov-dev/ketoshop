@@ -60,7 +60,7 @@ SECTIONS: dict[str, dict] = {
         "about": "mahsulot va to'plam qo'shish, nomi, rasmi, narxi, qoldig'i; ombor ro'yxati",
         "calls": ("admin_menu:products", "seller:add_product", "selcat:*", "unit:*", "saletype:*", "seller:add_set", "setcat:*",
                   "setprod:*", "set_back_to_cats", "set_remove_last", "set_finish_items", "set_skip_photo", "seller:my_products",
-                  "seller_prods_page:*", "seller:find_prod", "view_prod:*", "edit_prod:*", "editf:*", "editcat:*", "editunit:*",
+                  "seller_prods_page:*", "seller:find_prod", "seller:find_again", "view_prod:*", "edit_prod:*", "editf:*", "editcat:*", "editunit:*",
                   "editsaletype:*", "edit_media:*", "del_media:*", "add_media:*", "del_prod:*", "confirm_del:*"),
         "states": ("AddProductStates:*", "EditProductStates:*", "AddSetStates:*"),
         "commands": ("ombor",)},
