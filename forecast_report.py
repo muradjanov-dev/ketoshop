@@ -360,11 +360,21 @@ async def make(store: bool = False, today: date | None = None) -> tuple[dict, st
     return rep, text(rep, float(y_sent) if y_sent else None)
 
 
-async def send(bot, chat_ids, body: str) -> int:
+async def _ever_sent() -> bool:
+    """Saqlangan prognoz bormi — yo'q bo'lsa, birinchi xabar 08:00 ni kutmaydi (egasi: "birinchisini hoziroq yubor")."""
+    import database
+    async with database.pool.acquire() as conn:
+        await ensure_tables(conn)
+        return bool(await conn.fetchval("SELECT EXISTS (SELECT 1 FROM forecast_horizon_snapshots)"))
+
+
+async def send(bot, chat_ids, body: str, silent: bool = False) -> int:
+    """silent — tunda ovozsiz (bildirishnoma tovushsiz keladi)."""
     sent = 0
     for chat_id in chat_ids:
         try:
-            await bot.send_message(chat_id, body, parse_mode="HTML", disable_web_page_preview=True)
+            await bot.send_message(chat_id, body, parse_mode="HTML", disable_web_page_preview=True,
+                                   disable_notification=silent)
             sent += 1
         except Exception as exc:
             logger.warning("forecast report to %s failed: %s", chat_id, exc)
@@ -381,13 +391,14 @@ async def scheduler_loop(bot) -> None:
         try:
             now = datetime.now(timezone.utc) + timedelta(hours=5)
             key = f"forecast_report_{now:%Y-%m-%d}"
-            if (now.hour, now.minute) >= SEND_AT and await database.claim_release_notes(key):
+            due = (now.hour, now.minute) >= SEND_AT or not await _ever_sent()   # birinchisi — deploy'dan so'ng darhol
+            if due and await database.claim_release_notes(key):
                 try:
                     _, body = await make(store=True, today=now.date())
                 except Exception:
                     await database.release_release_notes(key)     # hisob yiqilsa — 10 daqiqadan keyin qayta
                     raise
-                n = await send(bot, list(ADMIN_IDS), body)
+                n = await send(bot, list(ADMIN_IDS), body, silent=not 8 <= now.hour < 22)
                 logger.info("forecast report sent to %d admin(s)", n)
         except Exception:
             logger.exception("forecast report tick failed")
