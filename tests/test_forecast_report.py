@@ -134,5 +134,27 @@ class WiringTest(unittest.TestCase):
         self.assertIn('command="kunlik_prognoz"', (root / "keyboards.py").read_text(encoding="utf-8"))
 
 
+class FirstSendTest(unittest.TestCase):
+    def test_first_report_does_not_wait_for_8_and_is_silent_at_night(self):
+        import inspect
+        src = inspect.getsource(fr.scheduler_loop)
+        self.assertIn("or not await _ever_sent()", src)
+        self.assertIn("silent=not 8 <= now.hour < 22", src)
+
+    def test_send_passes_silent(self):
+        import asyncio
+
+        class Bot:
+            calls = []
+
+            async def send_message(self, chat_id, body, **kw):
+                self.calls.append((chat_id, kw.get("disable_notification")))
+
+        b = Bot()
+        n = asyncio.run(fr.send(b, [1, 2], "x", silent=True))
+        self.assertEqual(n, 2)
+        self.assertEqual(b.calls, [(1, True), (2, True)])
+
+
 if __name__ == "__main__":
     unittest.main()
