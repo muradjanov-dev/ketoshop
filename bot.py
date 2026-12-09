@@ -345,6 +345,8 @@ async def main():
     dp.include_router(feedback_ask_router)
     from gemini_compare import router as gemini_compare_router
     dp.include_router(gemini_compare_router)
+    from forecast_report import router as forecast_report_router
+    dp.include_router(forecast_report_router)
     from ai_balance import router as ai_balance_router
     dp.include_router(ai_balance_router)
     from ig_guard import router as ig_guard_router
@@ -561,6 +563,9 @@ async def main():
     asyncio.create_task(channel_discovery_loop(bot))
     asyncio.create_task(stock_history_loop(bot))
     asyncio.create_task(forecast_daily_loop(bot))
+    # 📈 Har kuni 08:00 — barcha adminlarga bugun / 7 / 30 / 90 kun prognozi, o'zini tekshirib boradi (forecast_report.py).
+    from forecast_report import scheduler_loop as forecast_report_loop
+    asyncio.create_task(forecast_report_loop(bot))
     from game_reminder import scheduler_loop as game_reminder_loop
     asyncio.create_task(game_reminder_loop(bot))
     # 💬 Every 2 days the best customer quote goes to the admins for ✅ (mijozlar_fikri.py).

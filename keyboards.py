@@ -77,6 +77,7 @@ ADMIN_COMMANDS = [
     BotCommand(command="leads", description="📋 Yangi leadlar"),
     BotCommand(command="ai_holat", description="🤖 AI sotuvchi: holat, yoqish/o'chirish, model"),
     BotCommand(command="ai_kalit", description="🔑 OpenAI (GPT) kaliti — serverga kirmasdan"),
+    BotCommand(command="kunlik_prognoz", description="📈 Prognoz: bugun, 7 kun, 30 kun, 3 oy"),
     BotCommand(command="ai_balans", description="💳 AI qoldig'i va oylik budjet: OpenAI, ElevenLabs"),
     BotCommand(command="ovoz_solishtir", description="📊 Ovozli buyurtma: ikki modelni solishtirish"),
     BotCommand(command="ig_pauza", description="🛡 Instagram himoyasi: holat, to'xtatish, davom"),
