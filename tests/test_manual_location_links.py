@@ -30,6 +30,14 @@ class ShapesTest(unittest.TestCase):
             "https://2gis.uz/tashkent/geo/70000001/69.279%2C41.311?m=69.279%2C41.311%2F16"), CITY)
         self.assertEqual(manual_order.parse_location("https://maps.apple.com/?ll=41.311,69.279&q=Pin"), CITY)
 
+    def test_google_place_link_takes_the_place_not_the_camera(self):
+        # «@...» — ekrandagi xarita markazi; joyning o'zi «!3d…!4d…» da (egasi, 2026-12-11).
+        url = ("https://www.google.com/maps/place/Chorsu+Bazaar/@41.3262,69.2310,15z/data=!4m6!3m5"
+               "!1s0x38ae8b!8m2!3d41.3268!4d69.2355!16s%2Fg%2F1")
+        self.assertEqual(manual_order.parse_location(url), (41.3268, 69.2355))
+        # nuqtasiz (faqat @) havola avvalgidek
+        self.assertEqual(manual_order.parse_location("https://www.google.com/maps/@41.311,69.279,17z"), CITY)
+
 
 class ResolveTest(unittest.TestCase):
     def setUp(self):
