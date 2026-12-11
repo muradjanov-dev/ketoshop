@@ -78,6 +78,7 @@ ADMIN_COMMANDS = [
     BotCommand(command="ai_holat", description="🤖 AI sotuvchi: holat, yoqish/o'chirish, model"),
     BotCommand(command="ai_kalit", description="🔑 OpenAI (GPT) kaliti — serverga kirmasdan"),
     BotCommand(command="kunlik_prognoz", description="📈 Prognoz: bugun, 7 kun, 30 kun, 3 oy"),
+    BotCommand(command="mahsulot_havola", description="🔗 Istalgan mahsulotga havola (sayt va bot)"),
     BotCommand(command="ai_balans", description="💳 AI qoldig'i va oylik budjet: OpenAI, ElevenLabs"),
     BotCommand(command="ovoz_solishtir", description="📊 Ovozli buyurtma: ikki modelni solishtirish"),
     BotCommand(command="ig_pauza", description="🛡 Instagram himoyasi: holat, to'xtatish, davom"),
@@ -762,6 +763,7 @@ def admin_ads_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="🔗 Kampaniya ↔ bot havolasi", callback_data="adm_ads:bog")],
         [InlineKeyboardButton(text="🌐 Havolalar natijasi (kim keldi, kim oldi)", callback_data="shoplnk:30")],
         [InlineKeyboardButton(text="➕ Yangi havola yasash", callback_data="adm_ads:newlink")],
+        [InlineKeyboardButton(text="🔗 Mahsulot havolasi (istalgan mahsulotga)", callback_data="plink:ask")],
         [InlineKeyboardButton(text="📣 Facebook/Instagram manbalari (fb_…)", callback_data="adsrc:30")],
         [InlineKeyboardButton(text="📋 Leadlar (forma to'ldirganlar)", callback_data="adm_ads:leads")],
         [InlineKeyboardButton(text="💬 Instagram/Facebook izohlari", callback_data="mcs:show")],
@@ -786,6 +788,7 @@ def admin_products_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
         [
             InlineKeyboardButton(text=get_text("btn_my_products", lang), callback_data="seller:my_products"),
         ],
+        [InlineKeyboardButton(text="🔗 Mahsulot havolasi", callback_data="plink:ask")],
     ]
     # Descriptions, photos and bulk edits live on the site, not in the bot,
     # so the way there belongs in the menu people open to work on products.

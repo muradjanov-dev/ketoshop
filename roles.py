@@ -61,9 +61,9 @@ SECTIONS: dict[str, dict] = {
         "calls": ("admin_menu:products", "seller:add_product", "selcat:*", "unit:*", "saletype:*", "seller:add_set", "setcat:*",
                   "setprod:*", "set_back_to_cats", "set_remove_last", "set_finish_items", "set_skip_photo", "seller:my_products",
                   "seller_prods_page:*", "seller:find_prod", "seller:find_again", "view_prod:*", "edit_prod:*", "editf:*", "editcat:*", "editunit:*",
-                  "editsaletype:*", "edit_media:*", "del_media:*", "add_media:*", "del_prod:*", "confirm_del:*"),
-        "states": ("AddProductStates:*", "EditProductStates:*", "AddSetStates:*"),
-        "commands": ("ombor",)},
+                  "editsaletype:*", "edit_media:*", "del_media:*", "add_media:*", "del_prod:*", "confirm_del:*", "plink:*"),
+        "states": ("AddProductStates:*", "EditProductStates:*", "AddSetStates:*", "ProductLinkStates:*"),
+        "commands": ("ombor", "mahsulot_havola")},
     "stats": {
         "icon": "📊", "name": "Hisobotlar",
         "about": "statistika, oylik hisobot, mahsulot savdosi, qayta sotuv, Excel, narx ro'yxati",
@@ -89,9 +89,9 @@ SECTIONS: dict[str, dict] = {
     "ads": {
         "icon": "📣", "name": "Reklama va havolalar",
         "about": "Meta reklama natijalari, havolalar, leadlar",
-        "calls": ("admin_menu:ads", "ads:*", "adsv:*", "shoplnk:*", "adsrc:*", "adm_ads:*"),
-        "states": ("AdsMenuStates:link_name",),
-        "commands": ("reklama", "reklama_manba", "reklama_havola", "sayt_havola", "sayt_havolalar")},
+        "calls": ("admin_menu:ads", "ads:*", "adsv:*", "shoplnk:*", "adsrc:*", "adm_ads:*", "plink:*"),
+        "states": ("AdsMenuStates:link_name", "ProductLinkStates:*"),
+        "commands": ("reklama", "reklama_manba", "reklama_havola", "sayt_havola", "sayt_havolalar", "mahsulot_havola")},
 }
 KEYS = tuple(SECTIONS)
 
