@@ -7329,7 +7329,7 @@ async function checkStartGate(manual) {
     const sp = (tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '';
     const qs = new URLSearchParams(location.search);
     Trk.start((qs.get('recipe') || sp.startsWith('recipe-')) ? 'recipe'
-      : qs.get('product') ? 'product' : qs.get('game') ? 'game' : sp ? 'link' : 'direct');
+      : (qs.get('product') || /^product-\d+$/.test(sp)) ? 'product' : qs.get('game') ? 'game' : sp ? 'link' : 'direct');
   });
   Butterfly.start();
   SiteTime.start();
@@ -7384,7 +7384,9 @@ async function checkStartGate(manual) {
     // Deep link: ?product=<id> on the Mini App URL (used by admin broadcasts —
     // e.g. a low-stock alert with a "tap here" button) opens straight into
     // that product's detail modal instead of landing on the home page.
-    const dpId = parseInt(new URLSearchParams(location.search).get('product'), 10);
+    // 🔗 Admin mahsulot havolasi (product_links.py): ?startapp=product-<id> start_param bo'lib keladi.
+    const spProd = ((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '').match(/^product-(\d+)$/);
+    const dpId = parseInt(new URLSearchParams(location.search).get('product') || (spProd ? spProd[1] : ''), 10);
     if (!isNaN(dpId)) {
       openDetail(dpId).catch(() => {});
     }

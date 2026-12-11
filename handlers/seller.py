@@ -760,6 +760,7 @@ def _edit_menu_keyboard(product_id: int, lang: str, back_cb: str) -> InlineKeybo
         ],
         [
             InlineKeyboardButton(text=get_text("btn_edit_b2b_only", lang), callback_data=f"editf:b2b_only:{product_id}"),
+            InlineKeyboardButton(text="🔗 Havolasi", callback_data=f"plink:{product_id}"),
         ],
         [InlineKeyboardButton(text=get_text("btn_back", lang), callback_data=back_cb)],
     ])

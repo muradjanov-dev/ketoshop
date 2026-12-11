@@ -372,6 +372,9 @@ async def main():
     dp.include_router(start_router)
     # 🎤 Qo'lda buyurtma ovoz bilan (voice_order.py) — admin routeridan oldin,
     # 🏠/🛒 tugmalaridan (start_router) keyin.
+    # 🔗 Istalgan mahsulotga havola (product_links.py) — admin routeridan oldin.
+    import product_links
+    dp.include_router(product_links.router)
     import voice_order
     dp.include_router(voice_order.router)
     import voice_log
