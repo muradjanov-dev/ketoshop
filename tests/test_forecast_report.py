@@ -1,4 +1,5 @@
 """📈 Kunlik prognoz xabari (forecast_report.py): toza funksiyalar — bazasiz, hech narsa yuborilmaydi."""
+import asyncio
 import math
 import random
 import unittest
@@ -223,6 +224,88 @@ class FirstSendTest(unittest.TestCase):
         n = asyncio.run(fr.send(b, [1, 2], "x", silent=True))
         self.assertEqual(n, 2)
         self.assertEqual(b.calls, [(1, True), (2, True)])
+
+
+DI = {
+    "risks": {
+        "risks": [
+            {"title": "Chia <600g>: 3 kunda tugashi mumkin", "action": "Hozir ≈ 20 dona buyurtma bering.", "priority": "yuqori"},
+            {"title": "Chakana sotuv pasaymoqda", "action": "Sababini toping.", "priority": "o'rta"},
+            {"title": "Kichik narsa", "action": "x", "priority": "past"},
+        ],
+        "opportunities": [{"title": "Yangi xaridorlar o'smoqda", "action": "Ikkinchi buyurtmaga olib keling.", "priority": "o'rta"}],
+    },
+    "quality": {
+        "missing_cost_share": 0.12,
+        "components": [
+            {"key": "valid", "detail": "2 ta buyurtmada 0 yoki manfiy summa/miqdor", "examples": [101, 102], "score": 99},
+            {"key": "unique", "detail": "0 ta ehtimoliy takror", "examples": [], "score": 100},
+            {"key": "ref", "detail": "1 ta qator bazada yo'q mahsulotga ishora qiladi", "examples": [55], "score": 100},
+            {"key": "consistent", "detail": "0 ta buyurtma yaratilishidan oldin yetkazilgan, 3 ta mahsulot qoldig'i manfiy", "score": 97},
+            {"key": "complete", "detail": "", "issues": [], "score": 90},
+            {"key": "fresh", "detail": "Ombor surati 40 soat oldin", "score": 50},
+        ],
+    },
+}
+GAPS = {"counts": {"people": 4, "orders": 3, "carts": 2, "cheques": 1}}
+
+
+class AdviceFixesTest(unittest.TestCase):
+    def setUp(self):
+        self.today = date(2026, 12, 10)
+        self.rep = fr.build(_series(200, self.today - timedelta(days=200)), self.today, {})
+
+    def test_advice_from_forecast_and_control_centre(self):
+        a = fr.advice(self.rep, DI, yesterday_sent=self.rep["yesterday"] * 2)
+        joined = "\n".join(a)
+        self.assertIn("Haftaning eng kuchli kuni — shanba", joined)     # _series: shanba 1.4, yakshanba 0.6
+        self.assertIn("eng sust — yakshanba", joined)
+        self.assertIn("prognozdan −50% kam sotildi", joined)
+        self.assertIn("Chia &lt;600g&gt;", joined)                       # nomlar escape qilinadi
+        self.assertIn("Yangi xaridorlar o'smoqda", joined)
+        self.assertNotIn("Kichik narsa", joined)                        # past ustuvorlik — yo'q
+        self.assertLessEqual(len(a), fr.MAX_ADVICE)
+
+    def test_fixes_list_real_problems_only(self):
+        f = "\n".join(fr.fixes(self.rep, DI, GAPS))
+        self.assertIn("(#101, #102)", f)
+        self.assertIn("(#55)", f)
+        self.assertNotIn("takror", f)                                    # 0 ta — ko'rsatilmaydi
+        self.assertIn("3 ta mahsulot qoldig'i manfiy", f)
+        self.assertIn("12% ida tannarx yo'q", f)
+        self.assertIn("Ombor surati 40 soat oldin", f)
+        self.assertIn("3 ta buyurtmada ma'lumot yetishmaydi", f)
+        self.assertIn("1 ta karta to'lovida chek", f)
+
+    def test_forecast_own_errors(self):
+        r = self.rep["horizons"]["d7"]
+        r["live_n"], r["live_wape"], r["calib"] = 8, 0.5, fr.CALIB_MAX
+        f = "\n".join(fr.fixes(self.rep, None, None))
+        self.assertIn("7 kun prognozi xatosi katta (±50%)", f)
+        self.assertIn("7 kun prognozi doim kam aytmoqda", f)
+
+    def test_nothing_known_nothing_shown(self):
+        self.assertEqual(fr.fixes(self.rep, None, None), [])
+        body = fr.text(self.rep, None, [], [])
+        self.assertNotIn("Tuzatish kerak", body)
+        self.assertNotIn("e'tibor", body)
+
+    def test_sections_in_message_and_length_cap(self):
+        body = fr.text(self.rep, None, ["a1", "a2"], ["f1"])
+        self.assertIn("🧭 <b>Nimaga e'tibor berish kerak</b>\n• a1\n• a2", body)
+        self.assertIn("🛠 <b>Tuzatish kerak</b>\n• f1", body)
+        self.assertLess(body.index("🎯"), body.index("🧭"))
+        long = fr.text(self.rep, None, ["x" * 600] * 6, ["y" * 600] * 7)
+        self.assertLessEqual(len(long), 4000)
+        self.assertIn("🧭", long)
+
+    def test_make_survives_missing_context(self):
+        import decision_intel
+        import order_gaps
+        from unittest import mock
+        with mock.patch.object(decision_intel, "run", side_effect=RuntimeError("x")), \
+                mock.patch.object(order_gaps, "report", side_effect=RuntimeError("y")):
+            self.assertEqual(asyncio.run(fr._context()), (None, None))
 
 
 if __name__ == "__main__":

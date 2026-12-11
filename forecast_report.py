@@ -34,7 +34,9 @@ Asosiy haftalik prognozga (forecast_engine) tegmaydi; o'z jadvaliga yozadi.
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
+import re
 import math
 from datetime import date, datetime, timedelta, timezone
 
@@ -234,10 +236,14 @@ def horizon_forecast(y: list[float], H: int, live_rows: list[dict]) -> dict:
     p50 = raw * k
     rels = sorted(bt[best]["rel"] + (live.get(best) or {}).get("rel", []))
     sent = live.get("_sent") or {}
+    # kun-ma-kun shakl hafta kuni modelidan (tanlangan model tekis bo'lishi mumkin), jami — p50
+    shape = paths["dowlevel"]
+    tot = sum(shape)
+    path = [v * p50 / tot for v in shape] if tot else [p50 / H] * H
     return {"H": H, "best": best, "best_name": NAMES[best], "raw": raw, "calib": k, "p50": p50,
             "p10": max(0.0, p50 * (1 + _q(rels, .1))), "p90": max(p50, p50 * (1 + _q(rels, .9))),
             "forecasts": fc, "bt_wape": bt[best]["wape"], "bt_n": bt[best]["n"],
-            "live_wape": sent.get("wape"), "live_n": sent.get("n", 0), "board": board[:3]}
+            "live_wape": sent.get("wape"), "live_n": sent.get("n", 0), "board": board[:3], "path": path}
 
 
 def _q_level(vals: list[float], level: float) -> float:
@@ -318,6 +324,8 @@ def horizon_report(y: list[float], S: dict, H: int, live_rows: list[dict]) -> di
         p10 = p50 * math.exp(c * math.log(min(max(cur["lo_rel"], .05), .9999)))
         p90 = p50 * math.exp(c * math.log(max(cur["hi_rel"], 1.0001)))
     sent = (live_stats(live_rows).get("_sent") or {})
+    if res.get("path") and res.get("p50"):
+        res = {**res, "path": [v * p50 / res["p50"] for v in res["path"]]}
     return {**res, "p50": p50, "p10": max(0.0, min(p10, p50)), "p90": max(p90, p50), "old_p50": cur["old"],
             "new_p50": cur["new"], "center": chosen, "center_name": CENTERS[chosen], "center_scores": score, "scale": c,
             "wf_wape": sum(abs(r["actual"] - r["p"]) for r in hist) / tot if hist else None, "wf_n": len(hist),
@@ -372,7 +380,100 @@ def _dm(d: str) -> str:
     return f"{x:%d.%m}"
 
 
-def text(rep: dict, yesterday_sent: float | None = None) -> str:
+LABEL = {"today": "📅 Bugun", "d3": "🗓 3 kun", "d7": "📆 7 kun", "d30": "🗓 30 kun", "d90": "📊 3 oy"}
+MAX_ADVICE, MAX_FIXES = 6, 7
+
+
+def _esc(v) -> str:
+    return html.escape(str(v or ""), quote=False)
+
+
+def advice(rep: dict, di: dict | None = None, yesterday_sent: float | None = None) -> list[str]:
+    """🧭 Nimaga e'tibor berish kerak: prognozning o'zidan + Boshqaruv markazining xavf/imkoniyatlaridan."""
+    out: list[str] = []
+    if rep.get("ready"):
+        h = rep["horizons"]
+        d7 = h["d7"]
+        if d7.get("past"):
+            ch = d7["p50"] / d7["past"] - 1
+            if ch <= -0.10:
+                out.append(f"📉 Keyingi 7 kun o'tgan haftadan ~{abs(ch) * 100:.0f}% kam kutilmoqda — kanal posti, aksiya "
+                           "yoki doimiy mijozlarga eslatma bilan qo'llab-quvvatlash kerak.")
+            elif ch >= 0.10:
+                out.append(f"📈 Keyingi 7 kun o'tgan haftadan ~{ch * 100:.0f}% ko'p kutilmoqda — ko'p sotiladigan "
+                           "mahsulotlar qoldig'ini oldindan tekshiring.")
+        path = d7.get("path") or []
+        if len(path) == 7 and max(path) > 0:
+            start = date.fromisoformat(d7["start"])
+            hi = max(range(7), key=lambda i: path[i])
+            lo = min(range(7), key=lambda i: path[i])
+            if path[hi] > path[lo] * 1.25:
+                out.append(f"🗓 Haftaning eng kuchli kuni — {WEEKDAYS[(start + timedelta(days=hi)).weekday()]} "
+                           f"(~{_mln(path[hi])}), eng sust — {WEEKDAYS[(start + timedelta(days=lo)).weekday()]} "
+                           f"(~{_mln(path[lo])}). Post va reklamani sust kunga yoki uning arafasiga qo'ying.")
+        if yesterday_sent:
+            dev = rep["yesterday"] / yesterday_sent - 1
+            if dev <= -0.4:
+                out.append(f"⚠️ Kecha prognozdan {_pct(rep['yesterday'], yesterday_sent)} kam sotildi — bot va sayt "
+                           "ishladimi, buyurtma qolib ketmadimi, tekshiring.")
+            elif dev >= 0.4:
+                out.append(f"💡 Kecha prognozdan {_pct(rep['yesterday'], yesterday_sent)} ko'p sotildi — nima ishladi "
+                           "(post, bloger, ulgurji)? Aniqlab, takrorlang.")
+    rk = (di or {}).get("risks") or {}
+    for r in [x for x in rk.get("risks") or [] if x.get("priority") != "past"][:3]:
+        out.append(f"⚠️ {_esc(r.get('title'))} — {_esc(r.get('action'))}")
+    for r in (rk.get("opportunities") or [])[:1]:
+        out.append(f"💡 {_esc(r.get('title'))} — {_esc(r.get('action'))}")
+    return out[:MAX_ADVICE]
+
+
+def _nonzero(detail: str) -> bool:
+    return any(int(n) > 0 for n in re.findall(r"(\d+) ta", detail or ""))
+
+
+def fixes(rep: dict, di: dict | None = None, gaps: dict | None = None) -> list[str]:
+    """🛠 Tuzatish kerak: ma'lumot xatolari (decision_intel.quality), chala buyurtmalar (order_gaps), prognozning o'zi."""
+    out: list[str] = []
+    q = (di or {}).get("quality") or {}
+    comps = {c.get("key"): c for c in q.get("components") or []}
+    for key in ("valid", "unique", "ref"):
+        c = comps.get(key) or {}
+        ex = c.get("examples") or []
+        if ex:
+            out.append(f"🛠 {_esc(c.get('detail'))} ({', '.join('#' + str(i) for i in ex[:5])})")
+    c = comps.get("consistent") or {}
+    if _nonzero(c.get("detail")):
+        out.append(f"🛠 {_esc(c['detail'])}")
+    for issue in (comps.get("complete") or {}).get("issues") or []:
+        out.append(f"🛠 {_esc(issue)}")
+    mc = q.get("missing_cost_share") or 0
+    if mc >= 0.02:
+        out.append(f"🛠 Sotuvning {mc * 100:.0f}% ida tannarx yo'q — foyda va marja noto'g'ri chiqadi. "
+                   "Mahsulotlarga tannarx yozing.")
+    c = comps.get("fresh") or {}
+    if c and c.get("score", 100) < 70:
+        out.append(f"🛠 Ma'lumot eskirgan: {_esc(c.get('detail'))}")
+    cnt = (gaps or {}).get("counts") or {}
+    if cnt.get("orders"):
+        out.append(f"🧩 {cnt['orders']} ta buyurtmada ma'lumot yetishmaydi (telefon, manzil yoki chek) — /chala")
+    if cnt.get("cheques"):
+        out.append(f"🧾 {cnt['cheques']} ta karta to'lovida chek kutilmoqda — /chala")
+    if rep.get("ready"):
+        for key, _ in HORIZONS:
+            r = rep["horizons"][key]
+            name = LABEL[key].split(" ", 1)[1].lower()
+            if r.get("live_n", 0) >= 5 and (r.get("live_wape") or 0) > 0.35:
+                out.append(f"📐 {name} prognozi xatosi katta (±{r['live_wape'] * 100:.0f}%) — kutilmagan ulgurji, "
+                           "aksiya yoki bot uzilishi bo'lganmi? Shunday kunlar prognozni buzadi.")
+            if r.get("calib") in (CALIB_MIN, CALIB_MAX):
+                side = "ko'p" if r["calib"] == CALIB_MIN else "kam"
+                out.append(f"📐 {name} prognozi doim {side} aytmoqda — tuzatma chegarasida; sotuvda katta o'zgarish "
+                           "bo'lgan, model moslashmoqda.")
+    return out[:MAX_FIXES]
+
+
+def text(rep: dict, yesterday_sent: float | None = None, advice_lines: list[str] | None = None,
+         fix_lines: list[str] | None = None) -> str:
     if not rep.get("ready"):
         return f"📈 Prognoz uchun hali kunlik tarix yetarli emas ({rep.get('days', 0)} kun)."
     t = date.fromisoformat(rep["today"])
@@ -384,7 +485,7 @@ def text(rep: dict, yesterday_sent: float | None = None) -> str:
     if yesterday_sent:
         line += f" · prognoz {_mln(yesterday_sent)} edi ({_pct(y, yesterday_sent)})"
     lines += [line, ""]
-    label = {"today": "📅 Bugun", "d3": "🗓 3 kun", "d7": "📆 7 kun", "d30": "🗓 30 kun", "d90": "📊 3 oy"}
+    label = LABEL
     for key, _ in HORIZONS:
         r = h[key]
         when = "" if key == "today" else f" ({_dm(r['start'])}–{_dm(r['end'])})"
@@ -409,9 +510,20 @@ def text(rep: dict, yesterday_sent: float | None = None) -> str:
     lines += ["", "🎯 O'rtacha xato (oxirgi kunlar bo'yicha tekshirilgan): " + " · ".join(acc)]
     if cov:
         lines.append(f"Oraliq to'g'riligi (bugun–7 kun): {min(cov) * 100:.0f}–{max(cov) * 100:.0f}% (maqsad 80%)")
-    lines.append("<i>Qavsda — 80% ehtimol bilan oraliq. Har kuni butun avvalgi natijalar bilan solishtirib, eng aniq "
-                 "markaz tanlanadi va oraliq kengligi haqiqiy 80% ga sozlanadi.</i>")
-    return "\n".join(lines)
+    if advice_lines:
+        lines += ["", "🧭 <b>Nimaga e'tibor berish kerak</b>"] + [f"• {a}" for a in advice_lines]
+    if fix_lines:
+        lines += ["", "🛠 <b>Tuzatish kerak</b>"] + [f"• {f}" for f in fix_lines]
+    lines += ["", "<i>Qavsda — 80% ehtimol bilan oraliq. Har kuni butun avvalgi natijalar bilan solishtirib, eng aniq "
+              "markaz tanlanadi va oraliq kengligi haqiqiy 80% ga sozlanadi.</i>"]
+    body = "\n".join(lines)
+    while len(body) > 4000 and (fix_lines or advice_lines):     # Telegram 4096 chegarasi
+        if fix_lines:
+            fix_lines = fix_lines[:-1]
+        else:
+            advice_lines = advice_lines[:-1]
+        return text(rep, yesterday_sent, advice_lines, fix_lines)
+    return body
 
 
 # ───────────────────────── baza ─────────────────────────
@@ -483,10 +595,28 @@ async def make(store: bool = False, today: date | None = None) -> tuple[dict, st
     if store and rep.get("ready"):
         async with database.pool.acquire() as conn:
             await _store(conn, rep, today)
-    body = text(rep, float(y_sent) if y_sent else None)
+    y_sent = float(y_sent) if y_sent else None
+    di, gaps = await _context()
+    body = text(rep, y_sent, advice(rep, di, y_sent), fixes(rep, di, gaps))
     if rep.get("ready"):
         _CACHE.update(day=today, rep=rep, text=body)
     return rep, body
+
+
+async def _context() -> tuple[dict | None, dict | None]:
+    """Boshqaruv markazi (xavf, imkoniyat, ma'lumot sifati) va chala buyurtmalar — biri yiqilsa ham prognoz ketadi."""
+    di = gaps = None
+    try:
+        import decision_intel
+        di = await asyncio.wait_for(decision_intel.run(), 180)
+    except Exception:
+        logger.warning("forecast report: decision_intel unavailable", exc_info=True)
+    try:
+        import order_gaps
+        gaps = await asyncio.wait_for(order_gaps.report(), 60)
+    except Exception:
+        logger.warning("forecast report: order_gaps unavailable", exc_info=True)
+    return di, gaps
 
 
 async def _ever_sent() -> bool:
