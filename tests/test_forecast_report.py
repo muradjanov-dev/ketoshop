@@ -102,7 +102,7 @@ class LearningTest(unittest.TestCase):
         live = {H: [{"model": "_sent", "p50": 100.0, "actual": 110.0}] * 5 for _, H in fr.HORIZONS}
         rep = fr.build(days, today, live)
         self.assertAlmostEqual(rep["horizons"]["d7"]["live_wape"], 10 / 110)
-        self.assertIn("(5 ta)", fr.text(rep))
+        self.assertIn("(jonli, 5 ta)", fr.text(rep))
 
 
 class TextTest(unittest.TestCase):
@@ -119,10 +119,79 @@ class TextTest(unittest.TestCase):
         rep = fr.build(_series(200, today - timedelta(days=200)), today, {})
         body = fr.text(rep, yesterday_sent=2_900_000)
         for part in ("Prognoz — 10.12, payshanba", "Kecha (09.12)", "prognoz 2,9 mln edi", "📅 Bugun",
-                     "📆 7 kun (10.12–16.12)", "🗓 30 kun (10.12–08.01)", "📊 3 oy (10.12–09.03)", "🎯 Xato:",
-                     "(tarixda)", "80%"):
+                     "🗓 3 kun (10.12–12.12)", "📆 7 kun (10.12–16.12)", "🗓 30 kun (10.12–08.01)",
+                     "📊 3 oy (10.12–09.03)", "🎯 O'rtacha xato", "Oraliq to'g'riligi", "80%"):
             self.assertIn(part, body)
         self.assertLess(len(body), 1500)
+
+
+class TwoEngineTest(unittest.TestCase):
+    """2026-12-11: ikkinchi motor (forecast_daily), markaz tanlovi va oraliqni haqiqiy 80% ga sozlash."""
+
+    def test_center_is_chosen_and_interval_calibrated(self):
+        today = date(2026, 12, 10)
+        rep = fr.build(_series(200, today - timedelta(days=200), seed=3), today, {})
+        for key, H in fr.HORIZONS:
+            r = rep["horizons"][key]
+            self.assertIn(r["center"], fr.CENTERS)
+            self.assertLessEqual(r["p10"], r["p50"])
+            self.assertLessEqual(r["p50"], r["p90"])
+            self.assertEqual(r["p50"], {"old": r["old_p50"], "new": r["new_p50"],
+                                        "combo": (r["old_p50"] + (r["new_p50"] or r["old_p50"])) / 2}[r["center"]])
+            if H <= fr.CAL_MAX_H:
+                self.assertTrue(0.6 <= r["wf_coverage"] <= 1.0, (key, r["wf_coverage"]))
+            else:
+                self.assertEqual(r["scale"], 1.0)      # uzun oyna — kenglik sozlanmaydi
+
+    def test_scale_need(self):
+        self.assertEqual(fr._scale_need(100, .8, 1.2, 100), 0.0)
+        self.assertAlmostEqual(fr._scale_need(100, .8, 1.2, 120), 1.0)
+        self.assertAlmostEqual(fr._scale_need(100, .8, 1.2, 80), 1.0)
+        self.assertLess(fr._scale_need(100, .5, 2.0, 120), 1.0)          # keng oraliq — toraytirsa bo'ladi
+        self.assertEqual(fr._scale_need(100, 1.0, 1.0, 10), fr.SCALE_MAX)  # chegarasi bor
+
+
+class DailyEngineTest(unittest.TestCase):
+    def _days(self, n=150, seed=5):
+        rnd = random.Random(seed)
+        start = date(2026, 6, 1)
+        out = []
+        for i in range(n):
+            d = start + timedelta(days=i)
+            orders = max(1, int(rnd.gauss(10 + i * .05, 3)))
+            large = 2_000_000.0 if rnd.random() < .08 else 0.0
+            out.append({"day": d, "value": orders * 280_000.0 + large, "orders": orders + (1 if large else 0),
+                        "large_value": large, "large_orders": 1 if large else 0})
+        return out
+
+    def test_retail_and_large_are_split(self):
+        import forecast_daily as fdm
+        S = fdm.series(self._days())
+        for r, l, t in zip(S["ret"], S["large"], S["total"]):
+            self.assertAlmostEqual(r + l, t)
+
+    def test_walk_forward_never_sees_the_future(self):
+        import forecast_daily as fdm
+        days = self._days()
+        o = 120
+        a = fdm.walk(fdm.series(days), 7)[o]["p50"]
+        changed = [dict(d, value=d["value"] * 5, orders=d["orders"] * 5) if i >= o else d for i, d in enumerate(days)]
+        b = fdm.walk(fdm.series(changed), 7)[o]["p50"]
+        self.assertAlmostEqual(a, b)
+
+    def test_every_model_nonnegative_and_growth_is_seen(self):
+        import forecast_daily as fdm
+        S = fdm.series(self._days())
+        fc = fdm.predict(S, len(S["ret"]), 30)
+        self.assertEqual(set(fc), set(fdm.MODELS))
+        self.assertTrue(all(v >= 0 and math.isfinite(v) for v in fc.values()))
+        self.assertGreater(fc["cnt14g"], fc["cnt14"])                   # o'sayotgan qatorda o'sish modeli yuqoriroq
+
+    def test_missing_order_counts_fall_back(self):
+        import forecast_daily as fdm
+        S = fdm.series([{"day": d["day"], "value": d["value"]} for d in self._days()])
+        fc = fdm.predict(S, len(S["ret"]), 7)
+        self.assertEqual(fc["cnt7"], fc["m14d"])
 
 
 class WiringTest(unittest.TestCase):
@@ -225,7 +294,7 @@ class AdviceFixesTest(unittest.TestCase):
         body = fr.text(self.rep, None, ["a1", "a2"], ["f1"])
         self.assertIn("🧭 <b>Nimaga e'tibor berish kerak</b>\n• a1\n• a2", body)
         self.assertIn("🛠 <b>Tuzatish kerak</b>\n• f1", body)
-        self.assertLess(body.index("🎯 Xato"), body.index("🧭"))
+        self.assertLess(body.index("🎯"), body.index("🧭"))
         long = fr.text(self.rep, None, ["x" * 600] * 6, ["y" * 600] * 7)
         self.assertLessEqual(len(long), 4000)
         self.assertIn("🧭", long)

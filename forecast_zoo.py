@@ -22,12 +22,15 @@ natijalarini ham saqlab qaysi model yaxshi ishlayapti shuni ham kuzatib yaxshila
                bo'lsa ham test uchun ularni chiqarib tashlama ... vaqt bilan analiz qilib kamaytirib boramiz")
   ens_weighted HAMMA model, og'irlik = 1 / xato² — hech biri chiqarilmaydi (og'irliklar faqat o'sha paytgacha ma'lum
                xatolardan — backtest kelajakni ko'rmaydi)
+  ens_top3     xatosi eng kichik 3 model, og'irlik 1 / xato² (11.12: yakka model emas, kichik ansambl barqarorroq)
 
 Har kuni (forecast_engine.daily_run): rolling-origin backtest (12 nuqta × 1–4 hafta) har model uchun,
 har model prognozi forecast_model_snapshots ga alohida yoziladi, hafta tugaganda jonli xatosi
 hisoblanadi; reyting = backtest va jonli xatoning aralashmasi (jonli nuqta ko'paygan sari jonli
 ustunroq). Eng yaxshi model asosiy prognozdan kamida 3% yaxshi bo'lsa, asosiy prognoz markazi
 o'shanga suriladi (zoo_shift, ±30% gacha) — noaniqlik oralig'i asosiy simulyatsiyadan qoladi.
+Yakka model faqat eng yaxshi ansambldan kamida 5% (SINGLE_EDGE) yaxshi bo'lsagina tanlanadi: 11.12 auditida
+AR(2) birinchi o'rinda edi va o'sishni portlovchi davom ettirib markazni +30% chegaragacha surardi.
 """
 from __future__ import annotations
 
@@ -43,12 +46,14 @@ NAMES = {"naive": "Oddiy (oxirgi hafta)", "mean4": "4 hafta o'rtachasi", "mean8"
          "ar2": "AR(2), o'sishlar bo'yicha", "lin12": "12 hafta chiziqli, so'nuvchi", "regA": "Regressiya (trend, aksiya, Ramazon)",
          "regA_drv": "Regressiya + drayverlar", "production": "Hozirgi asosiy prognoz (A+B)",
          "ens_median": "Ansambl: mediana", "ens_weighted": "Ansambl: hamma model, og'irligi 1/xato²",
+         "ens_top3": "Ansambl: eng aniq 3 model, og'irligi 1/xato²",
          "regA_all": "Regressiya + hamma drayverlar",
          "split_ses": "Bo'laklar: buyurtmalar soni (SES) × chek + katta", "split_holt": "Bo'laklar: buyurtmalar soni (Holt) × chek + katta",
          "split_mean4": "Bo'laklar: buyurtmalar soni (4 hafta) × chek + katta"}
 BASE = ["naive", "mean4", "mean8", "median8", "drift", "drift8", "ses", "holt", "theta", "ar2", "lin12", "regA", "regA_drv", "production"]
-ENS = ["ens_median", "ens_weighted"]
+ENS = ["ens_median", "ens_weighted", "ens_top3"]
 SWITCH = 0.97
+SINGLE_EDGE = 0.95
 MAX_SHIFT = 0.3
 
 
@@ -245,7 +250,9 @@ def _ens(fc: dict, weights: dict | None) -> dict:
             wtd.append(sum(w * fc[k][h] for k, w in weights.items() if k in fc) / tw)
         else:
             wtd.append(med[-1])
-    return {"ens_median": med, "ens_weighted": wtd}
+    top = dict(sorted(((k, w) for k, w in (weights or {}).items() if k in fc), key=lambda kv: -kv[1])[:3])
+    top3 = [sum(w * fc[k][h] for k, w in top.items()) / sum(top.values()) for h in range(H)] if top else list(med)
+    return {"ens_median": med, "ens_weighted": wtd, "ens_top3": top3}
 
 
 def top_weights(err: dict[str, float], k: int | None = None) -> dict[str, float]:
@@ -323,10 +330,14 @@ def leaderboard(bt: dict, live: dict) -> list[dict]:
 
 
 def choose(board: list[dict]) -> tuple[str, dict]:
-    """Eng yaxshi model asosiydan kamida 3% yaxshi bo'lsagina tanlanadi."""
+    """Eng yaxshi model asosiydan kamida 3% yaxshi bo'lsagina tanlanadi; yakka model esa eng yaxshi ansambldan
+    kamida 5% yaxshi bo'lsagina (aks holda o'sha ansambl) — bitta modelning tasodifiy omadi markazni surmasin."""
     by = {r["model"]: r for r in board}
     prod = by["production"]["score"]
     best = next((r for r in board if r["score"] is not None), None)
+    ens = min((r for r in board if r["model"] in ENS and r["score"] is not None), key=lambda r: r["score"], default=None)
+    if best and ens and best["model"] not in ENS and best["model"] != "production" and best["score"] > ens["score"] * SINGLE_EDGE:
+        best = ens
     if best and prod is not None and best["model"] != "production" and best["score"] < prod * SWITCH:
         return best["model"], {"best": best["score"], "production": prod}
     return "production", {"best": prod, "production": prod}

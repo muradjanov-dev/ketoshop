@@ -73,12 +73,14 @@ function activeSignals(data) {
       w: (x.direction || 0) * (x.strength || 0) * (x.confidence || 0), hz: Math.max(1, x.horizon_weeks || 4)}))
     .filter(x => isFinite(x.t));
 }
-// t haftasi o'rtasida faol signallar yig'indisi; har biri horizon_weeks davomida chiziqli so'nadi.
+// t haftasi o'rtasida faol signallarning O'RTACHA yo'nalishi (−1…+1); har biri horizon_weeks davomida chiziqli so'nadi.
+// Yig'indi emas (egasi 11.12 auditi: 313 ta signal yig'indisi 54 ga yetib, ta'sir doim +25% chegarada turardi) —
+// Σ w·d / (1 + Σ d): bitta signal so'nadi, ko'p signal o'rtacha yo'nalishga yaqinlashadi, hech qachon to'yinmaydi.
 // before: shu vaqtdan keyin chiqqanlar hisobga olinmaydi (backtest kelajakni bilmasin).
 function sigIndex(sig, t, before = Infinity) {
-  let s = 0; const mid = t + 3.5 * DAY;
-  for (const x of sig) { if (x.t >= before) continue; const age = (mid - x.t) / (7 * DAY); if (age < 0 || age > x.hz) continue; s += x.w * (1 - age / x.hz); }
-  return s;
+  let s = 0, d = 0; const mid = t + 3.5 * DAY;
+  for (const x of sig) { if (x.t >= before) continue; const age = (mid - x.t) / (7 * DAY); if (age < 0 || age > x.hz) continue; const dk = 1 - age / x.hz; s += x.w * dk; d += dk; }
+  return s / (1 + d);
 }
 
 // ───────────────────────── ma'lumot ─────────────────────────
@@ -217,14 +219,16 @@ function pointMape(S, cfg, ex, sig) {
   return d ? e / d : null;
 }
 // Backtest nuqtalarining birinchi va ikkinchi yarmi alohida (WAPE) — barqarorlik tekshiruvi uchun.
+const PARTS = 3;
 function pointParts(S, cfg, ex, sig) {
-  const R = origins(S, cfg, ex, sig), half = Math.floor(R.length / 2), acc = [[0, 0], [0, 0]];
-  R.forEach((r, i) => r.te.forEach((p, h) => { const a = acc[i < half ? 0 : 1]; a[0] += Math.abs(p.v - Math.exp(r.c[h].a + r.c[h].p)); a[1] += p.v; }));
-  const d = acc[0][1] + acc[1][1];
-  return {tot: d ? (acc[0][0] + acc[1][0]) / d : null, parts: acc.map(a => a[1] ? a[0] / a[1] : null)};
+  const R = origins(S, cfg, ex, sig), acc = Array.from({length: PARTS}, () => [0, 0]);
+  R.forEach((r, i) => r.te.forEach((p, h) => { const a = acc[Math.min(PARTS - 1, Math.floor(i * PARTS / R.length))]; a[0] += Math.abs(p.v - Math.exp(r.c[h].a + r.c[h].p)); a[1] += p.v; }));
+  const d = acc.reduce((s, a) => s + a[1], 0);
+  return {tot: d ? acc.reduce((s, a) => s + a[0], 0) / d : null, parts: acc.map(a => a[1] ? a[0] / a[1] : null)};
 }
-// Drayverlarni tanlash: har biri qo'shib ko'riladi; jami xato kamida 3% kamaysa VA backtest'ning ikkala yarmida ham
-// kamaysa — modelga kiradi (ko'pi bilan 2 ta). Tasodifiy moslik (masalan, tenge kursi) odatda faqat bir yarmida ishlaydi.
+// Drayverlarni tanlash: har biri qo'shib ko'riladi; jami xato kamida 3% kamaysa VA backtest'ning UCHALA bo'lagida ham
+// kamaysa — modelga kiradi (ko'pi bilan 2 ta). Tasodifiy moslik (tenge, dollar kursi) odatda hamma davrda ishlamaydi
+// (11.12 auditi: dollar kursi ikki yarim sinovidan o'tib, xatoni atigi 48% → 46% qilgan edi).
 function select(S, cfg, sig) {
   const M = cfg.model, n = S.length;
   if (n - M.backtest_horizon < M.min_train_weeks) return {ex: [], base: null, best: null, tried: []};
@@ -1108,7 +1112,7 @@ function mount(el, data, opts) {
         <div class="pz-kpi"><span class="small mut">80% oraliq qamrovi</span><b class="num">${pc(by['1'] && by['1'].coverage)}</b><span class="small">maqsad ≈ 80%</span></div></div>`;
     const rows = Object.entries(by).map(([k, v]) => `<tr><td data-l="Necha hafta oldin">${esc(k)} hafta</td><td class="n num" data-l="Tekshiruv">${v.n}</td><td class="n num" data-l="Xato">${pc(v.mape)}</td><td class="n num" data-l="Qamrov">${pc(v.coverage)}</td><td class="n num" data-l="Siljish">${pct(Math.exp(v.bias) - 1)}</td></tr>`).join('');
     const now = R && !R.error ? `Hozirgi oraliq kengligi ×${R.k.toFixed(2)}${tu.k_live != null ? ` (backtest + jonli qamrov, jonli ulushi ${Math.round((tu.k_weight || 0) * 100)}%)` : ' (faqat backtest; jonli tekshiruv 20+ nuqtadan keyin qo\'shiladi)'}` : '';
-    const tuneTxt = tu.updated_on ? `Oxirgi sozlash: ${esc(tu.updated_on)}. Yaqin haftalar og'irligi ${mdl.half_life_weeks || cfg.model.half_life_weeks} hafta, trend so'nishi ${mdl.trend_damping || cfg.model.trend_damping}, bitta signal kuchi ${((sigs.effect_per_signal != null ? sigs.effect_per_signal : (cfg.signals || {}).effect_per_signal || 0) * 100).toFixed(1)}%.${t.mape_before != null ? ` Backtest xatosi ${pc(t.mape_before)} → ${pc(t.mape_after)} (${t.grid} ta variant sinaldi).` : ''} Siljish tuzatmasi: ${pct(Math.exp(tu.bias || 0) - 1)}${(tu.drivers || tu.selected_drivers || []).length ? `. Drayverlar: ${(tu.selected_drivers || []).map(k => DRV[k] || k).join(', ')}` : ''}.` : "Hali sozlanmagan — birinchi kunlik ish 07:00 da yoki «Hozir tekshirish va sozlash» bilan.";
+    const tuneTxt = tu.updated_on ? `Oxirgi sozlash: ${esc(tu.updated_on)}. Yaqin haftalar og'irligi ${mdl.half_life_weeks || cfg.model.half_life_weeks} hafta, trend so'nishi ${mdl.trend_damping || cfg.model.trend_damping}, signallar ta'siri (hammasi bir tomonda bo'lsa) ${((sigs.effect_per_signal != null ? sigs.effect_per_signal : (cfg.signals || {}).effect_per_signal || 0) * 100).toFixed(1)}%.${t.mape_before != null ? ` Backtest xatosi ${pc(t.mape_before)} → ${pc(t.mape_after)} (${t.grid} ta variant sinaldi).` : ''} Siljish tuzatmasi: ${pct(Math.exp(tu.bias || 0) - 1)}${(tu.drivers || tu.selected_drivers || []).length ? `. Drayverlar: ${(tu.selected_drivers || []).map(k => DRV[k] || k).join(', ')}` : ''}.` : "Hali sozlanmagan — birinchi kunlik ish 07:00 da yoki «Hozir tekshirish va sozlash» bilan.";
     $('pzAccBody').innerHTML = head + (rows ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Necha hafta oldin aytilgan</th><th class="n">Tekshiruv</th><th class="n">Xato (MAPE)</th><th class="n">80% qamrov</th><th class="n">Siljish</th></tr></thead><tbody>${rows}</tbody></table></div>` :
       `<p class="small mut">Tekshiruv birinchi surat olingan haftaning oxirida (dushanba) boshlanadi. Shundan keyin bu yerda har bir prognoz qanchalik to'g'ri chiqqani ko'rinadi.</p>`) +
       `<p class="small" style="margin:8px 0 0">${tuneTxt} ${esc(now)}</p>`;
@@ -1144,12 +1148,12 @@ function mount(el, data, opts) {
     const tried = Object.fromEntries((sel.tried || []).map(t => [t.k, t.mape]));
     Object.keys(DRV).forEach(k => {
       if (sel.ex.includes(k)) rows.push([DRV[k], 'ok', "✅ isbotlangan, modelda", `Backtest xatosi ${pc(sel.base)} → ${pc(tried[k] != null ? tried[k] : sel.best)} (shu omil bilan)`]);
-      else if (k in tried) { const st = (sel.tried.find(t => t.k === k) || {}).stable; rows.push([DRV[k], 'bad', "❌ isbotlanmagan", `Xato ${pc(sel.base)} → ${pc(tried[k])}: ${tried[k] >= sel.base ? "kamaymadi" : st === false ? "kamaydi, lekin barqaror emas (backtest'ning faqat bir yarmida) — tasodif bo'lishi mumkin" : 'kamaydi, lekin 3% dan kam'} — asosiy prognozga kirmadi, reytingda kuzatiladi`]); }
+      else if (k in tried) { const st = (sel.tried.find(t => t.k === k) || {}).stable; rows.push([DRV[k], 'bad', "❌ isbotlanmagan", `Xato ${pc(sel.base)} → ${pc(tried[k])}: ${tried[k] >= sel.base ? "kamaymadi" : st === false ? "kamaydi, lekin barqaror emas (backtest'ning hamma bo'lagida emas) — tasodif bo'lishi mumkin" : 'kamaydi, lekin 3% dan kam'} — asosiy prognozga kirmadi, reytingda kuzatiladi`]); }
       else rows.push([DRV[k], 'warn', "⏳ ma'lumot yetarli emas", "Kamida 8 haftalik o'zgaruvchan ma'lumot kerak — yig'ilmoqda"]);
     });
     if (f && f.A.useP) rows.push(['Aksiya (chegirma ulushi)', 'ok', '✅ tarixdan o\'lchangan', `Chegirmali hafta sotuvni ≈ ${Math.exp(f.A.bp).toFixed(1)} barobar oshirgan (buyurtmalardan)`]);
     const per = (cfg.signals || {}).effect_per_signal;
-    rows.push(['Tashqi signallar (yangiliklar)', per ? 'warn' : 'bad', per ? '🔎 AI bahosi, kuchi backtest bilan' : "❌ hozircha kuchi 0", per ? `Bitta signal kuchi ${pc(per)} — kunlik sozlash tarixdagi signallar bilan tanlagan` : "Kunlik sozlash tarixda signallar xatoni kamaytirmaganini ko'rdi"]);
+    rows.push(['Tashqi signallar (yangiliklar)', per ? 'warn' : 'bad', per ? '🔎 AI bahosi, kuchi backtest bilan' : "❌ hozircha kuchi 0", per ? `Signallar hammasi bir tomonda bo'lsa ta'siri ${pc(per)} (o'rtacha yo'nalish bo'yicha, yig'indi emas) — kunlik sozlash tarixdagi signallar bilan tanlagan` : "Kunlik sozlash tarixda signallar xatoni kamaytirmaganini ko'rdi"]);
     rows.push(['Ramazon', 'warn', '📘 soha taxmini', `+${Math.round((cfg.industry.ram || 0) * 100)}% — tarixda hali Ramazon yo'q, 2027 Ramazonidan keyin o'lchanadi`]);
     ['fx', 'inf', 'price', 'ads', 'comp', 'dem'].forEach(k => rows.push([NM[k], 'warn', "📘 taxmin, «Agar…» uchun", "Soha bo'yicha boshlang'ich elastiklik; standart prognozda 0. Haqiqiy kurslar yuqorida alohida sinaladi"]));
     const tag = {ok: 'pz-ok', bad: 'pz-bad', warn: 'pz-warn'};

@@ -158,6 +158,32 @@ def unverified_numbers(text: str, source: dict) -> list[str]:
     return sorted(set(bad), key=lambda t: float(t.replace(",", ".")))
 
 
+# «287.0 mingdan 304.0 mingga tushgan» — yo'nalish so'zi raqamlarga zid (11.12 auditida topilgan). Raqam tekshiruvi
+# buni ushlamaydi: ikkala raqam ham JSON'da bor. Shuning uchun «A …dan B …ga <fe'l>» iborasida fe'l yo'nalishi
+# A→B o'zgarishi ishorasi bilan solishtiriladi.
+_DIR = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mln|million|ming)?[^\d\n]{0,12}?dan\s+(\d+(?:[.,]\d+)?)\s*(mln|million|ming)?"
+                  r"[^\d\n]{0,12}?ga\s+([^\s,.;:!?]+)", re.I)
+_UP = ("o's", "osh", "ko'pay", "ort", "ko'taril", "kattalash", "yaxshilan")
+_DOWN = ("tush", "kamay", "kichray", "pasay", "qisqar", "yomonlash")
+_SCALE = {"mln": 1e6, "million": 1e6, "ming": 1e3}
+
+
+def direction_errors(text: str) -> list[str]:
+    """Yo'nalishi raqamlarga zid iboralar: «A dan B ga tushgan», B > A bo'lsa (yoki aksincha)."""
+    norm = (text or "").replace("‘", "'").replace("’", "'").replace("ʻ", "'").replace("ʼ", "'")
+    bad = []
+    for m in _DIR.finditer(norm):
+        a = float(m.group(1).replace(",", ".")) * _SCALE.get((m.group(2) or "").lower(), 1)
+        b = float(m.group(3).replace(",", ".")) * _SCALE.get((m.group(4) or "").lower(), 1)
+        verb = m.group(5).lower()
+        up, down = verb.startswith(_UP), verb.startswith(_DOWN)
+        if a == b or not (up or down):
+            continue
+        if (b > a and down) or (b < a and up):
+            bad.append(m.group(0).strip())
+    return bad
+
+
 async def _ask(key: str, model: str, payload: dict, extra_rule: str = "") -> str | None:
     import ai_provider
     import openai
@@ -189,12 +215,19 @@ async def make(res: dict, data: dict, tuning: dict, extra: dict) -> dict | None:
     text = await _ask(key, model, payload)
     if not text:
         return {"error": "AI javob bermadi"}
-    bad = unverified_numbers(text, payload)
-    if bad:
-        retry = await _ask(key, model, payload, "\n\nOLDINGI JAVOBINGDA JSON'DA YO'Q RAQAMLAR BOR EDI: " + ", ".join(bad)
-                           + ". Ularni olib tashla yoki JSON'dagi aniq raqam bilan almashtir.")
+    bad, wrong = unverified_numbers(text, payload), direction_errors(text)
+    if bad or wrong:
+        note = ""
+        if bad:
+            note += "\n\nOLDINGI JAVOBINGDA JSON'DA YO'Q RAQAMLAR BOR EDI: " + ", ".join(bad) + \
+                    ". Ularni olib tashla yoki JSON'dagi aniq raqam bilan almashtir."
+        if wrong:
+            note += "\n\nOLDINGI JAVOBINGDA YO'NALISH XATO EDI (raqam oshgan, «tushgan» deyilgan yoki aksincha): " + \
+                    " | ".join(wrong) + ". O'sgan bo'lsa «o'sgan», kamaygan bo'lsa «kamaygan» deb yoz."
+        retry = await _ask(key, model, payload, note)
         if retry:
-            bad2 = unverified_numbers(retry, payload)
-            if len(bad2) <= len(bad):
-                text, bad = retry, bad2
-    return {"text": text, "unverified": bad, "made_on": tuning.get("updated_on"), "model": model}
+            bad2, wrong2 = unverified_numbers(retry, payload), direction_errors(retry)
+            if len(bad2) + len(wrong2) <= len(bad) + len(wrong):
+                text, bad, wrong = retry, bad2, wrong2
+    return {"text": text, "unverified": bad + [f"yo'nalish: {w}" for w in wrong], "made_on": tuning.get("updated_on"),
+            "model": model}
