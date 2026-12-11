@@ -130,6 +130,11 @@ def parse_location(text) -> tuple[float, float] | None:
     if dms:
         return dms
     pairs: list[tuple[str, tuple[str, str]]] = []
+    # Google Maps joy havolasi: «@lat,lng,15z» — ekrandagi xarita MARKAZI, joyning o'zi esa
+    # «!3d<lat>!4d<lng>» da. @ ni olsak nuqta yuzlab metr chetga tushardi (egasi, 2026-12-11:
+    # "lokatsiya tashlaganda noto'g'ri tashlanyapti").
+    for m in re.finditer(r"!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)", s):
+        pairs.append(("latlng", (m.group(1), m.group(2))))
     for key in ("whatshere%5Bpoint%5D=", "whatshere[point]=", "pt=", "ll="):
         m = re.search(re.escape(key) + _PAIR, s)
         if m:
