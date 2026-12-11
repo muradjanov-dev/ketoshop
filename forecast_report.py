@@ -17,6 +17,18 @@ Qanday yaxshilanib boradi (hammasi kod bilan, AI'siz):
   5. Markaz tuzatmasi: jonli haqiqiy/prognoz ("_raw") nisbatining medianasi, n/(n+10) bilan yumshatilgan,
      0.8–1.25 oralig'ida — doimiy ortiq yoki kam aytish o'zi to'g'rilanadi.
   6. 80% oraliq — tanlangan modelning tarixdagi va jonli nisbiy xatolari kvantillaridan.
+
+2026-12-11 (egasi: «modellarimizni yanada aniqroq … oralig'i ham maksimalga toraysin … nafaqat kechagi prognoz bilan
+balki umumiy avvalgi natija va raqamlar bilan ham solishtirsin»; 3 kunlik oyna qo'shildi):
+  7. Ikkinchi motor (forecast_daily.py: chakana/katta alohida, buyurtmalar soni × chek, o'sish modellari). Har ufqda
+     uchta markaz — shu fayldagi («mavjud»), forecast_daily («yangi») va ikkalasining o'rtachasi — oxirgi EVAL ta
+     tugagan kun bo'yicha walk-forward (o'sha kungacha ma'lum ma'lumot bilan) solishtiriladi; xatosi (yaqin kunlar
+     og'irroq) eng kichigi yuboriladi. Tanlov har kuni qaytadan.
+  8. Oraliq shakli 6-banddagidek, KENGLIGI esa haqiqiy 80% ga sozlanadi (konformal, 7 kungacha — CAL_MAX_H; 30 kun
+     va 3 oyda oynalar bir-birini qoplaydi, mustaqil tekshiruv kam — mavjud oraliq qoladi): oxirgi EVAL ta tugagan
+     prognozning 80% i qamraladigan eng kichik masshtab c. Tadqiqot: avvalgi oraliq «80%» deb aytilib, amalda 95–100%
+     qamragan (keraksiz keng); sozlangach kengligi ~45% torayadi, qamrov ~80%, Winkler bahosi yaxshilanadi.
+     Ataylab kesilmaydi — tarix ko'rsatgan eng tor halol oraliq.
 Asosiy haftalik prognozga (forecast_engine) tegmaydi; o'z jadvaliga yozadi.
 """
 from __future__ import annotations
@@ -33,7 +45,7 @@ from aiogram.types import Message
 logger = logging.getLogger(__name__)
 router = Router(name="forecast_report")
 
-HORIZONS = (("today", 1), ("d7", 7), ("d30", 30), ("d90", 90))
+HORIZONS = (("today", 1), ("d3", 3), ("d7", 7), ("d30", 30), ("d90", 90))
 BASE = ["mean7", "mean28", "dow8med", "dowlevel", "ses", "ses_dow", "trend_damped"]
 ENS = ["ens_median", "ens_weighted"]
 MODELS = BASE + ENS
@@ -42,8 +54,15 @@ NAMES = {"mean7": "oxirgi 7 kun o'rtachasi", "mean28": "oxirgi 28 kun o'rtachasi
          "ses": "eksponensial tekislash", "ses_dow": "tekislash × hafta kuni", "trend_damped": "so'nib boruvchi trend",
          "ens_median": "ansambl (mediana)", "ens_weighted": "ansambl (1/xato²)"}
 MIN_HISTORY = 56            # 8 hafta — hafta kuni naqshi uchun
-LOOKBACK = {1: 120, 7: 120, 30: 120, 90: 120}
-STEP = {1: 1, 7: 2, 30: 3, 90: 3}
+LOOKBACK = {1: 120, 3: 120, 7: 120, 30: 120, 90: 120}
+STEP = {1: 1, 3: 1, 7: 2, 30: 3, 90: 3}
+EVAL = 60                   # markaz tanlovi va oraliq kengligi — oxirgi 60 ta tugagan kun (walk-forward)
+SEL_HALF_LIFE = 30          # markaz tanlovida xato og'irligi: 30 kun oldingisi yarim og'irlikda
+TARGET = 0.8
+SCALE_MAX = 4.0             # oraliq ko'pi bilan shuncha marta cho'ziladi
+CAL_MAX_H = 7               # kenglik shu ufqgacha sozlanadi: EVAL kun ichida ≥ 8 ta mustaqil oyna bo'lsin
+CENTERS = {"old": "kunlik modellar", "new": "chakana + katta, buyurtmalar soni × chek",
+           "combo": "ikki motor o'rtachasi"}
 LIVE_FULL = 30              # shuncha jonli nuqtada reyting to'liq jonli xatoga o'tadi
 CALIB_MIN, CALIB_MAX = 0.8, 1.25
 DAMP = 0.98                 # trend kuniga shuncha so'nadi (90 kunda chiziq osmonga ketmasin)
@@ -221,18 +240,106 @@ def horizon_forecast(y: list[float], H: int, live_rows: list[dict]) -> dict:
             "live_wape": sent.get("wape"), "live_n": sent.get("n", 0), "board": board[:3]}
 
 
+def _q_level(vals: list[float], level: float) -> float:
+    return _q(sorted(vals), level)
+
+
+def _scale_need(p: float, lo_rel: float, hi_rel: float, actual: float) -> float:
+    """Shu kunni qamrash uchun oraliqni (log masshtabda) necha marta cho'zish kerak — 0 = markazning o'zi yetadi."""
+    la = math.log(max(actual, 1.0) / max(p, 1.0))
+    dl, du = math.log(min(max(lo_rel, .05), .9999)), math.log(max(hi_rel, 1.0001))
+    need = la / du if la > 0 else la / dl if la < 0 else 0.0
+    return min(SCALE_MAX, need)
+
+
+def horizon_report(y: list[float], S: dict, H: int, live_rows: list[dict]) -> dict:
+    """Bitta oyna: mavjud motor (horizon_forecast) + yangi motor (forecast_daily.walk), oxirgi EVAL ta tugagan kunda
+    walk-forward → eng aniq markaz va haqiqiy 80% ga sozlangan oraliq."""
+    import forecast_daily as fdm
+    n = len(y)
+    first = max(MIN_HISTORY, n - H - EVAL + 1)
+    new_pts = fdm.walk(S, H, first=first) if n >= fdm.START + 10 else {}
+    rows = []
+    for o in range(first, n + 1):
+        r = horizon_forecast(y[:o], H, live_rows if o == n else [])
+        lo_rel = r["p10"] / r["p50"] if r["p50"] else 1.0
+        hi_rel = r["p90"] / r["p50"] if r["p50"] else 1.0
+        new = (new_pts.get(o) or {}).get("p50")
+        rows.append({"o": o, "old": r["p50"], "new": new, "lo_rel": lo_rel, "hi_rel": hi_rel,
+                     "actual": sum(y[o:o + H]) if o + H <= n else None, "res": r if o == n else None})
+    cur, hist = rows[-1], [r for r in rows if r["actual"] is not None]
+
+    def center(r, c):
+        if c == "old" or r["new"] is None:
+            return r["old"]
+        return r["new"] if c == "new" else (r["old"] + r["new"]) / 2
+
+    # markaz: oxirgi EVAL ta tugagan kun xatosi (yaqinlari og'irroq) — eng kichigi
+    score = {}
+    for c in CENTERS:
+        if c != "old" and any(r["new"] is None for r in hist):
+            continue
+        ws = [0.5 ** ((n - r["o"]) / SEL_HALF_LIFE) for r in hist]
+        tot = sum(w * r["actual"] for w, r in zip(ws, hist))
+        if tot > 0:
+            score[c] = sum(w * abs(r["actual"] - center(r, c)) for w, r in zip(ws, hist)) / tot
+    chosen = min(score, key=score.get) if score else "old"
+    for r in hist:
+        r["p"] = center(r, chosen)
+        r["need"] = _scale_need(r["p"], r["lo_rel"], r["hi_rel"], r["actual"])
+
+    def scale_at(o):
+        if H > CAL_MAX_H:
+            return 1.0          # uzun oyna: mustaqil tekshiruv nuqtasi kam — kenglik sozlanmaydi (mavjud oraliq)
+        prev = [r["need"] for r in hist if r["o"] + H <= o][-EVAL:]
+        if len(prev) < 15:
+            return None
+        # H kunlik oynalar bir-birini qoplaydi: mustaqil tekshiruvlar soni ~ n ÷ (H/2) — konformal daraja shunga ko'ra
+        n_eff = max(1.0, len(prev) / max(1.0, H / 2))
+        return _q_level(prev, min(1.0, math.ceil((n_eff + 1) * TARGET) / n_eff))
+
+    # walk-forward tekshiruv: tanlangan markaz xatosi va sozlangan oraliq qamrovi
+    cov, wid = [], []
+    for r in hist:
+        c = scale_at(r["o"])
+        if c is None:
+            continue
+        lo = r["p"] * math.exp(c * math.log(min(max(r["lo_rel"], .05), .9999)))
+        hi = r["p"] * math.exp(c * math.log(max(r["hi_rel"], 1.0001)))
+        cov.append(1 if lo <= r["actual"] <= hi else 0)
+        wid.append((hi - lo) / max(r["p"], 1.0))
+    tot = sum(r["actual"] for r in hist) or 1.0
+    res = cur["res"]
+    p50 = center(cur, chosen)
+    c = scale_at(n + H)            # bugungi oraliq — hozirgacha tugagan hamma kunlar bo'yicha
+    if c is None:
+        p10, p90 = p50 * cur["lo_rel"], p50 * cur["hi_rel"]
+    else:
+        p10 = p50 * math.exp(c * math.log(min(max(cur["lo_rel"], .05), .9999)))
+        p90 = p50 * math.exp(c * math.log(max(cur["hi_rel"], 1.0001)))
+    sent = (live_stats(live_rows).get("_sent") or {})
+    return {**res, "p50": p50, "p10": max(0.0, min(p10, p50)), "p90": max(p90, p50), "old_p50": cur["old"],
+            "new_p50": cur["new"], "center": chosen, "center_name": CENTERS[chosen], "center_scores": score, "scale": c,
+            "wf_wape": sum(abs(r["actual"] - r["p"]) for r in hist) / tot if hist else None, "wf_n": len(hist),
+            "wf_coverage": (sum(cov) / len(cov)) if cov else None, "wf_width": _q(sorted(wid), .5) if wid else None,
+            "live_wape": sent.get("wape"), "live_n": sent.get("n", 0)}
+
+
 def build(days: list[dict], today: date, live: dict[int, list[dict]]) -> dict:
     """days — uzluksiz kunlik qator (series_days); tarix — kechagacha. live — H → tugagan oynalar."""
-    by_day = {d["day"]: float(d["value"]) for d in days if d["day"] < today}
-    if not by_day:
+    import forecast_daily as fdm
+    import forecast_split
+    hist = {d["day"]: d for d in days if d["day"] < today}
+    if not hist:
         return {"ready": False, "days": 0}
-    first, last = min(by_day), today - timedelta(days=1)       # sotuvsiz kunlar (kecha ham) — 0
-    y = [by_day.get(first + timedelta(days=i), 0.0) for i in range((last - first).days + 1)]
+    full = forecast_split.series_days(hist, min(hist), today - timedelta(days=1))   # sotuvsiz kunlar (kecha ham) — 0
+    y = [float(d["value"]) for d in full]
     if len(y) < MIN_HISTORY + 7:
         return {"ready": False, "days": len(y)}
+    S = fdm.series(full)
     out = {"ready": True, "today": today.isoformat(), "yesterday": y[-1], "horizons": {}}
     for key, H in HORIZONS:
-        r = horizon_forecast(y, H, live.get(H) or [])
+        r = horizon_report(y, S, H, live.get(H) or [])
         r["start"], r["end"] = today.isoformat(), (today + timedelta(days=H - 1)).isoformat()
         r["past"] = sum(y[-H:]) if len(y) >= H else None          # o'tgan xuddi shuncha kun
         out["horizons"][key] = r
@@ -277,23 +384,33 @@ def text(rep: dict, yesterday_sent: float | None = None) -> str:
     if yesterday_sent:
         line += f" · prognoz {_mln(yesterday_sent)} edi ({_pct(y, yesterday_sent)})"
     lines += [line, ""]
-    label = {"today": "📅 Bugun", "d7": "📆 7 kun", "d30": "🗓 30 kun", "d90": "📊 3 oy"}
+    label = {"today": "📅 Bugun", "d3": "🗓 3 kun", "d7": "📆 7 kun", "d30": "🗓 30 kun", "d90": "📊 3 oy"}
     for key, _ in HORIZONS:
         r = h[key]
         when = "" if key == "today" else f" ({_dm(r['start'])}–{_dm(r['end'])})"
         s = f"{label[key]}{when}: <b>~{_mln(r['p50'])}</b> ({_mln(r['p10'])}–{_mln(r['p90'])})"
         if key != "today" and r.get("past"):
             s += f" · o'tgan {r['H']} kunga {_pct(r['p50'], r['past'])}"
+        if r["H"] > CAL_MAX_H and (r.get("wf_wape") or 0) >= .4:
+            s += " · <i>taxminiy</i>"          # uzun oyna: tarix qisqa, xato katta — yo'nalish sifatida
         lines.append(s)
-    acc = []
+    acc, cov = [], []
     for key, _ in HORIZONS:
         r = h[key]
-        if r.get("live_wape") is not None and r.get("live_n", 0) >= 3:
-            acc.append(f"{label[key].split(' ', 1)[1].lower()} ±{r['live_wape'] * 100:.0f}% ({r['live_n']} ta)")
+        name = label[key].split(" ", 1)[1].lower()
+        if r.get("live_wape") is not None and r.get("live_n", 0) >= 5:
+            acc.append(f"{name} ±{r['live_wape'] * 100:.0f}% (jonli, {r['live_n']} ta)")
+        elif r.get("wf_wape") is not None:
+            acc.append(f"{name} ±{r['wf_wape'] * 100:.0f}%")
         elif r.get("bt_wape") is not None:
-            acc.append(f"{label[key].split(' ', 1)[1].lower()} ±{r['bt_wape'] * 100:.0f}% (tarixda)")
-    lines += ["", "🎯 Xato: " + " · ".join(acc),
-              "<i>Qavsda — 80% ehtimol bilan oraliq. Har kuni haqiqiy sotuv bilan solishtirib, eng aniq model tanlanadi.</i>"]
+            acc.append(f"{name} ±{r['bt_wape'] * 100:.0f}% (tarixda)")
+        if r.get("wf_coverage") is not None and r["H"] <= CAL_MAX_H:
+            cov.append(r["wf_coverage"])
+    lines += ["", "🎯 O'rtacha xato (oxirgi kunlar bo'yicha tekshirilgan): " + " · ".join(acc)]
+    if cov:
+        lines.append(f"Oraliq to'g'riligi (bugun–7 kun): {min(cov) * 100:.0f}–{max(cov) * 100:.0f}% (maqsad 80%)")
+    lines.append("<i>Qavsda — 80% ehtimol bilan oraliq. Har kuni butun avvalgi natijalar bilan solishtirib, eng aniq "
+                 "markaz tanlanadi va oraliq kengligi haqiqiy 80% ga sozlanadi.</i>")
     return "\n".join(lines)
 
 
@@ -334,7 +451,10 @@ async def _live(conn, days: list[dict], today: date) -> dict[int, list[dict]]:
 
 async def _store(conn, rep: dict, today: date) -> None:
     for _, r in rep["horizons"].items():
-        rows = [(m, v) for m, v in r["forecasts"].items()] + [("_raw", r["raw"]), ("_sent", r["p50"])]
+        rows = [(m, v) for m, v in r["forecasts"].items()] + [("_raw", r["raw"]), ("_sent", r["p50"]),
+                                                               ("_p10", r["p10"]), ("_p90", r["p90"])]
+        if r.get("new_p50") is not None:
+            rows.append(("_new", r["new_p50"]))
         for m, v in rows:
             await conn.execute(
                 """INSERT INTO forecast_horizon_snapshots (made_on, horizon, model, window_start, p50)
@@ -342,10 +462,16 @@ async def _store(conn, rep: dict, today: date) -> None:
                 today, r["H"], m, today, float(v))
 
 
+_CACHE: dict = {}
+
+
 async def make(store: bool = False, today: date | None = None) -> tuple[dict, str]:
-    """(hisobot, xabar matni). store=True — bugungi prognozlar keyingi tekshiruv uchun saqlanadi."""
+    """(hisobot, xabar matni). store=True — bugungi prognozlar keyingi tekshiruv uchun saqlanadi.
+    Hisob og'ir (har ufqda oxirgi EVAL kun walk-forward) — bir kunda bir marta, keyin keshdan."""
     import database
     today = today or _today()
+    if not store and _CACHE.get("day") == today:
+        return _CACHE["rep"], _CACHE["text"]
     async with database.pool.acquire() as conn:
         await ensure_tables(conn)
         days = await _days(conn)
@@ -357,7 +483,10 @@ async def make(store: bool = False, today: date | None = None) -> tuple[dict, st
     if store and rep.get("ready"):
         async with database.pool.acquire() as conn:
             await _store(conn, rep, today)
-    return rep, text(rep, float(y_sent) if y_sent else None)
+    body = text(rep, float(y_sent) if y_sent else None)
+    if rep.get("ready"):
+        _CACHE.update(day=today, rep=rep, text=body)
+    return rep, body
 
 
 async def _ever_sent() -> bool:
