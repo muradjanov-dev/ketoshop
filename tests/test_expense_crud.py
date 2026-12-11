@@ -25,7 +25,7 @@ class ExpenseConnection:
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
             amount DOUBLE PRECISION NOT NULL,
             created_at TEXT DEFAULT '2026-10-26T10:00:00',
-            bonus_order_id INTEGER, gift_order_id INTEGER, delivery_order_id INTEGER,
+            bonus_order_id INTEGER, gift_order_id INTEGER, delivery_order_id INTEGER, auto_key TEXT,
             category_id INTEGER, kind TEXT)""")
         self.db.execute("""CREATE TABLE expense_categories (
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
@@ -120,6 +120,23 @@ class ExpenseCrudTest(unittest.IsolatedAsyncioTestCase):
             response = await self.client.post(f"/admin/api/expenses/{eid}/delete")
             self.assertEqual(response.status, 409, await response.text())
             self.assertEqual(dict(self.conn.db.execute("SELECT * FROM expenses WHERE id=?", (eid,)).fetchone()), before)
+
+    async def test_daily_ai_and_target_rows_are_automatic(self):
+        # auto_costs.py yozadigan kunlik qator (egasi, 2026-12-11): qo'lda o'zgarmaydi, o'z filtri va nomi bor.
+        self.conn.db.execute("INSERT INTO expenses (id, name, amount, kind, auto_key) VALUES "
+                             "(901, '🤖 Sun''iy intellekt 10.12', 10000, 'ai', 'ai:2026-12-10')")
+        row = next(r for r in await self.expenses() if r["id"] == 901)
+        self.assertIs(row["editable"], False)
+        self.assertEqual(row["category_key"], "auto:ai")
+        self.assertEqual(row["category_name"], "🤖 Sun'iy intellekt (avtomatik)")
+        for path, body in ((f"/admin/api/expenses/901", {"name": "x", "amount": 1}), ("/admin/api/expenses/901/delete", None)):
+            response = await self.client.post(path, json=body) if body else await self.client.post(path)
+            self.assertEqual(response.status, 409, await response.text())
+        response = await self.client.get("/admin/api/expenses?category=auto:ai")
+        self.assertEqual(response.status, 200, await response.text())
+        self.assertEqual([r["id"] for r in (await response.json())["expenses"]], [901])
+        response = await self.client.post("/admin/api/expenses", json={"name": "AI", "amount": 5, "category_id": "auto:ai"})
+        self.assertEqual(response.status, 400, await response.text())
 
     async def test_missing_expense_returns_404(self):
         for path, body in [("/admin/api/expenses/999", {"name": "Bonus", "amount": 125000}),

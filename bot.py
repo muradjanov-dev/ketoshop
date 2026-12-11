@@ -744,6 +744,9 @@ async def main():
     # ⚠️ OpenAI/ElevenLabs qoldig'i kamayganda, oylik budjet 80%/100% bo'lganda — hamma adminlarga (ai_balance.py).
     from ai_balance import loop as ai_balance_loop
     asyncio.create_task(ai_balance_loop(bot))
+    # 🤖📣 AI va target reklama sarfi har kuni «Chiqimlar»ga avtomatik (auto_costs.py).
+    import auto_costs
+    asyncio.create_task(auto_costs.loop(bot))
     # 🧑‍🤝‍🧑 Mijoz portreti: har kuni 23:30 da adminlarga qaysi ma'lumot nechta
     # mijozdan yig'ilgani (customer_portrait.py). PORTRAIT_REPORT=0 — o'chiq.
     from customer_portrait import report_loop as portrait_report_loop

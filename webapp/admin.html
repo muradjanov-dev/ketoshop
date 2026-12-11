@@ -4021,6 +4021,8 @@ let EXP_PERIOD='30d';
 // The automatic kinds — in the filter (automatic + entered by hand) and, since
 // 2026-12-02, in the form too: an expense of the same kind entered by hand.
 const EXP_AUTO_FILTERS=[['auto:kuryer','🚚 Kuryer'],['auto:sovga',"🎁 Sovg'a"],['auto:aksiya','🎁 Aksiya bonusi']];
+/* Faqat avtomatik — filtrda bor, qo'lda tanlanmaydi (auto_costs.py, 2026-12-11) */
+const EXP_AUTO_ONLY=[['auto:ai',"🤖 Sun'iy intellekt"],['auto:target','📣 Target reklama']];
 async function loadExpenses(){
   const q=EXP_FILTER?'?category='+encodeURIComponent(EXP_FILTER):'';
   const [d,c]=await Promise.all([api('/admin/api/expenses'+q),api('/admin/api/expense-categories')]);
@@ -4035,7 +4037,7 @@ function renderExpCatOptions(){
   $('#expCatFilter').innerHTML=opt('','Barcha kategoriyalar',!EXP_FILTER)
     +EXP_CATS.map(c=>opt(String(c.id),c.name,EXP_FILTER===String(c.id))).join('')
     +opt('none','Kategoriyasiz',EXP_FILTER==='none')
-    +EXP_AUTO_FILTERS.map(([k,t])=>opt(k,t,EXP_FILTER===k)).join('');
+    +EXP_AUTO_FILTERS.concat(EXP_AUTO_ONLY).map(([k,t])=>opt(k,t,EXP_FILTER===k)).join('');
   const pick=$('#expCategory'), keep=pick.value;
   pick.innerHTML=opt('','— Kategoriyasiz —',false)+EXP_CATS.map(c=>opt(String(c.id),c.name,false)).join('')
     +`<optgroup label="Avtomatik turlar — qo'lda">`+EXP_AUTO_FILTERS.map(([k,t])=>opt(k,t,false)).join('')+'</optgroup>';

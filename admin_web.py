@@ -1051,7 +1051,7 @@ def _expense_fields(body) -> tuple[str, float, int | None, str | None]:
         raise ValueError
     raw_cat = body.get("category_id")
     if isinstance(raw_cat, str) and raw_cat.startswith("auto:"):
-        if raw_cat[5:] not in database.EXPENSE_KINDS:
+        if raw_cat[5:] not in database.EXPENSE_KINDS_MANUAL:     # AI/target — faqat avtomatik
             raise ValueError
         return name, amount, None, raw_cat[5:]
     if raw_cat in (None, "", 0, "0"):
