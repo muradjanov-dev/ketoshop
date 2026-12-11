@@ -1572,6 +1572,7 @@ async def _build_forecast_history() -> dict:
     data["config"] = json.loads(FORECAST_CONFIG.read_text(encoding="utf-8"))
     data["signals"] = await market_signals.for_forecast()
     import forecast_engine
+    data["promo_plan"] = await forecast_engine.load_promo_plan()
     data["tuning"] = await forecast_engine.load_tuning()
     data["accuracy"] = await forecast_engine.for_panel(data["weeks"])
     return data
@@ -1587,6 +1588,36 @@ async def api_forecast_daily_run(request: web.Request):
     task.add_done_callback(lambda t: (not t.cancelled() and t.exception()
                                       and logging.getLogger(__name__).error("forecast daily run failed: %s", t.exception())))
     return _json({"ok": True, "started": True})
+
+
+@require_auth
+async def api_promo_plan_add(request: web.Request):
+    """POST /admin/api/forecast/promo-plan {name, start, end, pct, note?} — 📅 rejadagi aksiya (promo_plan.py).
+    Faqat prognozga ta'sir qiladi; narx/chegirmaga tegmaydi. Javob: {ok, id, plan}."""
+    import forecast_engine
+    import promo_plan
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    today = (_dt.now(_tz.utc) + _td(hours=database.DISPLAY_TZ_OFFSET_HOURS)).date()
+    try:
+        entry = promo_plan.validate(await _body(request), today)
+    except ValueError as exc:
+        return _json({"error": str(exc)}, status=400)
+    async with database.pool.acquire() as conn:
+        pid = await promo_plan.add(conn, entry)
+    __import__("forecast_cache").clear()
+    __import__("forecast_report")._CACHE.clear()       # 08:00 xabarining keshi ham — reja hisobga olinsin
+    return _json({"ok": True, "id": pid, "plan": await forecast_engine.load_promo_plan()})
+
+
+@require_auth
+async def api_promo_plan_delete(request: web.Request):
+    """POST /admin/api/forecast/promo-plan/{id}/delete."""
+    import promo_plan
+    async with database.pool.acquire() as conn:
+        ok = await promo_plan.delete(conn, int(request.match_info["id"]))
+    __import__("forecast_cache").clear()
+    __import__("forecast_report")._CACHE.clear()
+    return _json({"ok": ok}, status=200 if ok else 404)
 
 
 @require_auth
@@ -3145,6 +3176,8 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/forecast-history", api_forecast_history)
     app.router.add_post("/admin/api/forecast/daily-run", api_forecast_daily_run)
     app.router.add_post("/admin/api/forecast/report-send", api_forecast_report_send)
+    app.router.add_post("/admin/api/forecast/promo-plan", api_promo_plan_add)
+    app.router.add_post("/admin/api/forecast/promo-plan/{id:\\d+}/delete", api_promo_plan_delete)
     app.router.add_post("/admin/api/bi/decision", api_bi_decision)
     app.router.add_post("/admin/api/bi/confirm", api_bi_confirm)
     app.router.add_get("/admin/api/tg-account", api_tg_account)

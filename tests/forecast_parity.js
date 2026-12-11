@@ -11,5 +11,5 @@ const r = Z.rng(42), first = [r(), r(), r()];
 process.stdout.write(JSON.stringify({
   rng: first, ex: R.sel.ex, base: R.sel.base, best: R.sel.best, k: R.k, wA: R.wA, shift: R.shift,
   bt: R.bt && {mape: R.bt.mape, cov: R.bt.cov, k: R.bt.k}, q: R.q.map(q => [q.p10, q.p50, q.p90]),
-  sig: R.fut.map(w => w.sig),
+  sig: R.fut.map(w => w.sig), promo: R.fut.map(w => w.promo),
 }));

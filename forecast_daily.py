@@ -54,6 +54,7 @@ def series(days: list[dict]) -> dict:
             "cnt": [max(0.0, float(d.get("orders") or 0) - float(d.get("large_orders") or 0)) for d in days],
             "large": [float(d.get("large_value") or 0) for d in days],
             "total": [float(d["value"]) for d in days],
+            "promo": [float(d.get("promo") or 0) for d in days],     # aksiya darajasi: chegirma ulushi ÷ 0.1
             "wd": [d["day"].weekday() for d in days]}
 
 
@@ -118,11 +119,47 @@ def predict(S: dict, n: int, h: int) -> dict[str, float]:
     return {m: max(0.0, v) for m, v in out.items()}
 
 
-def walk(S: dict, h: int, first: int | None = None) -> dict[int, dict]:
+PROMO_DAY = 0.8         # aksiya kuni: chegirma ulushi ≥ 8% (odatdagi mahsulot chegirmalari ~1–4%)
+PROMO_MIN_DAYS = 5      # ta'sirni o'lchash uchun kamida shuncha aksiya kuni
+PROMO_MAX_B = 0.8       # log-ta'sir chegarasi (1 birlikda ≤ ×2.2)
+
+
+def promo_effects(S: dict) -> list[float | None]:
+    """Har aksiya kuni uchun log(chakana ÷ oldingi 28 kunning aksiyasiz o'rtachasi) ÷ daraja; boshqa kunlar — None.
+    Faqat o'sha kungacha ma'lum ma'lumotdan (kelajakni ko'rmaydi)."""
+    y, u = S["ret"], S.get("promo") or [0.0] * len(S["ret"])
+    out: list[float | None] = []
+    for i in range(len(y)):
+        if u[i] < PROMO_DAY:
+            out.append(None)
+            continue
+        base = [y[j] for j in range(max(0, i - 28), i) if u[j] < PROMO_DAY]
+        b = _mean(base) if len(base) >= 7 else 0.0
+        out.append(math.log(max(y[i], 1.0) / b) / u[i] if b > 0 else None)
+    return out
+
+
+def promo_beta(effects: list[float | None], o: int) -> float:
+    """o-kungacha o'lchangan aksiya ta'siri (log, 1 daraja uchun): medianasi, n/(n+10) bilan yumshatilgan, [0, 0.8]."""
+    x = [e for e in effects[:o] if e is not None]
+    if len(x) < PROMO_MIN_DAYS:
+        return 0.0
+    return max(0.0, min(PROMO_MAX_B, _median(x) * len(x) / (len(x) + 10)))
+
+
+def walk(S: dict, h: int, first: int | None = None, plan: list[float] | None = None) -> dict[int, dict]:
     """Walk-forward START..n (n — «bugun»): har kun uchun {p50, best, w, err, bias, actual}. Model og'irliklari va
     tuzatma faqat o'sha kungacha TUGAGAN prognozlardan (o2 + h <= o). `first` — natijasi qaytariladigan birinchi kun
-    (oldingilari ham hisoblanadi — xato tarixi uchun)."""
+    (oldingilari ham hisoblanadi — xato tarixi uchun).
+
+    📅 Aksiya (2026-12-11): tarixdagi aksiya kunlari ta'siri (promo_beta) o'lchanadi, modellar aksiyadan «tozalangan»
+    chakana qatorda ishlaydi va oynadagi aksiya kunlariga ta'sir qaytariladi. Tarixiy oynalarda — o'sha kunlarning
+    haqiqiy aksiyasi (reja oldindan kiritilgan deb), bugungi oynada — `plan` (bugundan boshlab kunlik daraja)."""
     n = len(S["ret"])
+    U = S.get("promo") or [0.0] * n
+    effects = promo_effects(S) if any(U) else [None] * n
+    plan = list(plan or [])
+    beta_prev, Sx = None, S
     decay = 0.5 ** (1 / ERR_HALF_LIFE)
     E = {m: 0.0 for m in MODELS}
     A = 0.0
@@ -138,7 +175,14 @@ def walk(S: dict, h: int, first: int | None = None) -> dict[int, dict]:
                 E[m] += abs(p["ar"] - p["fc"][m])
             A += p["ar"]
             done.append(o2)
-        fc = predict(S, o, h)
+        beta = promo_beta(effects, o)
+        if beta != beta_prev:                       # aksiyadan tozalangan qator (ta'sir o'zgarganda qayta)
+            adj = [math.exp(-beta * v) for v in U]
+            Sx = {**S, "ret": [a * b for a, b in zip(S["ret"], adj)], "cnt": [a * b for a, b in zip(S["cnt"], adj)]}
+            beta_prev = beta
+        win = [U[d] if d < n else (plan[d - n] if d - n < len(plan) else 0.0) for d in range(o, o + h)]
+        lift = _mean([math.exp(beta * v) for v in win]) if beta else 1.0
+        fc = {m: v * lift for m, v in predict(Sx, o, h).items()}
         err = {m: max(1e-6, E[m] / A) for m in MODELS} if A > 0 and len(done) >= 10 else {m: 1.0 for m in MODELS}
         best = sorted(MODELS, key=lambda m: (err[m], m))[:TOP]
         w = {m: 1 / err[m] ** 2 for m in best}
@@ -149,6 +193,7 @@ def walk(S: dict, h: int, first: int | None = None) -> dict[int, dict]:
         ar = sum(S["ret"][o:o + h]) if o + h <= n else None
         pts[o] = {"fc": fc, "ar": ar, "lr": math.log(max(ar, 1.0) / max(ens, 1.0)) if ar is not None else None,
                   "p50": ens * math.exp(bias) + large, "best": best, "w": w, "err": err, "bias": bias, "large": large,
+                  "promo_beta": beta, "promo_lift": lift,
                   "actual": sum(S["total"][o:o + h]) if o + h <= n else None}
     if first is not None:
         pts = {o: p for o, p in pts.items() if o >= first}

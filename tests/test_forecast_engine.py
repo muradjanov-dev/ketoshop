@@ -54,10 +54,14 @@ def synth(weeks=34, seed=5, users=True, signals=True):
 class ParityTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node yo'q")
     def test_python_engine_matches_prognoz_js(self):
-        for variant in ({}, {"users": False, "signals": False}, {"seed": 9, "weeks": 26}):
-            data = synth(**variant)
+        for variant in ({}, {"users": False, "signals": False}, {"seed": 9, "weeks": 26}, {"plan": True}):
+            data = synth(**{k: v for k, v in variant.items() if k != "plan"})
             wk = [w["week"] for w in data["weeks"]][-1]
             nxt = (date.fromisoformat(wk) + timedelta(days=7)).isoformat()
+            if variant.get("plan"):        # 📅 rejadagi aksiya: 3-haftaning o'rtasidan 10 kun, 15%
+                s0 = date.fromisoformat(nxt) + timedelta(days=17)
+                data["promo_plan"] = [{"id": 1, "name": "t", "start": s0.isoformat(),
+                                       "end": (s0 + timedelta(days=9)).isoformat(), "pct": 15, "note": ""}]
             data["tuning"] = {"model": {"half_life_weeks": 9}, "k_live": 1.4, "k_weight": .5, "bias": -0.05,
                               "zoo_shift": {wk: 0.07, nxt: -0.04}}
             with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
@@ -78,6 +82,10 @@ class ParityTest(unittest.TestCase):
             self.assertAlmostEqual(py["shift"], js["shift"], places=12)
             for (a, b) in zip([w["sig"] for w in py["fut"]], js["sig"]):
                 self.assertAlmostEqual(a, b, places=12)
+            for (a, b) in zip([w["promo"] for w in py["fut"]], js["promo"]):
+                self.assertAlmostEqual(a, b, places=12)
+            if variant.get("plan"):
+                self.assertGreater(max(w["planned"] for w in py["fut"]), 0.5)
             for h, (q, jq) in enumerate(zip(py["q"], js["q"])):
                 for a, b in zip((q["p10"], q["p50"], q["p90"]), jq):
                     self.assertLess(abs(a - b) / b, 1e-7, (variant, h))

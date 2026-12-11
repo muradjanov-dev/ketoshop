@@ -31,6 +31,8 @@ import math
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import promo_plan
+
 logger = logging.getLogger(__name__)
 
 DAY = 86_400_000  # ms — JS bilan bir xil vaqt birligi
@@ -149,7 +151,8 @@ def _js_ts(s: str) -> float:
 
 def eff_cfg(data):
     t, c = data.get("tuning") or {}, data["config"]
-    return {**c, "model": {**c["model"], **(t.get("model") or {})}, "signals": {**(c.get("signals") or {}), **(t.get("signals") or {})}}
+    return {**c, "model": {**c["model"], **(t.get("model") or {})}, "signals": {**(c.get("signals") or {}), **(t.get("signals") or {})},
+            "promo_plan": data.get("promo_plan") or []}
 
 
 def live_k(bt_k, tu):
@@ -247,7 +250,11 @@ def future(S, cfg, P, H, ex, sig):
     out = []
     for h in range(H):
         t = last + 7 * (h + 1) * DAY
-        out.append({"t": t, "week": iso_d(t), "ram": cover(t, ram), "promo": max(1, base) if h in promo_at else base,
+        # aksiya: slayder yoki odatdagi daraja, rejadagi aksiya bo'lsa — kattasi (prognoz.js planWeek)
+        planned = promo_plan.week_units(cfg.get("promo_plan") or [], date.fromisoformat(iso_d(t)),
+                                        cfg["model"].get("discount_unit") or .1)
+        out.append({"t": t, "week": iso_d(t), "ram": cover(t, ram), "promo": max(max(1, base) if h in promo_at else base, planned),
+                    "planned": planned,
                     "x": fut_x(S, t, ex or [], sig or [], math.inf), "sig": 0 if "news" in (ex or []) else sig_index(sig or [], t)})
     return out
 
@@ -742,6 +749,17 @@ def accuracy_trend(rows: list[dict]) -> list[dict]:
     return [by_week[k] for k in sorted(by_week)]
 
 
+async def load_promo_plan() -> list[dict]:
+    """📅 Rejadagi aksiyalar (promo_plan.py) — oxirgi 60 kundan beri tugamaganlari; xato bo'lsa bo'sh (prognoz to'xtamasin)."""
+    import database
+    try:
+        async with database.pool.acquire() as conn:
+            return await promo_plan.list_plan(conn, (datetime.now(timezone.utc) + timedelta(hours=5)).date() - timedelta(days=60))
+    except Exception:
+        logger.warning("promo plan unavailable", exc_info=True)
+        return []
+
+
 async def daily_run(today: date | None = None) -> dict:
     """Kunlik: tekshiruv → sozlash → yangi surat. Bir xil kun ikki marta yozilmaydi (UNIQUE)."""
     import database
@@ -756,7 +774,7 @@ async def daily_run(today: date | None = None) -> dict:
     weekly = await database.get_weekly_sales()
     product_rev = weekly.pop("product_rev", None) or {}
     data = {**weekly, "config": json.loads(CONFIG.read_text(encoding="utf-8")),
-            "signals": await market_signals.for_forecast()}
+            "signals": await market_signals.for_forecast(), "promo_plan": await load_promo_plan()}
     prev = await load_tuning()
     made_on = today or (datetime.now(timezone.utc) + timedelta(hours=5)).date()
     async with database.pool.acquire() as conn:
