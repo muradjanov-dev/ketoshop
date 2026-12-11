@@ -203,6 +203,22 @@ class WiringTest(unittest.TestCase):
         self.assertIn("asyncio.create_task(forecast_report_loop(bot))", bot)
         self.assertIn('command="kunlik_prognoz"', (root / "keyboards.py").read_text(encoding="utf-8"))
 
+    def test_send_now_endpoint_goes_only_to_admins(self):
+        import asyncio
+        from unittest.mock import AsyncMock, patch
+        import admin_web
+        bot = AsyncMock()
+        req = type("R", (), {"app": {"bot": bot}})()
+        with patch.object(fr, "make", AsyncMock(return_value=({}, "matn"))), \
+                patch.object(admin_web, "ADMIN_IDS", [1, 2, 2]), patch.object(admin_web, "ADMIN_WEB_PASSWORD", "x"), \
+                patch.object(admin_web, "_authed", lambda r: True), patch.object(fr.asyncio, "sleep", AsyncMock()):
+            resp = asyncio.run(admin_web.api_forecast_report_send(req))
+        self.assertEqual([c.args[0] for c in bot.send_message.await_args_list], [1, 2])
+        self.assertIn(b'"sent": 2', resp.body)
+        from pathlib import Path
+        src = (Path(__file__).resolve().parent.parent / "admin_web.py").read_text(encoding="utf-8")
+        self.assertIn('"/admin/api/forecast/report-send", api_forecast_report_send', src)
+
 
 class FirstSendTest(unittest.TestCase):
     def test_first_report_does_not_wait_for_8_and_is_silent_at_night(self):

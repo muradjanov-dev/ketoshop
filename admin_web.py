@@ -1589,6 +1589,21 @@ async def api_forecast_daily_run(request: web.Request):
     return _json({"ok": True, "started": True})
 
 
+@require_auth
+async def api_forecast_report_send(request: web.Request):
+    """POST /admin/api/forecast/report-send — bugungi kunlik prognozni (forecast_report: bugun / 3 / 7 / 30 kun /
+    3 oy) HOZIR har bir adminga yuboradi (egasi, 2026-12-11: «bugun prognozni adminlarga yubor»). 08:00 dagi
+    rejali xabarga tegmaydi va hech narsa saqlamaydi — faqat qo'shimcha yuborish. Faqat ADMIN_IDS ga."""
+    import forecast_report
+    try:
+        _, body = await forecast_report.make(store=False)
+    except Exception:
+        logging.getLogger(__name__).exception("forecast report on demand failed")
+        return _json({"error": "Prognozni hisoblab bo'lmadi"}, status=500)
+    sent = await forecast_report.send(request.app["bot"], list(dict.fromkeys(ADMIN_IDS)), body)
+    return _json({"ok": True, "sent": sent})
+
+
 _keto_gift_running: set[str] = set()
 
 
@@ -3129,6 +3144,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/order-gaps", api_order_gaps)
     app.router.add_get("/admin/api/forecast-history", api_forecast_history)
     app.router.add_post("/admin/api/forecast/daily-run", api_forecast_daily_run)
+    app.router.add_post("/admin/api/forecast/report-send", api_forecast_report_send)
     app.router.add_post("/admin/api/bi/decision", api_bi_decision)
     app.router.add_post("/admin/api/bi/confirm", api_bi_confirm)
     app.router.add_get("/admin/api/tg-account", api_tg_account)
