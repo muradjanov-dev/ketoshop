@@ -29,6 +29,9 @@ balki umumiy avvalgi natija va raqamlar bilan ham solishtirsin»; 3 kunlik oyna 
      prognozning 80% i qamraladigan eng kichik masshtab c. Tadqiqot: avvalgi oraliq «80%» deb aytilib, amalda 95–100%
      qamragan (keraksiz keng); sozlangach kengligi ~45% torayadi, qamrov ~80%, Winkler bahosi yaxshilanadi.
      Ataylab kesilmaydi — tarix ko'rsatgan eng tor halol oraliq.
+  9. 📅 Aksiya (promo_plan.py): tarixdagi kunlik chegirma ulushi (buyurtmalardan) — yangi motor aksiya ta'sirini
+     o'lchaydi va o'tgan aksiyalarni tarixdan «tozalaydi»; rejadagi aksiya kunlariga ta'sir qo'shiladi.
+     Prod tekshiruvi (28.09–10.12): xato bugun 51.3→50.9%, 3 kun 33.9→33.1%, 7 kun 27.0→26.2%.
 Asosiy haftalik prognozga (forecast_engine) tegmaydi; o'z jadvaliga yozadi.
 """
 from __future__ import annotations
@@ -258,13 +261,13 @@ def _scale_need(p: float, lo_rel: float, hi_rel: float, actual: float) -> float:
     return min(SCALE_MAX, need)
 
 
-def horizon_report(y: list[float], S: dict, H: int, live_rows: list[dict]) -> dict:
+def horizon_report(y: list[float], S: dict, H: int, live_rows: list[dict], plan: list[float] | None = None) -> dict:
     """Bitta oyna: mavjud motor (horizon_forecast) + yangi motor (forecast_daily.walk), oxirgi EVAL ta tugagan kunda
     walk-forward → eng aniq markaz va haqiqiy 80% ga sozlangan oraliq."""
     import forecast_daily as fdm
     n = len(y)
     first = max(MIN_HISTORY, n - H - EVAL + 1)
-    new_pts = fdm.walk(S, H, first=first) if n >= fdm.START + 10 else {}
+    new_pts = fdm.walk(S, H, first=first, plan=plan) if n >= fdm.START + 10 else {}
     rows = []
     for o in range(first, n + 1):
         r = horizon_forecast(y[:o], H, live_rows if o == n else [])
@@ -333,8 +336,9 @@ def horizon_report(y: list[float], S: dict, H: int, live_rows: list[dict]) -> di
             "live_wape": sent.get("wape"), "live_n": sent.get("n", 0)}
 
 
-def build(days: list[dict], today: date, live: dict[int, list[dict]]) -> dict:
-    """days — uzluksiz kunlik qator (series_days); tarix — kechagacha. live — H → tugagan oynalar."""
+def build(days: list[dict], today: date, live: dict[int, list[dict]], plan: list[float] | None = None) -> dict:
+    """days — uzluksiz kunlik qator (series_days; «promo» — o'sha kungi aksiya darajasi); tarix — kechagacha.
+    live — H → tugagan oynalar. plan — bugundan boshlab har kunning rejadagi aksiya darajasi (promo_plan)."""
     import forecast_daily as fdm
     import forecast_split
     hist = {d["day"]: d for d in days if d["day"] < today}
@@ -347,7 +351,7 @@ def build(days: list[dict], today: date, live: dict[int, list[dict]]) -> dict:
     S = fdm.series(full)
     out = {"ready": True, "today": today.isoformat(), "yesterday": y[-1], "horizons": {}}
     for key, H in HORIZONS:
-        r = horizon_report(y, S, H, live.get(H) or [])
+        r = horizon_report(y, S, H, live.get(H) or [], plan)
         r["start"], r["end"] = today.isoformat(), (today + timedelta(days=H - 1)).isoformat()
         r["past"] = sum(y[-H:]) if len(y) >= H else None          # o'tgan xuddi shuncha kun
         out["horizons"][key] = r
@@ -541,8 +545,34 @@ async def ensure_tables(conn) -> None:
 
 
 async def _days(conn) -> list[dict]:
+    """Kunlik qator + har kunning aksiya darajasi (chegirma ulushi ÷ 0.1, ≤ 1.5 — haftalik modeldagi bilan bir xil)."""
+    import database
     import forecast_3d
-    return await forecast_3d._days(conn)
+    import forecast_data
+    days = await forecast_3d._days(conn)
+    try:
+        tz = timedelta(hours=database.DISPLAY_TZ_OFFSET_HOURS)
+        orders = await conn.fetch(
+            f"""SELECT created_at, items FROM orders
+                 WHERE {database.SALE_SQL} AND COALESCE(source, '') NOT IN ('test', 'b2b') AND created_at IS NOT NULL""")
+        stats, _ = forecast_data.order_week_stats([dict(o) for o in orders], lambda ts: (ts + tz).date())
+        for d in days:
+            r = stats.get(d["day"])
+            d["promo"] = min(1.5, (r["disc"] / r["gross"]) / 0.1) if r and r["gross"] else 0.0
+    except Exception:
+        logger.warning("forecast report: daily discounts unavailable", exc_info=True)
+    return days
+
+
+async def _plan(conn, today: date, n: int = 90) -> list[float]:
+    """Bugundan boshlab n kun: rejadagi aksiya darajasi (promo_plan)."""
+    import promo_plan
+    try:
+        plan = await promo_plan.list_plan(conn, today)
+    except Exception:
+        logger.warning("forecast report: promo plan unavailable", exc_info=True)
+        return []
+    return [promo_plan.day_units(plan, today + timedelta(days=i)) for i in range(n)]
 
 
 def _today() -> date:
@@ -587,11 +617,12 @@ async def make(store: bool = False, today: date | None = None) -> tuple[dict, st
     async with database.pool.acquire() as conn:
         await ensure_tables(conn)
         days = await _days(conn)
+        plan = await _plan(conn, today)
         live = await _live(conn, days, today)
         y_sent = await conn.fetchval(
             "SELECT p50 FROM forecast_horizon_snapshots WHERE made_on = $1 AND horizon = 1 AND model = '_sent'",
             today - timedelta(days=1))
-    rep = await asyncio.to_thread(build, days, today, live)
+    rep = await asyncio.to_thread(build, days, today, live, plan)
     if store and rep.get("ready"):
         async with database.pool.acquire() as conn:
             await _store(conn, rep, today)

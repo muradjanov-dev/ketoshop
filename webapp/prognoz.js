@@ -123,7 +123,9 @@ function future(S, cfg, P, H, ex, sig) {
   for (let h = 0; h < H; h++) {
     const t = last + 7 * (h + 1) * DAY;
     // signal indeksi regressor bo'lib kirsa, omil sifatida ikkinchi marta qo'shilmaydi
-    out.push({t, week: isoD(t), ram: cover(t, ram), promo: promoAt.has(h) ? Math.max(1, base) : base, x: futX(S, t, ex || [], sig || [], Infinity),
+    // aksiya: slayder yoki odatdagi daraja, rejadagi aksiya bo'lsa — kattasi
+    const planned = planWeek(cfg.promo_plan, t, cfg.model.discount_unit);
+    out.push({t, week: isoD(t), ram: cover(t, ram), promo: Math.max(promoAt.has(h) ? Math.max(1, base) : base, planned), planned, x: futX(S, t, ex || [], sig || [], Infinity),
       sig: (ex || []).includes('news') ? 0 : sigIndex(sig || [], t)});
   }
   return out;
@@ -302,7 +304,18 @@ function tornado(f, cfg, P, fut, wA) {
 // o'tgan prognozlarning haqiqiy natijasidan olingan oraliq kengligi (k_live) va siljish tuzatmasi (bias).
 function effCfg(data) {
   const t = data.tuning || {}, c = data.config;
-  return {...c, model: {...c.model, ...(t.model || {})}, signals: {...(c.signals || {}), ...(t.signals || {})}};
+  return {...c, model: {...c.model, ...(t.model || {})}, signals: {...(c.signals || {}), ...(t.signals || {})}, promo_plan: data.promo_plan || []};
+}
+// 📅 Rejadagi aksiyalar (promo_plan.py week_units bilan bir xil): hafta darajasi = kunlik darajalar o'rtachasi,
+// kunlik daraja = o'rtacha chegirma ÷ discount_unit (≤ 1.5), bir-birini qoplasa — eng kattasi.
+function planWeek(plan, t, du) {
+  let s = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = t + i * DAY; let best = 0;
+    for (const e of plan || []) if (toD(e.start) <= d && d <= toD(e.end)) best = Math.max(best, Math.max(0, Math.min(1.5, (e.pct / 100) / (du || .1))));
+    s += best;
+  }
+  return s / 7;
 }
 function liveK(btK, tu) {
   if (!tu || tu.k_live == null || !tu.k_weight) return btK;
@@ -365,7 +378,7 @@ const CSS = `
 .pz-kpi{border-top:2px solid var(--ink);padding-top:6px}.pz-kpi b{display:block;font-size:24px;line-height:1.2;margin:2px 0}
 .pz-fig{position:relative;height:clamp(280px,38vw,420px)}.pz-fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
 .pz-leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px}.pz-leg i{display:inline-block;width:16px;height:10px;margin-right:6px;vertical-align:middle;border-radius:2px}
-.pz-f{margin-top:12px}.pz-f label{margin:0 0 4px}.pz-row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.pz-row label{margin:0}
+.pz-f{margin-top:12px}.pz-f label{margin:0 0 4px}.pz-planf{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end;margin-top:10px}.pz-planf .pz-f{margin-top:0}.pz-planf input{width:100%;box-sizing:border-box}.pz-row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.pz-row label{margin:0}
 .pz output{font-weight:800;font-size:13px;white-space:nowrap}.pz input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);height:28px}
 .pz .hint{font-size:12px;color:var(--ink-3);margin:0}
 .pz table{width:100%;border-collapse:collapse}.pz th,.pz td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}.pz th{font-size:12.5px;color:var(--ink-2)}.pz .n{text-align:right}
@@ -473,6 +486,18 @@ function mount(el, data, opts) {
     <div class="pz-card"><h2>Uch ssenariy</h2><table class="pz-stack"><thead><tr><th>Ssenariy</th><th class="n">Jami sotuv</th><th class="n">O'zgarish</th><th class="n">Haftasiga</th></tr></thead><tbody id="pzScen"></tbody></table><p id="pzScNote" class="small mut"></p></div>
     <div class="pz-card"><h2>Har bir omil qancha ta'sir qiladi</h2><p class="small mut" style="margin:0 0 6px">Shu omil bo'lmaganda bazaviy prognoz qanchaga o'zgarishi.</p><div id="pzTorn"></div></div>
   </div>
+  <div class="pz-card" id="pzPlanCard"><h2>📅 Rejadagi aksiyalar</h2>
+    <p class="small mut" style="margin:0 0 8px">Aksiyani oldindan kiriting — haftalik prognoz va har kungi 08:00 xabari shuni hisobga oladi. «O'rtacha chegirma» — sotuvning taxminan necha foizi chegirma bo'ladi (hamma mahsulotga 10% → 10; faqat ba'zi mahsulotlarga 20% → 5–8). Ta'siri tarixdagi aksiyalardan o'lchanadi. Narx va chegirmaning o'ziga tegmaydi.</p>
+    <div id="pzPlan"></div>
+    ${opts.post ? `<div class="pz-planf">
+      <div class="pz-f"><label for="pzPlName">Nomi</label><input id="pzPlName" maxlength="120" placeholder="Yangi yil aksiyasi"></div>
+      <div class="pz-f"><label for="pzPlStart">Boshlanishi</label><input id="pzPlStart" type="date"></div>
+      <div class="pz-f"><label for="pzPlEnd">Tugashi</label><input id="pzPlEnd" type="date"></div>
+      <div class="pz-f"><label for="pzPlPct">O'rtacha chegirma, %</label><input id="pzPlPct" type="number" min="1" max="50" step="0.5" placeholder="10"></div>
+      <div class="pz-f"><label for="pzPlNote">Izoh</label><input id="pzPlNote" maxlength="300" placeholder="ixtiyoriy"></div>
+      <button class="btn btn-sm" id="pzPlAdd">Qo'shish</button>
+    </div><p class="small" id="pzPlMsg" style="min-height:1.2em;margin:6px 0 0"></p>` : ''}
+  </div>
   <div class="pz-card" id="pzProfitCard"><h2>💰 Foyda prognozi</h2><div id="pzProfit"></div></div>
   </section>
   <section class="pz-sec" data-sec="risk">
@@ -561,12 +586,45 @@ function mount(el, data, opts) {
   const getP = () => { const P = {mode: $('pzMode').value, rad: $('pzRad').value, H: +$('pzH').value}; SL.forEach(s => P[s[0]] = +$('pz_' + s[0]).value); return P; };
   const save = () => { try { const P = getP(); localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* brauzer saqlamasa ham ishlayveradi */ } };
 
+  // 📅 Rejadagi aksiyalar: ro'yxat va prognozdagi ta'siri (haftalik model koeffitsienti bilan)
+  function renderPlan() {
+    const box = $('pzPlan'); if (!box) return;
+    const plan = data.promo_plan || [], du = (cfg.model && cfg.model.discount_unit) || .1, today = data.today || isoD(Date.now());
+    const bp = R && R.f && R.f.A && R.f.A.useP ? R.f.A.bp : null;
+    const fmtD = s => s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4);
+    box.innerHTML = plan.length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Aksiya</th><th>Sanalar</th><th class="n">O'rtacha chegirma</th><th>Prognozga ta'siri</th><th></th></tr></thead><tbody>${plan.map(e => {
+      const u = Math.max(0, Math.min(1.5, (e.pct / 100) / du)), days = Math.round((toD(e.end) - toD(e.start)) / DAY) + 1;
+      const eff = bp != null ? `aksiya kunlarida ≈ +${Math.round((Math.exp(bp * u) - 1) * 100)}% (tarixdan)` : "tarixda aksiya yo'q — hali o'lchanmagan";
+      return `<tr><td data-l="Aksiya"><b>${esc(e.name)}</b>${e.note ? `<div class="small mut">${esc(e.note)}</div>` : ''}</td><td data-l="Sanalar" class="small">${fmtD(e.start)} – ${fmtD(e.end)} (${days} kun)${e.end < today ? ' · <span class="mut">o\'tdi</span>' : ''}</td><td class="n num" data-l="Chegirma">${e.pct}%</td><td data-l="Ta'siri" class="small">${eff}</td><td>${opts.post ? `<button class="btn btn-o btn-sm" data-pldel="${e.id}" title="O'chirish">✕</button>` : ''}</td></tr>`;
+    }).join('')}</tbody></table></div>` : '<p class="small mut">Rejada aksiya yo\'q.</p>';
+  }
+  async function reloadPlan() {
+    if (!opts.reload) return;
+    try { const d = await opts.reload(); if (d) { data.promo_plan = d.promo_plan || []; go(); } } catch (e) { /* keyingi safar */ }
+  }
+  el.querySelector('#pzPlanCard').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b || !opts.post) return;
+    const msg = $('pzPlMsg');
+    try {
+      if (b.dataset.pldel) {
+        b.disabled = true; await opts.post(`/admin/api/forecast/promo-plan/${b.dataset.pldel}/delete`, {});
+        data.promo_plan = (data.promo_plan || []).filter(x => String(x.id) !== b.dataset.pldel); go(); if (msg) msg.textContent = "O'chirildi.";
+      } else if (b.id === 'pzPlAdd') {
+        b.disabled = true; msg.textContent = '';
+        const r = await opts.post('/admin/api/forecast/promo-plan', {name: $('pzPlName').value, start: $('pzPlStart').value,
+          end: $('pzPlEnd').value || $('pzPlStart').value, pct: $('pzPlPct').value, note: $('pzPlNote').value});
+        if (r && r.plan) data.promo_plan = r.plan;
+        ['pzPlName', 'pzPlStart', 'pzPlEnd', 'pzPlPct', 'pzPlNote'].forEach(i => { $(i).value = ''; });
+        msg.textContent = "Qo'shildi — prognoz qayta hisoblandi."; go(); b.disabled = false;
+      }
+    } catch (err) { b.disabled = false; if (msg) msg.textContent = err.message || String(err); }
+  });
   function go() {
     const P = getP();
     SL.forEach(s => { const v = +$('pz_' + s[0]).value; $('pzo_' + s[0]).textContent = (v > 0 && !['comp', 'shock', 'promo', 'news'].includes(s[0]) ? '+' : '') + v + ' ' + s[6]; });
     R = run(data, P, seed);
     if (R.error) { $('pzFind').textContent = R.error; $('pzSub').textContent = ''; ['pzKpis', 'pzScen', 'pzTorn', 'pzRecs', 'pzMonths'].forEach(i => $(i).innerHTML = ''); $('pzFan').innerHTML = ''; drawBt(); renderBI(); save(); return; }
-    render(); save();
+    render(); renderPlan(); save();
   }
   function render() {
     const {P, S, T, histT, tq, pG, pD, bt, tor, months, wA, k, f} = R;
@@ -1328,6 +1386,6 @@ function mount(el, data, opts) {
   go();
 }
 
-const api = {mount, run, effCfg, liveK, series, fits, future, simulate, backtest, select, tornado, qset, rng, monthKey, activeSignals, sigIndex};
+const api = {mount, run, effCfg, planWeek, liveK, series, fits, future, simulate, backtest, select, tornado, qset, rng, monthKey, activeSignals, sigIndex};
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Prognoz = api;
 })(typeof window !== 'undefined' ? window : globalThis);
