@@ -175,7 +175,9 @@ def active_signals(data):
 
 
 def sig_index(sig, t, before=math.inf):
-    s = 0
+    """Faol signallarning o'rtacha yo'nalishi Σ w·d / (1 + Σ d) — prognoz.js sigIndex bilan bir xil (yig'indi emas:
+    ko'p signal to'yinib doimiy ustama bermasin)."""
+    s = d = 0
     mid = t + 3.5 * DAY
     for x in sig:
         if x["t"] >= before:
@@ -183,8 +185,10 @@ def sig_index(sig, t, before=math.inf):
         age = (mid - x["t"]) / (7 * DAY)
         if age < 0 or age > x["hz"]:
             continue
-        s += x["w"] * (1 - age / x["hz"])
-    return s
+        dk = 1 - age / x["hz"]
+        s += x["w"] * dk
+        d += dk
+    return s / (1 + d)
 
 
 def series(data, mode, sig=None):
@@ -445,18 +449,20 @@ def point_mape(S, cfg, ex, sig, sig_effect=None):
     return e / d if d else None
 
 
+PARTS = 3
+
+
 def point_parts(S, cfg, ex, sig):
-    """prognoz.js pointParts: backtest nuqtalarining ikki yarmi alohida (WAPE)."""
+    """prognoz.js pointParts: backtest nuqtalari PARTS ta bo'lakda alohida (WAPE)."""
     R = origins(S, cfg, ex, sig)
-    half = len(R) // 2
-    acc = [[0, 0], [0, 0]]
+    acc = [[0, 0] for _ in range(PARTS)]
     for i, r in enumerate(R):
         for h, p in enumerate(r["te"]):
-            a = acc[0 if i < half else 1]
+            a = acc[min(PARTS - 1, (i * PARTS) // len(R))]
             a[0] += abs(p["v"] - math.exp(r["c"][h]["a"] + r["c"][h]["p"]))
             a[1] += p["v"]
-    d = acc[0][1] + acc[1][1]
-    return {"tot": (acc[0][0] + acc[1][0]) / d if d else None, "parts": [a[0] / a[1] if a[1] else None for a in acc]}
+    d = _js_sum([a[1] for a in acc])
+    return {"tot": _js_sum([a[0] for a in acc]) / d if d else None, "parts": [a[0] / a[1] if a[1] else None for a in acc]}
 
 
 def select(S, cfg, sig):
@@ -581,7 +587,7 @@ def run(data, P, seed=1, paths=None):
 
 GRID_HALF_LIFE = [6, 9, 13, 20, 30]
 GRID_DAMPING = [0.9, 0.94, 0.97, 0.99, 1.0]
-GRID_SIGNAL = [0.0, 0.015, 0.03, 0.05]
+GRID_SIGNAL = [0.0, 0.03, 0.06, 0.10]  # signallar o'rtacha yo'nalishi ±1 bo'lganda ta'sir (sig_index)
 SWITCH_GAIN = 0.98  # yangi parametr eski xatoning ≤98% ini bersagina almashadi (har kuni sakramasin)
 
 
