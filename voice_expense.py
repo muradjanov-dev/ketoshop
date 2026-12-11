@@ -59,7 +59,7 @@ async def categories() -> list[dict]:
     except Exception:
         logger.warning("Expense categories unavailable", exc_info=True)
         own = []
-    return own + [{"id": "auto:" + k, "name": name} for k, name in database.EXPENSE_KINDS.items()]
+    return own + [{"id": "auto:" + k, "name": database.EXPENSE_KINDS[k]} for k in database.EXPENSE_KINDS_MANUAL]
 
 
 def _plain(name: str) -> str:
