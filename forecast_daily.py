@@ -198,3 +198,49 @@ def walk(S: dict, h: int, first: int | None = None, plan: list[float] | None = N
     if first is not None:
         pts = {o: p for o, p in pts.items() if o >= first}
     return pts
+
+
+# ───────────────────────── tabiiy chegara ─────────────────────────
+
+def noise_floor(S: dict, h: int, sims: int | None = None, seed: int = 7, window: int = 60) -> float | None:
+    """Mukammal model ham erisha olmaydigan o'rtacha xato (WAPE) shu ufq uchun (egasi, 2026-12-12: «eng yuqori aniqlik
+    qayerda?»). Sotuv = tasodifiy buyurtmalar soni (Poisson, oxirgi `window` kun o'rtachasi) × har birining cheki
+    (log-normal; tarqalishi kunlik o'rtacha chekning tebranishidan: CV_buyurtma ≈ CV_kun × √λ) + katta buyurtmalar
+    (oxirgi 56 kundan qayta tanlash). Chegara = E|haqiqat − mediana| ÷ E[haqiqat]. Biznes o'sib, kuniga buyurtma
+    ko'paygan sari chegara pasayadi — model emas, hajm."""
+    import random
+    n = len(S["ret"])
+    if n < window:
+        return None
+    cnt, ret = S["cnt"][n - window:], S["ret"][n - window:]
+    lam = sum(cnt) / window
+    if lam <= 0:
+        return None
+    aovs = [r / c for r, c in zip(ret, cnt) if c > 0]
+    mu = _mean(aovs)
+    if mu <= 0:
+        return None
+    cv_day = (sum((x - mu) ** 2 for x in aovs) / len(aovs)) ** .5 / mu
+    cv = max(.3, min(2.5, cv_day * math.sqrt(lam)))
+    sig = math.sqrt(math.log(1 + cv * cv))
+    large = S["large"][max(0, n - LARGE_DAYS):]
+    sims = sims or (2000 if h <= 7 else 500)          # uzun oynada ham barqaror, tezroq
+    rng = random.Random(seed * 1000 + h)
+    totals = []
+    for _ in range(sims):
+        k, p, lim = 0, 1.0, math.exp(-lam * h) if lam * h < 600 else 0.0
+        if lim > 0:
+            while True:                                   # Poisson (Knuth) — kichik λh uchun
+                p *= rng.random()
+                if p < lim:
+                    break
+                k += 1
+        else:
+            k = max(0, int(round(rng.gauss(lam * h, math.sqrt(lam * h)))))
+        s = sum(mu * math.exp(rng.gauss(-sig * sig / 2, sig)) for _ in range(k))
+        s += sum(rng.choice(large) for _ in range(h)) if large else 0.0
+        totals.append(s)
+    totals.sort()
+    med = totals[len(totals) // 2]
+    mean = _mean(totals)
+    return sum(abs(t - med) for t in totals) / len(totals) / mean if mean > 0 else None
