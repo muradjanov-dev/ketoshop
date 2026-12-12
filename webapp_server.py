@@ -1037,10 +1037,11 @@ async def api_cart_clear(request: web.Request):
 
 
 async def api_courier_quote(request: web.Request):
-    """Ketoshop kuryeri narxi shu pin uchun (courier_zone.py, egasi 2026-11-26): shahar
-    ichida 25 000, chegaradan tashqarida + har km 3 000. Sayt checkout'i narxni oldindan
-    ko'rsatadi; buyurtma narxini server baribir qayta hisoblaydi."""
+    """Ketoshop kuryeri narxi shu pin uchun: asosiy narx tumanga qarab (district_fees.py,
+    egasi 2026-12-12), chegaradan tashqarida + har km 3 000 (courier_zone.py). Sayt
+    checkout'i narxni oldindan ko'rsatadi; buyurtma narxini server baribir qayta hisoblaydi."""
     import courier_zone
+    import district_fees
     try:
         lat, lng = float(request.query["lat"]), float(request.query["lng"])
     except (KeyError, ValueError):
@@ -1050,7 +1051,10 @@ async def api_courier_quote(request: web.Request):
     joined = await joint_delivery.waive("self", request.get("user_id"), lat, lng)
     return _json({"ok": courier_zone.courier_ok(lat, lng), "inside": courier_zone.inside_city(lat, lng),
                   "km": km, "extra": km * courier_zone.PER_KM, "per_km": courier_zone.PER_KM,
-                  "joined": joined})
+                  "joined": joined, "base": district_fees.base_fee(lat, lng),
+                  "district": district_fees.district_label(district_fees.district_of(lat, lng),
+                                                           request.get("user_lang", "uz")),
+                  "reason": district_fees.reason_text(request.get("user_lang", "uz"))})
 
 
 async def api_savat(request: web.Request):
@@ -1274,7 +1278,7 @@ async def api_checkout(request: web.Request):
         import joint_delivery    # shu manzilga hali yo'lga chiqmagan buyurtma bor — yetkazish bitta
         if not await joint_delivery.waive(delivery_method, user_id, latitude, longitude, address):
             total += delivery_fee_for(delivery_method, subtotal + bot_saved,
-                                      lat=latitude, lng=longitude)
+                                      lat=latitude, lng=longitude, address=address)
 
     # Preview of the Keto reward this order will earn once delivered (see
     # gamification.py) — shown on the order-success screen so the buyer

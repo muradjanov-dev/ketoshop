@@ -12038,9 +12038,10 @@ function isInTashkent(lat, lng) {
   return lat >= 41.10 && lat <= 41.50 && lng >= 69.04 && lng <= 69.51;
 }
 
-// Flat fee for Ketoshop's own courier ("self"), Tashkent only — must match
-// handlers/cart.py SELF_DELIVERY_FEE.
-const SELF_DELIVERY_FEE = 25000;
+// Ketoshop's own courier ("self"): the fee depends on the Tashkent district
+// (district_fees.py, owner 2026-12-12) and comes with /api/courier/quote as
+// `base`; this is only the fallback before a pin is known ("boshqa joylar").
+const SELF_DELIVERY_FEE = 35000;
 // Free across Tashkent from this products total — handlers/cart.py FREE_DELIVERY_FROM.
 const FREE_DELIVERY_FROM = 800000;
 // Shahardan tashqarida har km uchun qo'shimcha (egasi, 2026-11-26) — /api/courier/quote.
@@ -12057,7 +12058,8 @@ function deliveryFee(method) {
   if (method !== 'self') return 0;
   if (courierQuote && courierQuote.joined) return 0;   // oldingi buyurtma bilan birga yetkaziladi
   const extra = courierQuote ? (courierQuote.extra || 0) : 0;
-  return (cartData.total >= FREE_DELIVERY_FROM ? 0 : SELF_DELIVERY_FEE) + extra;
+  const base = courierQuote && courierQuote.base != null ? courierQuote.base : SELF_DELIVERY_FEE;
+  return (cartData.total >= FREE_DELIVERY_FROM ? 0 : base) + extra;
 }
 
 // Render delivery options for the checkout page based on whether the user is in Tashkent.
@@ -12186,6 +12188,11 @@ function refreshCheckoutTotal() {
   }
   if (fee > 0) {
     html += '<div class="ct-line"><span>' + t.deliveryFeeLabel + '</span><span>' + formatPrice(fee) + ' UZS</span></div>';
+    if (method === 'self' && courierQuote && courierQuote.reason) {
+      // «📍 Chilonzor tumani · 🌨⛽ Narx ob-havo va yoqilg'i narxi sababli» (district_fees.py)
+      html += '<div class="ct-line"><span>' + (courierQuote.district ? '📍 ' + escapeHtml(courierQuote.district) + ' · ' : '')
+        + escapeHtml(courierQuote.reason) + '</span></div>';
+    }
     if (method === 'self' && courierQuote && courierQuote.km > 0) {
       html += '<div class="ct-line"><span>' + t.courierKmLine.replace('{km}', courierQuote.km)
         .replace('{extra}', formatPrice(courierQuote.extra)).replace('{per}', formatPrice(courierQuote.per_km)) + '</span></div>';

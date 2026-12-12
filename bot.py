@@ -186,6 +186,9 @@ async def main():
     # 👥 Cheklangan xodimlar va ularning rollari (roles.py).
     import roles
     await roles.load()
+    # 🏙 Kuryer narxi tumanga qarab — adminlar qo'ygan narxlar xotiraga (district_fees.py).
+    import district_fees
+    await district_fees.load()
 
     from config import WEBAPP_URL
     logger.info("WEBAPP_URL = '%s'", WEBAPP_URL)
@@ -396,6 +399,9 @@ async def main():
     # 🔎 Buyurtmani raqami bo'yicha qidirish — admin va kuryer (state-filtered text).
     from handlers.order_search import router as order_search_router
     dp.include_router(order_search_router)
+    # 🏙 Tuman narxlari: /tuman_narx — adminlar kuryer narxini tumanlar bo'yicha qo'yadi.
+    from handlers.district_fees_admin import router as district_fees_router
+    dp.include_router(district_fees_router)
     dp.include_router(admin_mood.router)
     dp.include_router(alphabet.router)
     # Meta lead inbox — admin-only /leads, /leads_test and the

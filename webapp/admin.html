@@ -5003,7 +5003,7 @@ function moTotals(){
 function moCourierNote(pv){
   const c=pv.courier||{};
   if(pv.latitude==null)return 'lokatsiya yo\'q, shahar ichi deb';
-  let t=c.km?`shahardan ${c.km} km: ${fmt(c.base)} + ${c.km} × 3 000`:'shahar ichida';
+  let t=c.km?`shahardan ${c.km} km: ${fmt(c.base)} + ${c.km} × 3 000`:(c.district&&c.district!=='Boshqa joylar'?c.district+' tumani':'shahar ichida');
   if(!c.base)t+=` (${fmt(c.free_from)} dan asosiy narx bepul)`;
   if(c.far)t+=' ⚠️ 40 km dan uzoq';
   return t;

@@ -174,13 +174,15 @@ def price(items: list[dict], products: dict[int, dict], delivery: dict | None = 
     subtotal = sum(l["price"] * l["quantity"] for l in lines)
     method = delivery.get("method") or "self"
     lat, lng = delivery.get("lat"), delivery.get("lng")
-    from handlers.cart import SELF_DELIVERY_FEE, delivery_fee_for
+    import district_fees
+    from handlers.cart import delivery_fee_for
     fee, free = 0, False
     if method == "self":
         # The shop's own threshold, on the same (undiscounted) sum — so our
         # discount never pushes a basket back under it.
         free = shelf_total >= FREE_COURIER_SUM
-        fee = delivery_fee_for("self", max(shelf_total, FREE_COURIER_SUM) if free else subtotal, lat=lat, lng=lng)
+        fee = delivery_fee_for("self", max(shelf_total, FREE_COURIER_SUM) if free else subtotal, lat=lat, lng=lng,
+                               address=delivery.get("address"))
     elif method == "uzpost":
         import regions
         import uzpost
@@ -194,7 +196,8 @@ def price(items: list[dict], products: dict[int, dict], delivery: dict | None = 
         "shelf_total": round(shelf_total), "subtotal": round(subtotal),
         "delivery_fee": int(fee), "free_courier": free,
         "total": round(subtotal + fee), "savings": savings, "savings_year": savings * 12,
-        "ready": shelf_total >= MIN_SUM, "min_sum": MIN_SUM, "self_fee": SELF_DELIVERY_FEE,
+        "ready": shelf_total >= MIN_SUM, "min_sum": MIN_SUM,
+        "self_fee": district_fees.base_fee(lat, lng, delivery.get("address")),
     }
 
 

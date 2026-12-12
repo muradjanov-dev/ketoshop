@@ -49,6 +49,7 @@ ADMIN_COMMANDS = [
     BotCommand(command="chala", description="🧩 Chala buyurtmalar — nima yetishmaydi"),
     BotCommand(command="test_buyurtma", description="🧪 Kuryer paneli uchun test buyurtma (tushumga kirmaydi)"),
     BotCommand(command="bron", description="🛒 Savatlardagi bron: kim, nima, qachongacha"),
+    BotCommand(command="tuman_narx", description="🏙 Kuryer narxi tumanlar bo'yicha — o'zgartirish"),
     BotCommand(command="xabarlar", description="💬 Botga yozilgan xabarlar"),
     BotCommand(command="reklama", description="📣 Reklama statistikasi"),
     BotCommand(command="reklama_manba", description="🔗 Reklama manbalari (kim keldi)"),
@@ -789,6 +790,8 @@ def admin_products_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
             InlineKeyboardButton(text=get_text("btn_my_products", lang), callback_data="seller:my_products"),
         ],
         [InlineKeyboardButton(text="🔗 Mahsulot havolasi", callback_data="plink:ask")],
+        # Kuryer narxi tumanlar bo'yicha (district_fees.py) — faqat to'liq adminlar (roles.trim).
+        [InlineKeyboardButton(text="🏙 Tuman narxlari (kuryer)", callback_data="tnarx:menu")],
     ]
     # Descriptions, photos and bulk edits live on the site, not in the bot,
     # so the way there belongs in the menu people open to work on products.
