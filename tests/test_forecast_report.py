@@ -194,6 +194,37 @@ class DailyEngineTest(unittest.TestCase):
         self.assertEqual(fc["cnt7"], fc["m14d"])
 
 
+class NoiseFloorTest(unittest.TestCase):
+    """Tabiiy chegara (forecast_daily.noise_floor, 2026-12-12): mukammal model ham erisha olmaydigan xato."""
+
+    def _S(self, orders_per_day, n=120, seed=2):
+        import forecast_daily as fdm
+        rnd = random.Random(seed)
+        days = []
+        for i in range(n):
+            k = max(0, int(rnd.gauss(orders_per_day, orders_per_day ** .5)))
+            days.append({"day": date(2026, 6, 1) + timedelta(days=i), "value": sum(rnd.lognormvariate(12.5, .8) for _ in range(k)),
+                         "orders": k, "large_value": 0.0, "large_orders": 0})
+        return fdm.series(days)
+
+    def test_floor_shape(self):
+        import forecast_daily as fdm
+        S = self._S(11)
+        f = [fdm.noise_floor(S, h) for h in (1, 3, 7, 30)]
+        self.assertTrue(all(0 < x < 1 for x in f), f)
+        self.assertEqual(f, sorted(f, reverse=True))                       # uzunroq oyna — pastroq chegara
+        self.assertEqual(f[0], fdm.noise_floor(S, 1))                       # takrorlanadi (seed)
+        self.assertLess(fdm.noise_floor(self._S(60), 1), f[0])              # buyurtma ko'paysa — pasayadi
+
+    def test_shown_in_report_but_not_for_three_months(self):
+        today = date(2026, 12, 10)
+        days = [dict(d, orders=12) for d in _series(200, today - timedelta(days=200))]
+        rep = fr.build(days, today, {})
+        self.assertIsNotNone(rep["horizons"]["d7"]["floor"])
+        self.assertIsNone(rep["horizons"]["d90"]["floor"])
+        self.assertIn("tabiiy chegara", fr.text(rep))
+
+
 class WiringTest(unittest.TestCase):
     def test_bot_wires_router_scheduler_and_command(self):
         from pathlib import Path

@@ -354,6 +354,12 @@ def build(days: list[dict], today: date, live: dict[int, list[dict]], plan: list
         r = horizon_report(y, S, H, live.get(H) or [], plan)
         r["start"], r["end"] = today.isoformat(), (today + timedelta(days=H - 1)).isoformat()
         r["past"] = sum(y[-H:]) if len(y) >= H else None          # o'tgan xuddi shuncha kun
+        try:
+            # mukammal model ham undan pastga tushmaydi; 3 oyda u faqat tasodifiy shovqin — yo'nalish noaniqligi
+            # hisobga kirmaydi, shuning uchun ko'rsatilmaydi (adashtirmasin)
+            r["floor"] = fdm.noise_floor(S, H) if H <= 30 else None
+        except Exception:
+            r["floor"] = None
         out["horizons"][key] = r
     return out
 
@@ -503,15 +509,18 @@ def text(rep: dict, yesterday_sent: float | None = None, advice_lines: list[str]
     for key, _ in HORIZONS:
         r = h[key]
         name = label[key].split(" ", 1)[1].lower()
+        fl = f" / ~{r['floor'] * 100:.0f}%" if r.get("floor") is not None else ""
         if r.get("live_wape") is not None and r.get("live_n", 0) >= 5:
-            acc.append(f"{name} ±{r['live_wape'] * 100:.0f}% (jonli, {r['live_n']} ta)")
+            acc.append(f"{name} ±{r['live_wape'] * 100:.0f}%{fl} (jonli, {r['live_n']} ta)")
         elif r.get("wf_wape") is not None:
-            acc.append(f"{name} ±{r['wf_wape'] * 100:.0f}%")
+            acc.append(f"{name} ±{r['wf_wape'] * 100:.0f}%{fl}")
         elif r.get("bt_wape") is not None:
-            acc.append(f"{name} ±{r['bt_wape'] * 100:.0f}% (tarixda)")
+            acc.append(f"{name} ±{r['bt_wape'] * 100:.0f}%{fl} (tarixda)")
         if r.get("wf_coverage") is not None and r["H"] <= CAL_MAX_H:
             cov.append(r["wf_coverage"])
-    lines += ["", "🎯 O'rtacha xato (oxirgi kunlar bo'yicha tekshirilgan): " + " · ".join(acc)]
+    lines += ["", "🎯 O'rtacha xato / tabiiy chegara: " + " · ".join(acc),
+              "<i>Tabiiy chegara — eng mukammal model ham undan pastga tusha olmaydi (kunlik buyurtmalar soni va chek "
+              "tasodifi); kuniga buyurtma ko'paygan sari pasayadi.</i>"]
     if cov:
         lines.append(f"Oraliq to'g'riligi (bugun–7 kun): {min(cov) * 100:.0f}–{max(cov) * 100:.0f}% (maqsad 80%)")
     if advice_lines:
