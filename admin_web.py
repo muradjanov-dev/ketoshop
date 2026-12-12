@@ -1574,6 +1574,12 @@ async def _build_forecast_history() -> dict:
     data["signals"] = await market_signals.for_forecast()
     import forecast_engine
     data["promo_plan"] = await forecast_engine.load_promo_plan()
+    try:   # 💰 tizim foydasi — Asosiy bo'limdagi karta (system_value.py)
+        import system_value
+        data["system_value"] = await system_value.report(data.get("weeks") or [])
+    except Exception as exc:
+        logger.warning("system value failed: %s", exc, exc_info=True)
+        data["system_value"] = None
     data["delivery_regions"] = __import__("delivery_prices").panel()["region_names"]   # aksiya yetkazish formasi uchun
     data["tuning"] = await forecast_engine.load_tuning()
     data["accuracy"] = await forecast_engine.for_panel(data["weeks"])
@@ -1700,6 +1706,15 @@ async def api_delivery_prices_save(request: web.Request):
 
 
 @require_auth
+async def api_system_value(request: web.Request):
+    """GET /admin/api/system-value — 💰 tizim foydasi (system_value.py): har raqam usuli va ishonchi bilan."""
+    import system_value
+    weeks = (await database.get_weekly_sales()).get("weeks") or []
+    rep = await system_value.report(weeks)
+    return _json({**rep, "text": system_value.text(rep)})
+
+
+@require_auth
 async def api_forecast_report_send(request: web.Request):
     """POST /admin/api/forecast/report-send — bugungi kunlik prognozni (forecast_report: bugun / 3 / 7 / 30 kun /
     3 oy) HOZIR har bir adminga yuboradi (egasi, 2026-12-11: «bugun prognozni adminlarga yubor»). 08:00 dagi
@@ -1743,13 +1758,17 @@ async def api_keto_gift(request: web.Request):
                       "total_keto": amount * len(rows), "rows": rows, "unreachable_rows": r["unreachable"],
                       "sample": keto_gift.message("uz", rows[0]["name"] if rows else "", amount,
                                                   (rows[0]["balance"] if rows else 0) + amount)})
+    try:   # nazorat guruhi ulushi (egasi 2026-12-12: ta'sir raqam bilan isbotlansin) — standart 20%, 0..50%
+        holdout = max(0.0, min(0.5, float(body.get("holdout", 0.2))))
+    except (TypeError, ValueError):
+        holdout = 0.2
     if campaign in _keto_gift_running:
         return _json({"error": "Bu kampaniya hozir ishlayapti"}, status=409)
     _keto_gift_running.add(campaign)
 
     async def _run():
         try:
-            await keto_gift.give(request.app["bot"], segment, amount, campaign)
+            await keto_gift.give(request.app["bot"], segment, amount, campaign, holdout)
         except Exception:
             logging.getLogger(__name__).exception("keto gift %s failed", campaign)
         finally:
@@ -3284,6 +3303,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/forecast-history", api_forecast_history)
     app.router.add_post("/admin/api/forecast/daily-run", api_forecast_daily_run)
     app.router.add_post("/admin/api/forecast/report-send", api_forecast_report_send)
+    app.router.add_get("/admin/api/system-value", api_system_value)
     app.router.add_post("/admin/api/forecast/promo-plan", api_promo_plan_add)
     app.router.add_post("/admin/api/forecast/promo-plan/{id:\\d+}/delete", api_promo_plan_delete)
     app.router.add_post("/admin/api/forecast/promo-plan/{id:\\d+}", api_promo_plan_add)

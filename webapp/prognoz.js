@@ -457,6 +457,9 @@ function mount(el, data, opts) {
   <div class="pz-two"><div class="pz-card"><h2>⚠️ Eng muhim risklar</h2><ul class="pz-rlist" id="pzHomeRisk"></ul></div>
     <div class="pz-card"><h2>🌱 Imkoniyatlar</h2><ul class="pz-rlist" id="pzHomeOpp"></ul></div></div>
   <div class="pz-card" id="pzAiCard"><h2>🤖 AI xulosa</h2><div id="pzAi"></div></div>
+  <div class="pz-card" id="pzValueCard"><h2>💰 Tizim foydasi</h2>
+    <p class="small mut pz-intro">Tizim biznesga qancha pul keltirgani — har raqam usuli bilan: <b>✅ isbotlangan</b> (nazorat guruhi bilan), <b>📐 model bahosi</b> («chorasiz nima bo'lardi»ni model aytadi, oraliq bilan), <b>👁 kuzatuv</b> (oldin/keyin — sababni isbotlamaydi). Har oyning 1-kuni adminlarga ham boradi.</p>
+    <div id="pzValue"></div></div>
   </section>
   <section class="pz-sec" data-sec="prognoz">
   <div class="pz-two">
@@ -923,7 +926,22 @@ function mount(el, data, opts) {
   }
   const gpKey = g => g.kind === 'product' && g.pid ? `product:${g.pid}:${(g.title.split(':')[1] || '').trim()}` : `${g.kind}:${g.title}`;
   const gpBad = g => g.kind === 'stock' || /tushish|pasay|past|yuqori|sekin/.test(g.title);
+  function renderValue() {
+    const box = $('pzValue'); if (!box) return;
+    const v = data.system_value;
+    if (!v) { box.innerHTML = '<p class="small mut">Hali hisoblanmadi.</p>'; return; }
+    const S = v.sections || {}, ret = S.retention || [], so = S.stockout, dc = S.decisions || {}, c = S.cost || {}, roi = v.roi || {};
+    const rng = (a, b) => `<span class="small mut">[${fmt(a)}…${fmt(b)}]</span>`;
+    let h = '';
+    h += `<h3>👥 Mijozni qaytarish (Keto sovg'a)</h3>` + (ret.length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Kampaniya</th><th class="n">Mijoz</th><th class="n">Qaytdi / kutilgan</th><th class="n">Qo'shimcha mijoz</th><th class="n">Foyda, so'm</th><th>Usul</th></tr></thead><tbody>${ret.map(r =>
+      `<tr><td data-l="Kampaniya">${esc(r.campaign)}<div class="small mut">${r.days} kun kuzatildi${r.keto_used ? `, ishlatilgan Keto ${fmt(r.keto_used)}` : ''}</div></td><td class="n num" data-l="Mijoz">${r.recipients}</td><td class="n num" data-l="Qaytdi">${r.returned} / ${r.expected}</td><td class="n num" data-l="Qo'shimcha">~${r.extra_customers} ${rng(r.extra_low, r.extra_high)}</td><td class="n num" data-l="Foyda">~${fmt(r.profit)} ${rng(r.profit_low, r.profit_high)}</td><td data-l="Usul" class="small">${r.method === 'isbotlangan' ? '✅ isbotlangan' : '📐 model bahosi'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small mut">Hali kampaniya yo\'q.</p>');
+    if (so) h += `<h3>📦 Tovar tugashi <span class="small mut">👁 kuzatuv</span></h3><p class="small">Tugash sabab yo'qotilgan sotuv: oxirgi 4 hafta <b>${fmt(so.last4)}</b> so'm, oldingi 4 hafta ${fmt(so.prev4)} so'm (${so.change <= 0 ? 'kamaydi' : "ko'paydi"} ${fmt(Math.abs(so.change))}). 📦 Zaxira bo'limidagi ogohlantirishlar shu yo'qotishni kamaytirish uchun.</p>`;
+    if (dc.done) h += `<h3>🎯 Qarorlar <span class="small mut">👁 kuzatuv</span></h3><p class="small">Bajarilgan ${dc.done} ta, natijasi o'lchangan ${dc.measured} ta (28 kundan keyin).</p>`;
+    h += `<h3>💸 Xarajat va ROI</h3><p class="small">AI (30 kun): $${(c.ai_usd_30d || 0).toFixed(2)}${c.ai_som_30d ? ` ≈ ${fmt(c.ai_som_30d)} so'm` : ''}.${roi.ratio != null ? ` <b>ROI: ${roi.ratio}×</b> (foyda ${fmt(roi.benefit)} ÷ xarajat ${fmt(roi.cost)}).` : ''} <span class="mut">${esc(roi.note || '')}</span></p>`;
+    box.innerHTML = h;
+  }
   function renderHome() {
+    renderValue();
     const b = bi(), h = health();
     $('pzGauge').innerHTML = gauge(h.score) + `<p style="margin:0;font-weight:800;color:${h.score == null ? 'var(--ink-2)' : col(h.score)}">${h.score == null ? '' : h.score >= 75 ? 'Yaxshi holat' : h.score >= 50 ? "O'rtacha — e'tibor kerak" : "Jiddiy e'tibor kerak"}</p>`;
     $('pzComp5').innerHTML = (b.error ? `<p class="small" style="color:var(--red)">Boshqaruv markazi o'qilmadi: ${esc(b.error)}</p>` : '') + h.comps.map(([n, s, t]) =>
