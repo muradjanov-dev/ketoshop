@@ -28,6 +28,9 @@ from datetime import date, datetime, timedelta, timezone
 logger = logging.getLogger(__name__)
 
 WINDOW = 30          # sovg'adan keyin necha kun ichida qaytishi kuzatiladi
+# Prognoz tizimining o'z AI xarajati (ROI shu bilan): AI xulosa, tashqi signallar, kanal qidiruvi. AI sotuvchi,
+# izohlar va boshqalar — boshqa tizimlar, ROI ga kirmaydi (12.12: butun AI $45 ni ROI ga qo'yish noto'g'ri edi).
+FORECAST_TAGS = (" · xulosa", " · signallar", " · kanallar")
 TZ = timedelta(hours=5)
 
 
@@ -154,8 +157,8 @@ async def report(weeks: list[dict] | None = None) -> dict:
         redeems = [dict(r) for r in await conn.fetch(
             "SELECT user_id, created_at, -amount AS used FROM keto_ledger WHERE kind = 'redeem' AND created_at >= $1",
             now - timedelta(days=150))]
-        ai = await conn.fetchrow("SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM ai_usage WHERE day >= $1",
-                                 (now + TZ).date() - timedelta(days=30))
+        ai_rows = await conn.fetch("SELECT model, COALESCE(SUM(cost_usd), 0) AS usd FROM ai_usage WHERE day >= $1 "
+                                   "GROUP BY model", (now + TZ).date() - timedelta(days=30))
         try:
             usd = await conn.fetchval("SELECT rate FROM fx_weekly WHERE ccy = 'USD' ORDER BY week DESC LIMIT 1")
         except Exception:
@@ -194,14 +197,20 @@ async def report(weeks: list[dict] | None = None) -> dict:
                                     "items": [{"title": d["title"], "change": d.get("change"), "review_in": d.get("review_in")}
                                               for d in done[:10]]}
     rate = float(usd) if usd else None
-    cost_som = float(ai["usd"] or 0) * rate if rate else None
-    out["sections"]["cost"] = {"ai_usd_30d": round(float(ai["usd"] or 0), 2), "usd_rate": rate,
+    all_usd = sum(float(r["usd"] or 0) for r in ai_rows)
+    fc_usd = sum(float(r["usd"] or 0) for r in ai_rows if str(r["model"]).endswith(FORECAST_TAGS))
+    cost_som = fc_usd * rate if rate else None
+    out["sections"]["cost"] = {"ai_usd_30d": round(fc_usd, 2), "all_ai_usd_30d": round(all_usd, 2), "usd_rate": rate,
                                "ai_som_30d": round(cost_som) if cost_som is not None else None}
-    proven = sum(r["profit"] for r in rows if r["days"] >= 7)
+    # ROI faqat to'liq kuzatilgan (WINDOW kun) yoki nazorat guruhli kampaniyalar bilan — erta «0×» adashtirmasin
+    ready = [r for r in rows if r["days"] >= WINDOW or r["method"] == "isbotlangan" and r["days"] >= 7]
+    proven = sum(r["profit"] for r in ready)
+    pending = [r for r in rows if r not in ready]
     out["roi"] = {"benefit": round(proven), "cost": round(cost_som) if cost_som else None,
-                  "ratio": round(proven / cost_som, 1) if cost_som and cost_som > 0 else None,
-                  "note": "faqat isbotlangan va model bahosidagi foyda (kamida 7 kun kuzatilgan kampaniyalar); "
-                          "kuzatuvlar (tugash, qarorlar) ROI ga kirmaydi"}
+                  "ratio": round(proven / cost_som, 1) if ready and cost_som and cost_som > 0 else None,
+                  "pending": [{"campaign": r["campaign"], "days_left": round(max(0, WINDOW - r["days"]))} for r in pending],
+                  "note": "faqat isbotlangan va model bahosidagi foyda (to'liq kuzatilgan kampaniyalar); xarajat — "
+                          "prognoz tizimining o'z AI xarajati; kuzatuvlar (tugash, qarorlar) ROI ga kirmaydi"}
     return out
 
 
@@ -229,10 +238,14 @@ def text(rep: dict) -> str:
                   f"• Bajarilgan {dc['done']} ta, natijasi o'lchangan {dc['measured']} ta."]
     c = rep["sections"].get("cost") or {}
     roi = rep.get("roi") or {}
-    lines += ["", "💸 <b>Xarajat</b>: AI (30 kun) ${:.2f}".format(c.get("ai_usd_30d") or 0)
-              + (f" ≈ {som(c['ai_som_30d'])} so'm" if c.get("ai_som_30d") else "")]
+    lines += ["", "💸 <b>Prognoz tizimi xarajati</b> (AI xulosa, signallar, kanallar, 30 kun): ${:.2f}".format(
+        c.get("ai_usd_30d") or 0) + (f" ≈ {som(c['ai_som_30d'])} so'm" if c.get("ai_som_30d") else "")
+        + (" · butun AI (sotuvchi, izohlar va b.): ${:.2f}".format(c["all_ai_usd_30d"]) if c.get("all_ai_usd_30d") else "")]
     if roi.get("ratio") is not None:
         lines.append(f"📈 <b>ROI</b>: {roi['ratio']:g}× (foyda {som(roi['benefit'])} ÷ xarajat {som(roi['cost'])})")
+    elif roi.get("pending"):
+        lines.append("📈 <b>ROI</b>: hali erta — " + ", ".join(
+            f"{p['campaign']} {p['days_left']} kundan keyin baholanadi" for p in roi["pending"]))
     lines += ["", "<i>✅ isbotlangan — nazorat guruhi bilan; 📐 model bahosi — «chorasiz nima bo'lardi»ni model aytadi; "
                   "kuzatuv — sababni isbotlamaydi.</i>"]
     return "\n".join(lines)

@@ -94,6 +94,9 @@ class TextTest(unittest.TestCase):
         t = sv.text(rep)
         for part in ("Tizim foydasi", "model bahosi", "Tovar tugashi", "ROI", "2.7×"):
             self.assertIn(part, t)
+        early = dict(rep, roi={"ratio": None, "pending": [{"campaign": "xavf_5000", "days_left": 18}]})
+        self.assertIn("hali erta", sv.text(early))
+        self.assertIn("18 kundan keyin", sv.text(early))
 
 
 class WiringTest(unittest.TestCase):
