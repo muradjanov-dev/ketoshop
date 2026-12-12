@@ -70,7 +70,9 @@ TASHKENT_BOUNDS = {
     "lng_min": 69.04, "lng_max": 69.51,
 }
 
-# Flat delivery fee for Ketoshop's own courier ("self"), Tashkent only.
+# Ketoshop's own courier ("self") until 2026-12-12 — a flat 25 000. Since then
+# the fee depends on the Tashkent district (district_fees.py: 30 000 / 35 000,
+# admins change it); this stays as the lowest fee an old order could carry.
 # Yandex Taxi and the out-of-city courier services (Yandex Market/BTS/EMU)
 # aren't charged here — their delivery cost is between the buyer and courier.
 SELF_DELIVERY_FEE = 25_000
@@ -103,7 +105,7 @@ def goods_subtotal(items: list[dict]) -> float:
 
 def delivery_fee_for(method: str | None, subtotal: float,
                      items: list[dict] | None = None, far: bool = False,
-                     lat=None, lng=None, region: str | None = None) -> int:
+                     lat=None, lng=None, address: str | None = None, region: str | None = None) -> int:
     """What the buyer pays for delivery through the bot. Ketoshop's own
     courier and UzPost «Bir Qadam» are charged by us — UzPost by the parcel's
     weight (`items`) and region (`far`, `region` — a regions.py key), with no
@@ -113,11 +115,11 @@ def delivery_fee_for(method: str | None, subtotal: float,
         return uzpost.buyer_fee(items or [], far, region)
     if method != "self":
         return 0
-    # Shahar ichida asosiy narx; chegaradan tashqarida + har km (courier_zone.py,
-    # egasi 2026-11-26). Bepul chegarasidan — faqat asosiy narx bepul.
+    # Asosiy narx tumanga qarab (district_fees.py, egasi 2026-12-12) yoki faol aksiya narxi (delivery_prices.py);
+    # shahar chegarasidan tashqarida + har km (courier_zone.py). Bepul chegarasidan — faqat asosiy narx bepul.
     import courier_zone
     import delivery_prices
-    base = 0 if subtotal >= delivery_prices.free_from() else delivery_prices.courier_fee()
+    base = 0 if subtotal >= delivery_prices.free_from() else delivery_prices.courier_base(lat, lng, address)
     return base + courier_zone.extra_fee(lat, lng)
 
 
@@ -159,11 +161,17 @@ def uzpost_office_text(office: dict | None, kg: float | None, lang: str) -> str:
                     kg=uzpost.fmt_kg(kg or 0))
 
 
-def delivery_fee_text(method: str | None, fee: int, lang: str) -> str:
+def delivery_fee_text(method: str | None, fee: int, lang: str,
+                      lat=None, lng=None, address: str | None = None) -> str:
     """The fee line for summaries and order cards — or, for a Ketoshop
-    courier order that crossed the threshold, the "bepul" line."""
+    courier order that crossed the threshold, the "bepul" line. A paid
+    courier fee carries its district and the reason (district_fees.py)."""
     if fee:
-        return get_text("delivery_fee_line", lang, fee=f"{fee:,}".replace(",", " "))
+        line = get_text("delivery_fee_line", lang, fee=f"{fee:,}".replace(",", " "))
+        if method == "self":
+            import district_fees
+            line += __import__("delivery_prices").courier_note(lat, lng, address, lang) + "\n"
+        return line
     if method == "self":
         import delivery_prices
         return get_text("delivery_free_line", lang,
@@ -1881,7 +1889,8 @@ async def _build_order_summary(user_id: int, data: dict, lang: str):
     # discount (owner, 2026-10-08: the discount must not cost free delivery).
     delivery_fee = delivery_fee_for(delivery_method, items_subtotal + bot_saved,
                                     items_data, bool(data.get("uzpost_far")),
-                                    data.get("latitude"), data.get("longitude"), region=data.get("uzpost_region"))
+                                    data.get("latitude"), data.get("longitude"),
+                                    data.get("address"), region=data.get("uzpost_region"))
     import joint_delivery    # shu manzilga hali yo'lga chiqmagan buyurtma bor — yetkazish bitta
     joined_with = await joint_delivery.waive(delivery_method, user_id, data.get("latitude"),
                                              data.get("longitude"), data.get("address"))
@@ -1946,7 +1955,9 @@ async def _build_order_summary(user_id: int, data: dict, lang: str):
     payment_method = data["payment_method"]
     payment_label = get_text("btn_pay_cash", lang) if payment_method == "cash" else get_text("btn_pay_online", lang)
     delivery_label = get_delivery_method_name(delivery_method, lang)
-    delivery_fee_block = delivery_fee_text(delivery_method, delivery_fee, lang)
+    delivery_fee_block = delivery_fee_text(delivery_method, delivery_fee, lang,
+                                           data.get("latitude"), data.get("longitude"),
+                                           data.get("address"))
     if joined_with:
         delivery_fee_block += "\n" + joint_delivery.note(joined_with, lang)
     elif delivery_method == "self":
@@ -2860,8 +2871,10 @@ async def _notify_sellers(bot: Bot, order_id: int, items: list, data: dict, lang
             joined_with = (saved_order or {}).get("delivery_joined_with")
             delivery_fee = 0 if joined_with else delivery_fee_for(
                 data.get("delivery_method"), goods_subtotal(items),
-                lat=data.get("latitude"), lng=data.get("longitude"))
-            delivery_fee_block = delivery_fee_text(data.get("delivery_method"), delivery_fee, admin_lang)
+                lat=data.get("latitude"), lng=data.get("longitude"), address=data.get("address"))
+            delivery_fee_block = delivery_fee_text(data.get("delivery_method"), delivery_fee, admin_lang,
+                                                   data.get("latitude"), data.get("longitude"),
+                                                   data.get("address"))
             if joined_with:
                 import joint_delivery
                 delivery_fee_block += "\n" + joint_delivery.ADMIN_NOTE.format(id=joined_with)

@@ -103,13 +103,16 @@ def default_kb() -> dict:
     o'z qoidalari. Manzil ai_sales'dagi bilan bir xil (egasi, 2026-11-04)."""
     from ai_sales import SHOP_HOURS, SHOP_LANDMARK, SHOP_STREET
     import delivery_prices
+    import district_fees
 
     def som(n):
         return f"{int(n):,}".replace(",", " ")
 
     import courier_zone
-    delivery = (f"Toshkent shahri ichida kuryer — {som(delivery_prices.courier_fee())} so'm, "
-                f"{som(delivery_prices.free_from())} "
+    _aksiya = delivery_prices.courier_override()
+    courier = (f"aksiya narxi {som(_aksiya)} so'm (hamma tumanlarga)" if _aksiya else "aksiya bo'yicha bepul") \
+        if _aksiya is not None else f"tumanga qarab {district_fees.grouped_text()} (ob-havo va yoqilg'i narxi sababli)"
+    delivery = (f"Toshkent shahri ichida kuryer — {courier}, {som(delivery_prices.free_from())} "
                 "so'mdan ortiq buyurtmaga bepul, 24 soat ichida; shahardan tashqarida — har km uchun "
                 f"+{som(delivery_prices.per_km())} so'm (aniq narx manzil bo'yicha botda hisoblanadi); "
                 "shoshilinch bo'lsa Yandex Taxi orqali; "

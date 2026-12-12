@@ -20,7 +20,8 @@ async def show_delivery_terms(callback: CallbackQuery):
     chat history still resolve."""
     lang = await get_user_language(callback.from_user.id)
     await callback.message.edit_text(
-        get_text("delivery_terms", lang, support_username=SUPPORT_USERNAME, **__import__("delivery_prices").terms_kwargs()),
+        get_text("delivery_terms", lang, support_username=SUPPORT_USERNAME,
+                 **__import__("delivery_prices").terms_kwargs(lang)),
         reply_markup=back_to_menu_keyboard(lang),
         parse_mode="HTML",
     )

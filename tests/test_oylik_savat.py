@@ -56,7 +56,7 @@ class PriceTest(unittest.TestCase):
         self.assertEqual((r["percent"], r["lines"][0]["price"]), (0, 100000))
         self.assertNotIn("original_price", r["lines"][0])
         self.assertEqual((r["shelf_total"], r["subtotal"], r["savings"]), (500000, 500000, 0))
-        self.assertEqual((r["delivery_fee"], r["total"], r["ready"]), (25000, 525000, True))
+        self.assertEqual((r["delivery_fee"], r["total"], r["ready"]), (35000, 535000, True))                # Yunusobod courier (district_fees)
         r = basket((1, 10))                                            # 1 000 000 → −5%
         self.assertEqual((r["percent"], r["lines"][0]["price"], r["lines"][0]["original_price"]), (5, 95000, 100000))
         self.assertEqual((r["shelf_total"], r["subtotal"], r["savings"]), (1000000, 950000, 50000))
@@ -129,10 +129,10 @@ class GiftTest(unittest.TestCase):
                 patch.object(gift_campaign, "gift_lines", AsyncMock(return_value=[gift])) as gl, \
                 patch("handlers.cart._notify_sellers", notify), patch("handlers.cart.send_order_thanks", AsyncMock()):
             out = asyncio.run(o.place_order(MagicMock(), 42))
-        self.assertEqual(out, {"order_id": 77, "total": 525000})        # 500 000, no discount + 25 000 courier
+        self.assertEqual(out, {"order_id": 77, "total": 535000})        # 500 000, no discount + 35 000 courier (Yunusobod)
         self.assertEqual(gl.await_args.args[0], 42)
         self.assertEqual(create.await_args.kwargs["items"][-1], gift)
-        self.assertEqual(create.await_args.kwargs["total"], 525000)
+        self.assertEqual(create.await_args.kwargs["total"], 535000)
         self.assertEqual(notify.await_args.args[2][-1], gift)
 
 

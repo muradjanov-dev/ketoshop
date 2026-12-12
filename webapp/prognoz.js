@@ -497,7 +497,7 @@ function mount(el, data, opts) {
       <div class="pz-f"><label for="pzPlNote">Izoh</label><input id="pzPlNote" maxlength="300" placeholder="ixtiyoriy"></div>
     </div>
     <details class="pz-pld" id="pzPlD"><summary>🚚 Aksiya davomida yetkazish narxi <span class="small mut">(ixtiyoriy — aksiya kunlari xaridorlar HAQIQATAN shu narxni to'laydi, tugagach doimiy narx)</span></summary>
-      <div class="pz-planf">${[['courier_fee', 'Kuryer (Toshkent shahri)'], ['free_from', "Bepul kuryer — summadan"], ['courier_per_km', "Kuryer: shahardan tashqari har km"], ['uzpost_first_kg', 'Pochta: birinchi kg'], ['uzpost_first_kg_far', 'Pochta: birinchi kg (havo)']].map(([k, l]) =>
+      <div class="pz-planf">${[['courier_fee', 'Kuryer (hamma tumanlarga)'], ['free_from', "Bepul kuryer — summadan"], ['courier_per_km', "Kuryer: shahardan tashqari har km"], ['uzpost_first_kg', 'Pochta: birinchi kg'], ['uzpost_first_kg_far', 'Pochta: birinchi kg (havo)']].map(([k, l]) =>
         `<div class="pz-f"><label for="pzPld_${k}">${l}</label><input id="pzPld_${k}" data-pld="${k}" type="number" min="0" step="500" placeholder="o'zgarmaydi"></div>`).join('')}</div>
       <p class="small mut" style="margin:8px 0 4px">Viloyat bo'yicha pochta birinchi kg (bo'sh — o'zgarmaydi, 0 — bepul):</p>
       <div class="pz-planf">${(data.delivery_regions || []).map(r => `<div class="pz-f"><label for="pzPldr_${r.key}">${esc(r.name)}</label><input id="pzPldr_${r.key}" data-pldr="${r.key}" type="number" min="0" step="500"></div>`).join('')}</div>

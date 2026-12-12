@@ -14,7 +14,7 @@ typed on the site is indistinguishable from one typed in the bot:
   * UzPost adds the buyer's parcel fee to the total (uzpost.buyer_fee, the
     region read from the typed address), like handlers.admin._manual_uzpost;
   * Ketoshop's courier adds the buyer's courier fee (handlers.cart.
-    delivery_fee_for): 25 000 in the city (free from 800 000), plus 3 000 a
+    delivery_fee_for): the district fee (district_fees.py; free from 800 000), plus 3 000 a
     km past the city line read from the location (owner, 2026-11-27:
     "qo'lda buyurtma kiritganda lokatsiyani ham kiritish imkoni bo'lsin va
     dostavkani shundan kelib chiqib hisoblasin");
@@ -273,22 +273,24 @@ def _strip_links(body: str) -> str:
     return body.replace("https://", " ").replace("http://", " ")
 
 
-def courier_fee(subtotal: float, delivery: str, lat=None, lng=None) -> dict:
+def courier_fee(subtotal: float, delivery: str, lat=None, lng=None, address: str | None = None) -> dict:
     """The buyer's courier fee for Ketoshop's own courier, by the bot's rule
     (handlers.cart.delivery_fee_for); {} for any other method.
-    {fee, base, km, extra, far} — far: past the 40 km the courier goes."""
+    {fee, base, km, extra, far, district} — far: past the 40 km the courier goes."""
     if delivery != "self":
         return {}
     import courier_zone
     import delivery_prices
+    import district_fees
     from handlers.cart import delivery_fee_for
     free_from = delivery_prices.free_from()
-    base = 0 if subtotal >= free_from else delivery_prices.courier_fee()
+    base = 0 if subtotal >= free_from else delivery_prices.courier_base(lat, lng, address)
     km = courier_zone.billable_km(lat, lng)
     known = lat is not None and lng is not None
     return {
-        "fee": delivery_fee_for("self", subtotal, lat=lat, lng=lng),
+        "fee": delivery_fee_for("self", subtotal, lat=lat, lng=lng, address=address),
         "base": base,
+        "district": district_fees.name(district_fees.district_of(lat, lng, address)),
         "km": km,
         "extra": courier_zone.extra_fee(lat, lng),
         "far": known and not courier_zone.courier_ok(lat, lng),
@@ -372,7 +374,7 @@ def parse(body: dict, products: dict[int, dict], *, need_customer: bool = True) 
     fee, kg = uzpost_fee(items, address, delivery)
     subtotal = items_total(items)
     lat, lng = point if point else (None, None)
-    courier = courier_fee(subtotal, delivery, lat, lng)
+    courier = courier_fee(subtotal, delivery, lat, lng, address)
     return {
         "customer_name": name,
         "phone": phone or raw_phone,

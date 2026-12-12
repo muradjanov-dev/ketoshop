@@ -147,12 +147,12 @@ class OfficeTest(unittest.TestCase):
 
 class CheckoutWiringTest(unittest.TestCase):
     def test_fee_rules(self):
-        from handlers.cart import delivery_fee_for, charged_delivery_fee, SELF_DELIVERY_FEE
+        from handlers.cart import delivery_fee_for, charged_delivery_fee
         items = [{"name": "Bodom uni 1000gr", "quantity": 1, "price": 160_000}]
         self.assertEqual(delivery_fee_for("uzpost", 2_000_000, items), 28_000)   # no free threshold
         self.assertEqual(delivery_fee_for("uzpost", 0, items, far=True), 37_000)
         self.assertEqual(delivery_fee_for("bts", 100_000, items), 0)
-        self.assertEqual(delivery_fee_for("self", 100_000), SELF_DELIVERY_FEE)
+        self.assertEqual(delivery_fee_for("self", 100_000), 35_000)   # district_fees: no pin
         self.assertEqual(charged_delivery_fee(181_000, 0, items), 21_000)
         self.assertEqual(charged_delivery_fee(171_000, 10_000, items), 21_000)
         self.assertEqual(charged_delivery_fee(150_000, 0, items), 0)

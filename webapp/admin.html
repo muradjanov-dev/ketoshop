@@ -1564,6 +1564,7 @@ body.kuryer-mode .kb-admin-only{display:none!important}
     <div class="dp-card" id="dpCard">
       <h3 style="margin:0 0 6px">🚚 Yetkazish narxlari</h3>
       <p class="hint" style="margin:0 0 10px">Xaridor to'laydigan narxlar. Saqlangach <b>darhol</b> bot, sayt, qo'lda buyurtma va AI sotuvchida amalda; o'zgarish hamma adminlarga xabar bo'lib boradi.
+        <b>Kuryerning asosiy narxi tuman bo'yicha</b> — botda /tuman_narx yoki Admin panel → 📦 → 🏙 Tuman narxlari.
         <b>Aksiya davomidagi vaqtinchalik narx</b> «🔮 Prognoz» → «📅 Rejadagi aksiyalar»da aksiyaga qo'shiladi — aksiya kunlari o'sha narx, tugagach o'z-o'zidan shu doimiy narx.</p>
       <div id="dpToday" class="hint" style="margin:0 0 10px"></div>
       <div class="dp-grid" id="dpFields"></div>
@@ -3517,8 +3518,8 @@ function renderDeliveryPrices(){
       placeholder="${dpSom(far.has(r.key)?s.uzpost_first_kg_far:s.uzpost_first_kg)}"></label>`).join('');
   const ak=(eff.aksiya||[]);
   $('#dpToday').innerHTML=ak.length
-    ?`🎉 Bugun aksiya narxlari amalda: <b>${ak.map(esc).join(', ')}</b> — kuryer ${dpSom(eff.courier_fee)} so'm, ${dpSom(eff.free_from)} so'mdan bepul, pochta birinchi kg ${dpSom(eff.uzpost_first_kg)} (havo ${dpSom(eff.uzpost_first_kg_far)}).`
-    :`Bugun: kuryer ${dpSom(eff.courier_fee)} so'm, ${dpSom(eff.free_from)} so'mdan bepul, pochta birinchi kg ${dpSom(eff.uzpost_first_kg)} (havo ${dpSom(eff.uzpost_first_kg_far)}).${DP.updated_at?' Oxirgi o\'zgarish: '+esc(String(DP.updated_at).slice(0,16).replace('T',' '))+' (UTC).':''}`;
+    ?`🎉 Bugun aksiya narxlari amalda: <b>${ak.map(esc).join(', ')}</b> — kuryer ${eff.courier_override!=null?dpSom(eff.courier_override)+" so'm (hamma tumanlarga)":"tuman bo'yicha"}, ${dpSom(eff.free_from)} so'mdan bepul, pochta birinchi kg ${dpSom(eff.uzpost_first_kg)} (havo ${dpSom(eff.uzpost_first_kg_far)}).`
+    :`Bugun: kuryer tuman bo'yicha (eng arzoni ${dpSom(eff.courier_fee)} so'm), ${dpSom(eff.free_from)} so'mdan bepul, pochta birinchi kg ${dpSom(eff.uzpost_first_kg)} (havo ${dpSom(eff.uzpost_first_kg_far)}).${DP.updated_at?' Oxirgi o\'zgarish: '+esc(String(DP.updated_at).slice(0,16).replace('T',' '))+' (UTC).':''}`;
 }
 /* 🎁 Sovg'a kampaniyasi sozlamalari (gift_campaign.py). */
 let GS=null;
@@ -5103,7 +5104,7 @@ function moTotals(){
 function moCourierNote(pv){
   const c=pv.courier||{};
   if(pv.latitude==null)return 'lokatsiya yo\'q, shahar ichi deb';
-  let t=c.km?`shahardan ${c.km} km: ${fmt(c.base)} + ${c.km} × 3 000`:'shahar ichida';
+  let t=c.km?`shahardan ${c.km} km: ${fmt(c.base)} + ${c.km} × 3 000`:(c.district&&c.district!=='Boshqa joylar'?c.district+' tumani':'shahar ichida');
   if(!c.base)t+=` (${fmt(c.free_from)} dan asosiy narx bepul)`;
   if(c.far)t+=' ⚠️ 40 km dan uzoq';
   return t;

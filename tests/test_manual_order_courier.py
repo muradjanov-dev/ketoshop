@@ -64,15 +64,15 @@ class CourierFeeTest(unittest.TestCase):
     def test_city(self):
         order = manual_order.parse(body(location="41.311, 69.279"), PRODUCTS)
         self.assertEqual((order["latitude"], order["longitude"]), CITY)
-        self.assertEqual(order["courier_fee"], 25000)
-        self.assertEqual(order["total"], 120000 + 25000)
+        self.assertEqual(order["courier_fee"], 35000)                  # Yunusobod (district_fees, 2026-12-12)
+        self.assertEqual(order["total"], 120000 + 35000)
 
     def test_outside_the_city_adds_per_km(self):
         order = manual_order.parse(body(location="%s, %s" % CHIRCHIQ), PRODUCTS)
         km = courier_zone.billable_km(*CHIRCHIQ)
         self.assertGreater(km, 0)
         self.assertEqual(order["courier"]["km"], km)
-        self.assertEqual(order["courier_fee"], 25000 + km * courier_zone.PER_KM)
+        self.assertEqual(order["courier_fee"], 35000 + km * courier_zone.PER_KM)
         self.assertFalse(order["courier"]["far"])
         self.assertEqual(order["total"], 120000 + order["courier_fee"])
 
@@ -120,7 +120,7 @@ class BotFlowTest(unittest.TestCase):
     def test_confirm_and_save_add_the_km_fee(self):
         lat, lng = CHIRCHIQ
         km = courier_zone.billable_km(lat, lng)
-        fee = 25000 + km * courier_zone.PER_KM
+        fee = 35000 + km * courier_zone.PER_KM
         data = dict(self.DATA, latitude=lat, longitude=lng)
         target = MagicMock()
         target.edit_text = AsyncMock()

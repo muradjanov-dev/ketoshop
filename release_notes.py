@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-07-prognoz-kanal-keto-ombor"
+RELEASE_KEY = "2026-12-12-tuman-kuryer-narxi"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -34,33 +34,25 @@ SEND_NOW = RELEASE_KEY == "2026-10-22-sayt-yangiliklari"
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (06–07.12): kanal, prognoz va 🧭 Boshqaruv markazi, Keto sovg'a, ombor kg'da</b>\n"
+    "🆕 <b>Nima yangi (12.12): kuryer narxi endi tumanga qarab</b>\n"
     '\n'
-    '📣 <b>Kanal</b>\n'
-    "1. Kanalga endi kuniga <b>3–5 ta post</b> (2 ta cheklov o'rniga). Kun mahsuloti (13:00) va kechki post har kuni chiqadi, retsept, fakt, mijoz fikri va TOP-10 bo'sh joyga.\n"
-    "2. Kun mahsuloti mijozlarga ketib, kanalga chiqmay qolsa — 22:00 gacha o'zi bir marta kanalga qo'yiladi (mijozlarga qayta bormaydi).\n"
-    "3. «❄️ Qishda…» qatori endi mahsulot nomidan keyin, tepada. Uzun matn rasmga javob (reply) bo'lib ketadi — alohida post bo'lib tushmaydi.\n"
+    '🚚 <b>Yangi narxlar</b> (Ketoshop kuryeri, Toshkent)\n'
+    "1. <b>Shayxontohur, Olmazor, Chilonzor — 30 000 so'm.</b>\n"
+    "2. <b>Qolgan tumanlar — 35 000 so'm.</b> Shahar chekkasi va tumani aniqlanmagan manzil ham 35 000.\n"
+    "3. Shahardan tashqarida avvalgidek: 35 000 + har km uchun 3 000 so'm. 800 000 so'mdan yuqori buyurtmada asosiy narx bepul.\n"
+    "4. Tuman mijoz yuborgan lokatsiyadan o'zi aniqlanadi (lokatsiya bo'lmasa — manzildagi tuman nomidan).\n"
     '\n'
-    "🔮 <b>Prognoz</b> (saytda «🔮 Prognoz» bo'limi)\n"
-    "4. Tovar tugagan haftalar prognozni buzmaydi: tizim sotuvni emas, talabni o'rganadi.\n"
-    "5. ⏱ <b>3 kunlik prognoz</b> va har kungi tekshiruv. Sotuv o'zgarishi «buyurtmalar soni × o'rtacha chek» bo'lib ko'rsatiladi.\n"
-    "6. 📣 Qaysi kanal yoki Instagram posti obunachi va faollik olib kelgani — biznesning umumiy o'sishidan ajratib.\n"
-    '7. Joriy hafta prognozi = allaqachon sotilgan + qolgan kunlar.\n'
-    "8. 🧭 <b>Boshqaruv markazi</b>: risklar (ehtimoli va so'mdagi ta'siri bilan), 📦 zaxira (qachon tugaydi, qancha buyurtma qilish kerak), 👥 mijozlar (qaytish ehtimoli, «xavf ostida»gilar), 💰 foyda prognozi, 🎯 qarorlar jurnali, ma'lumot sifati.\n"
+    "💬 <b>Mijoz nimani ko'radi</b>\n"
+    "5. Narx yonida tuman va sabab: <i>«📍 Chilonzor tumani · 🌨⛽ Narx ob-havo va yoqilg'i narxi sababli»</i>. Bot, sayt (Mini App), «🚚 Yetkazib berish shartlari» va AI sotuvchi bir xil narxni aytadi.\n"
+    "6. Mijoz «nega qimmatladi?» desa — sabab: ob-havo va yoqilg'i narxi.\n"
     '\n'
-    '✨ <b>Admin sayt</b>\n'
-    "9. Raqamlar va grafiklar yengil animatsiya bilan chiqadi, Prognoz bo'limi tezroq ochiladi.\n"
+    "✏️ <b>Narxni o'zingiz o'zgartirasiz</b> (faqat to'liq adminlar)\n"
+    "7. <b>/tuman_narx</b> yozing yoki Admin panel → 📦 Mahsulot va Buyurtma → <b>🏙 Tuman narxlari (kuryer)</b>.\n"
+    "8. Kerakli tuman tugmasini bosing → yangi narxni yozing (masalan <code>32000</code> yoki <code>32 000</code>) → ✅. Bepul qilish uchun <code>0</code>.\n"
+    "9. «🏙 Hamma tumanga bitta narx» — hammasini birdan o'zgartiradi. «↩️ Boshlang'ich narxlar» — 30 000 / 35 000 ga qaytaradi.\n"
+    "10. Yangi narx darhol bot, sayt, qo'lda kiritiladigan buyurtma va AI'ga o'tadi. Allaqachon berilgan buyurtmalar narxi o'zgarmaydi.\n"
     '\n'
-    '🤖 <b>AI sotuvchi</b>\n'
-    "10. AI xarajati kamaydi (24 soatlik kesh). Izohlarda AI o'z javobiga qayta javob yozib pul sarflamaydi.\n"
-    '\n'
-    "🎁 <b>Keto sovg'a</b>\n"
-    "11. «Xavf ostida» mijozlarga (2+ marta xarid qilgan, lekin anchadan beri kelmagan) Keto shop nomidan <b>5 000 Keto</b> va tabrik yuborildi. Nechta mijozga ketgani alohida xabarda. Mijoz «Keto kelibdi» desa — shu sovg'a; 1 Keto = 1 so'm, keyingi buyurtmada chegirma.\n"
-    '\n'
-    '📦 <b>Ombor</b>\n'
-    "12. 1 kg'dan katta qadoqlar (<b>Steviya 5kg</b>) qoldig'i endi kg'da: kg'da kiritasiz va ko'rasiz, 1 qadoq sotilsa 5 kg kamayadi. Eritritol 1000gr, Bodom uni 500gr kabilar o'zgarmadi. Steviya 5kg qoldig'ini bir marta qayta sanab, kg'da kiritsangiz yaxshi bo'ladi.\n"
-    '\n'
-    "G'alati narsa ko'rsangiz — skrinshot yuboring.\n"
+    "G'alati narsa ko'rsangiz (masalan tuman noto'g'ri chiqsa) — buyurtma raqami va skrinshot yuboring.\n"
     '\n'
     'Rahmat 🤝'
 )

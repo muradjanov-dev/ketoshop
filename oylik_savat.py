@@ -182,7 +182,8 @@ def price(items: list[dict], products: dict[int, dict], delivery: dict | None = 
         # The shop's own threshold, on the same (undiscounted) sum — so our
         # discount never pushes a basket back under it.
         free = shelf_total >= free_sum
-        fee = delivery_fee_for("self", max(shelf_total, free_sum) if free else subtotal, lat=lat, lng=lng)
+        fee = delivery_fee_for("self", max(shelf_total, free_sum) if free else subtotal, lat=lat, lng=lng,
+                               address=delivery.get("address"))
     elif method == "uzpost":
         import regions
         import uzpost
@@ -196,7 +197,8 @@ def price(items: list[dict], products: dict[int, dict], delivery: dict | None = 
         "shelf_total": round(shelf_total), "subtotal": round(subtotal),
         "delivery_fee": int(fee), "free_courier": free,
         "total": round(subtotal + fee), "savings": savings, "savings_year": savings * 12,
-        "ready": shelf_total >= MIN_SUM, "min_sum": MIN_SUM, "self_fee": delivery_prices.courier_fee(),
+        "ready": shelf_total >= MIN_SUM, "min_sum": MIN_SUM,
+        "self_fee": delivery_prices.courier_base(lat, lng, delivery.get("address")),
     }
 
 

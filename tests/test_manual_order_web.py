@@ -57,9 +57,9 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(second["price"], 81000.0)
         self.assertEqual(second["original_price"], 90000.0)
         self.assertEqual(second["discount_percent"], 10)
-        # Ketoshop's courier, no location: the city fee (2026-11-27).
-        self.assertEqual(order["courier_fee"], 25000)
-        self.assertEqual(order["total"], 2 * 120000 + 81000 + 25000)
+        # Ketoshop's courier, no location: the district from the address (district_fees, 2026-12-12).
+        self.assertEqual(order["courier_fee"], 30000)
+        self.assertEqual(order["total"], 2 * 120000 + 81000 + 30000)
         self.assertEqual(order["uzpost_fee"], 0)
 
     def test_no_price_means_todays_shelf_price(self):
@@ -134,13 +134,13 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
         status, data = await self.post(GOOD)
         self.assertEqual(status, 200, data)
         self.assertEqual(data["id"], 901)
-        self.assertEqual(data["total"], 346000)
+        self.assertEqual(data["total"], 351000)          # Chilonzor courier 30 000
         kwargs = self.saved.await_args.kwargs
         self.assertEqual(kwargs["admin_user_id"], admin_web.WEB_SELLER_ID)
         self.assertEqual(kwargs["customer_name"], "Dilnoza")
         self.assertEqual(kwargs["phone"], "+998901234567")
         self.assertEqual(kwargs["address"], "Toshkent, Chilonzor 5")
-        self.assertEqual(kwargs["total"], 346000)
+        self.assertEqual(kwargs["total"], 351000)
         self.assertEqual((kwargs["payment_method"], kwargs["delivery_method"], kwargs["status"]),
                          ("cash", "self", "delivered"))
         self.assertEqual([i["product_id"] for i in kwargs["items_data"]], [11, 12])

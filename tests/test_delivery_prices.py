@@ -35,11 +35,18 @@ ONE_KG = [{"name": "Bodom uni 500gr", "quantity": 1}]          # 0.5 + quti → 
 THREE_KG = [{"name": "Eritritol 1000gr", "quantity": 2}]        # 2 + quti → 3 kg
 
 
+CHILONZOR = (41.285, 69.204)      # pin Chilonzor tumanida (district_fees, 30 000)
+
+
 class DefaultsTest(unittest.TestCase):
     def test_defaults_are_the_old_prices(self):
+        import district_fees
         from handlers.cart import delivery_fee_for
         with state():
-            self.assertEqual(delivery_fee_for("self", 100_000), 25_000)
+            # kuryer: tuman narxi (district_fees, #433) — bu yerda takrorlanmaydi
+            self.assertEqual(delivery_fee_for("self", 100_000, lat=CHILONZOR[0], lng=CHILONZOR[1]),
+                             district_fees.base_fee(*CHILONZOR))
+            self.assertEqual(delivery_fee_for("self", 100_000), district_fees.fee_of(district_fees.OTHER))
             self.assertEqual(delivery_fee_for("self", 800_000), 0)
             self.assertEqual(uzpost.buyer_fee(ONE_KG), 25_000)
             self.assertEqual(uzpost.buyer_fee(ONE_KG, far=True), 30_000)
@@ -54,9 +61,10 @@ class DefaultsTest(unittest.TestCase):
 class SettingsTest(unittest.TestCase):
     def test_admin_settings_apply(self):
         from handlers.cart import delivery_fee_for
-        with state(base={"courier_fee": 20_000, "free_from": 500_000, "uzpost_next_kg": 4_000}):
-            self.assertEqual(delivery_fee_for("self", 100_000), 20_000)
+        with state(base={"free_from": 500_000, "uzpost_next_kg": 4_000, "courier_per_km": 5_000}):
             self.assertEqual(delivery_fee_for("self", 500_000), 0)
+            self.assertGreater(delivery_fee_for("self", 499_000), 0)
+            self.assertEqual(dp.per_km(), 5_000)
             self.assertEqual(uzpost.buyer_fee(THREE_KG), 25_000 + 2 * 4_000)
 
     def test_region_price(self):
@@ -74,19 +82,21 @@ class SettingsTest(unittest.TestCase):
 class AksiyaTest(unittest.TestCase):
     def test_active_aksiya_overrides_and_expires(self):
         from handlers.cart import delivery_fee_for
+        import district_fees
         plan = [aksiya({"courier_fee": 0, "regions": {"khorezm": 15_000}})]
-        with state(base={"courier_fee": 20_000}, plan=plan):
-            self.assertEqual(delivery_fee_for("self", 100_000), 0)
+        with state(plan=plan):
+            self.assertEqual(delivery_fee_for("self", 100_000, lat=CHILONZOR[0], lng=CHILONZOR[1]), 0)
             self.assertEqual(uzpost.buyer_fee(ONE_KG, far=True, region="khorezm"), 15_000)
             self.assertEqual(dp.effective()["aksiya"], ["Test aksiya"])
+            self.assertIn("Aksiya", dp.courier_note(*CHILONZOR))                    # ob-havo sababi emas
             later = TODAY + timedelta(days=3)
-            self.assertEqual(dp.courier_fee(later), 20_000)                        # tugadi — doimiysi
+            self.assertEqual(dp.courier_base(*CHILONZOR, today=later), district_fees.base_fee(*CHILONZOR))   # tugadi
             self.assertEqual(dp.uzpost_first("khorezm", True, later), 30_000)
 
     def test_future_aksiya_not_yet(self):
         plan = [aksiya({"courier_fee": 0}, start=TODAY + timedelta(days=1))]
         with state(plan=plan):
-            self.assertEqual(dp.courier_fee(), 25_000)
+            self.assertIsNone(dp.courier_override())
 
     def test_aksiya_general_post_price_beats_permanent_region(self):
         plan = [aksiya({"uzpost_first_kg": 18_000})]
@@ -104,7 +114,8 @@ class AksiyaTest(unittest.TestCase):
 class CleanTest(unittest.TestCase):
     def test_clean(self):
         self.assertEqual(dp.clean({"courier_fee": "20 000", "regions": {"samarkand": "15000", "bukhara": ""}}),
-                         {"courier_fee": 20_000, "regions": {"samarkand": 15_000}})
+                         {"courier_fee": 20_000, "regions": {"samarkand": 15_000}})          # aksiya uchun
+        self.assertNotIn("courier_fee", dp.clean({"courier_fee": "20 000"}, partial=False))   # doimiysi — tumanlarda
         full = dp.clean({}, partial=False)
         self.assertEqual({k: full[k] for k in dp.DEFAULTS}, dp.DEFAULTS)
         for bad in ({"courier_fee": "abc"}, {"courier_fee": -1}, {"courier_fee": 2_000_000}, {"regions": {"mars": 1}}):
@@ -120,20 +131,24 @@ class CleanTest(unittest.TestCase):
             promo_plan.validate({"name": "x", "start": TODAY.isoformat(), "pct": ""}, TODAY)
 
     def test_diff_text(self):
-        t = dp.diff_text({**dp.DEFAULTS, "regions": {}}, {**dp.DEFAULTS, "courier_fee": 0, "regions": {"samarkand": 20_000}})
-        self.assertIn("25 000 → <b>bepul</b>", t)
+        t = dp.diff_text({**dp.DEFAULTS, "regions": {}}, {**dp.DEFAULTS, "courier_per_km": 0, "regions": {"samarkand": 20_000}})
+        self.assertIn("3 000 → <b>bepul</b>", t)
         self.assertIn("Samarqand", t)
 
 
 class TextsTest(unittest.TestCase):
     def test_terms_show_current_prices_in_every_language(self):
         from locales import get_text
-        with state(base={"courier_fee": 20_000, "free_from": 600_000}):
+        with state(base={"free_from": 600_000, "uzpost_first_kg": 22_000}):
             for lang in ("uz", "uz_cyr", "ru"):
-                t = get_text("delivery_terms", lang, support_username="ketoshop", **dp.terms_kwargs())
+                t = get_text("delivery_terms", lang, support_username="ketoshop", **dp.terms_kwargs(lang))
                 self.assertNotIn("{", t, lang)
-                self.assertIn("20 000", t, lang)
+                self.assertIn("22 000", t, lang)
                 self.assertIn("600 000", t, lang)
+        with state(plan=[aksiya({"courier_fee": 15_000})]):
+            t = get_text("delivery_terms", "uz", support_username="ketoshop", **dp.terms_kwargs("uz"))
+            self.assertIn("15 000", t)
+            self.assertIn("hamma tumanlarga", t)
 
 
 class WiringTest(unittest.TestCase):
@@ -148,7 +163,7 @@ class WiringTest(unittest.TestCase):
         self.assertIn("/api/delivery/prices", html)
         self.assertNotIn("const SELF_DELIVERY_FEE", html)
         cart = read("handlers/cart.py")
-        self.assertIn("delivery_prices.courier_fee()", cart)
+        self.assertIn("delivery_prices.courier_base(lat, lng, address)", cart)
         self.assertIn("region=data.get(\"uzpost_region\")", cart)
 
 

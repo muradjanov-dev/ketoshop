@@ -12038,16 +12038,16 @@ function isInTashkent(lat, lng) {
   return lat >= 41.10 && lat <= 41.50 && lng >= 69.04 && lng <= 69.51;
 }
 
-// Ketoshop kuryeri narxi va «bepul yetkazish» chegarasi — server delivery_prices.py dan (admin o'zgartiradi,
-// aksiya vaqtida boshqacha bo'lishi mumkin): /api/delivery/prices va /api/courier/quote. Bu qiymatlar faqat
-// javob kelguncha; buyurtma narxini server baribir o'zi hisoblaydi.
-let SELF_DELIVERY_FEE = 25000;
+// Ketoshop kuryeri: asosiy narx tumanga qarab (district_fees.py, egasi 2026-12-12) yoki aksiya narxi
+// (delivery_prices.py) — /api/courier/quote `base`; «bepul yetkazish» chegarasi /api/delivery/prices va quote dan
+// (admin o'zgartiradi). Bu qiymatlar faqat javob kelguncha; buyurtma narxini server baribir o'zi hisoblaydi.
+let SELF_DELIVERY_FEE = 35000;
 let FREE_DELIVERY_FROM = 800000;
 (async function loadDeliveryPrices() {
   try {
     const p = await api('/api/delivery/prices');
-    if (p && isFinite(p.courier_fee)) SELF_DELIVERY_FEE = +p.courier_fee;
     if (p && isFinite(p.free_from)) FREE_DELIVERY_FROM = +p.free_from;
+    if (p && p.courier_override != null && isFinite(p.courier_override)) SELF_DELIVERY_FEE = +p.courier_override;
   } catch (e) { /* standart qiymatlar qoladi */ }
 })();
 // Shahardan tashqarida har km uchun qo'shimcha (egasi, 2026-11-26) — /api/courier/quote.
@@ -12064,7 +12064,7 @@ function deliveryFee(method) {
   if (method !== 'self') return 0;
   if (courierQuote && courierQuote.joined) return 0;   // oldingi buyurtma bilan birga yetkaziladi
   const extra = courierQuote ? (courierQuote.extra || 0) : 0;
-  const base = courierQuote && isFinite(courierQuote.base) ? +courierQuote.base : SELF_DELIVERY_FEE;
+  const base = courierQuote && courierQuote.base != null ? +courierQuote.base : SELF_DELIVERY_FEE;
   const freeFrom = courierQuote && isFinite(courierQuote.free_from) ? +courierQuote.free_from : FREE_DELIVERY_FROM;
   return (cartData.total >= freeFrom ? 0 : base) + extra;
 }
@@ -12195,6 +12195,11 @@ function refreshCheckoutTotal() {
   }
   if (fee > 0) {
     html += '<div class="ct-line"><span>' + t.deliveryFeeLabel + '</span><span>' + formatPrice(fee) + ' UZS</span></div>';
+    if (method === 'self' && courierQuote && courierQuote.reason) {
+      // «📍 Chilonzor tumani · 🌨⛽ Narx ob-havo va yoqilg'i narxi sababli» (district_fees.py)
+      html += '<div class="ct-line"><span>' + (courierQuote.district ? '📍 ' + escapeHtml(courierQuote.district) + ' · ' : '')
+        + escapeHtml(courierQuote.reason) + '</span></div>';
+    }
     if (method === 'self' && courierQuote && courierQuote.km > 0) {
       html += '<div class="ct-line"><span>' + t.courierKmLine.replace('{km}', courierQuote.km)
         .replace('{extra}', formatPrice(courierQuote.extra)).replace('{per}', formatPrice(courierQuote.per_km)) + '</span></div>';

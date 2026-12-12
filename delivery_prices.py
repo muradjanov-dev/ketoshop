@@ -3,7 +3,9 @@
 mumkin, … adminlar o'zlari o'zgartira oladigan qilib qo'y»; tanlovi: doimiy narxlar + har aksiyaga vaqtinchalik).
 
 Xaridor to'laydigan yetkazish narxi faqat shu yerdan o'qiladi (bot savati, sayt, qo'lda buyurtma, AI matnlari,
-shartlar matni). Uch qatlam, ustmaust:
+shartlar matni). Kuryerning DOIMIY asosiy narxi — tuman bo'yicha district_fees.py da (#433, 12.12; o'z admin tahriri
+bilan) — bu yerda takrorlanmaydi; bu yerda faqat aksiya davomidagi kuryer narxi (hamma tumanlarga) ustidan yoziladi.
+Uch qatlam, ustmaust:
 
   1. DEFAULTS — 11.12 gacha kodda turgan narxlar (baza ishlamasa ham shular — checkout to'xtamaydi);
   2. admin sozlamasi (delivery_settings, id=1) — doimiy narxlar va viloyat bo'yicha pochta narxi;
@@ -26,7 +28,6 @@ from datetime import date, datetime, timedelta, timezone
 logger = logging.getLogger(__name__)
 
 DEFAULTS = {
-    "courier_fee": 25_000,          # Ketoshop kuryeri, Toshkent shahri ichida
     "courier_per_km": 3_000,        # shahar chegarasidan tashqarida har boshlangan km
     "free_from": 800_000,           # mahsulotlar shu summadan — kuryerning asosiy haqi bepul
     "uzpost_first_kg": 25_000,      # pochta: birinchi kg (oddiy viloyatlar)
@@ -35,12 +36,14 @@ DEFAULTS = {
     "uzpost_next_kg_far": 7_000,
 }
 LABELS = {
-    "courier_fee": "Kuryer (Toshkent shahri ichida)", "courier_per_km": "Kuryer: shahardan tashqarida har km",
+    "courier_per_km": "Kuryer: shahardan tashqarida har km",
     "free_from": "Bepul kuryer — mahsulotlar summasi shundan", "uzpost_first_kg": "Pochta: birinchi kg",
     "uzpost_first_kg_far": "Pochta: birinchi kg (havo viloyatlari)", "uzpost_next_kg": "Pochta: har keyingi kg",
     "uzpost_next_kg_far": "Pochta: har keyingi kg (havo viloyatlari)",
 }
 LIMITS = {"free_from": 100_000_000}
+# Faqat aksiyada: kuryer narxi hamma tumanlarga (doimiysi — district_fees.py, tuman bo'yicha).
+AKSIYA_ONLY = {"courier_fee": "Kuryer (hamma tumanlar, aksiya davomida)"}
 MAX_PRICE = 1_000_000
 REFRESH_SECONDS = 300
 
@@ -58,12 +61,16 @@ def _region_keys() -> set[str]:
     return {r[0] for r in regions.REGIONS}
 
 
+def _label(k: str) -> str:
+    return LABELS.get(k) or AKSIYA_ONLY.get(k) or k
+
+
 def clean(values: dict | None, partial: bool = True) -> dict:
     """Paneldan kelgan narxlar → toza butun sonlar. partial — faqat berilganlari (aksiya uchun; bo'sh = o'zgarmaydi).
     {"regions": {kalit: birinchi kg}} ham qabul qilinadi. Xato bo'lsa ValueError (o'zbekcha)."""
     values = values or {}
     out: dict = {}
-    for k in DEFAULTS:
+    for k in ([*DEFAULTS, *AKSIYA_ONLY] if partial else DEFAULTS):
         v = values.get(k)
         if v is None or (isinstance(v, str) and not v.strip()):
             if not partial:
@@ -72,9 +79,9 @@ def clean(values: dict | None, partial: bool = True) -> dict:
         try:
             n = int(round(float(str(v).replace(" ", "").replace(",", "."))))
         except ValueError:
-            raise ValueError(f"«{LABELS[k]}»: son yozing") from None
+            raise ValueError(f"«{_label(k)}»: son yozing") from None
         if not 0 <= n <= LIMITS.get(k, MAX_PRICE):
-            raise ValueError(f"«{LABELS[k]}»: 0 dan {LIMITS.get(k, MAX_PRICE):,} gacha".replace(",", " "))
+            raise ValueError(f"«{_label(k)}»: 0 dan {LIMITS.get(k, MAX_PRICE):,} gacha".replace(",", " "))
         out[k] = n
     regs = {}
     keys = _region_keys()
@@ -111,7 +118,7 @@ def effective(today: date | None = None) -> dict:
     names = []
     for e in _active(today):
         d = e["delivery"]
-        out.update({k: v for k, v in d.items() if k in DEFAULTS})
+        out.update({k: v for k, v in d.items() if k in DEFAULTS or k in AKSIYA_ONLY})
         promo_regions.update(d.get("regions") or {})
         names.append(e["name"])
     out["regions"] = dict(_state["regions"])
@@ -121,8 +128,38 @@ def effective(today: date | None = None) -> dict:
     return out
 
 
+def courier_override(today: date | None = None) -> int | None:
+    """Faol aksiyada kuryer narxi (hamma tumanlarga) yoki None."""
+    v = effective(today).get("courier_fee")
+    return None if v is None else int(v)
+
+
+def courier_base(lat=None, lng=None, address: str | None = None, today: date | None = None) -> int:
+    """Kuryerning asosiy narxi shu manzil uchun: aksiya bo'lsa — aksiya narxi, aks holda tuman narxi (district_fees)."""
+    v = courier_override(today)
+    if v is not None:
+        return v
+    import district_fees
+    return district_fees.base_fee(lat, lng, address)
+
+
 def courier_fee(today: date | None = None) -> int:
-    return int(effective(today)["courier_fee"])
+    """Manzilsiz joylar uchun (matnlar, standart qiymat): aksiya narxi yoki eng arzon tuman narxi."""
+    v = courier_override(today)
+    if v is not None:
+        return v
+    import district_fees
+    return district_fees.min_fee()
+
+
+def courier_note(lat=None, lng=None, address: str | None = None, lang: str = "uz", today: date | None = None) -> str:
+    """Kuryer narxi satri ostidagi izoh: aksiya bo'lsa — aksiya nomi (ob-havo sababi emas), aks holda tuman izohi."""
+    e = effective(today)
+    if e.get("courier_fee") is not None and e["aksiya"]:
+        names = ", ".join(e["aksiya"])
+        return {"ru": f"🎉 Акция: {names}", "uz_cyr": f"🎉 Акция: {names}"}.get(lang, f"🎉 Aksiya: {names}")
+    import district_fees
+    return district_fees.note_text(lat, lng, address, lang)
 
 
 def per_km(today: date | None = None) -> int:
@@ -150,10 +187,37 @@ def uzpost_next(far: bool = False, today: date | None = None) -> int:
     return int(effective(today)["uzpost_next_kg_far" if far else "uzpost_next_kg"])
 
 
-def terms_kwargs(today: date | None = None) -> dict:
+def courier_reason(lang: str = "uz", today: date | None = None) -> str:
+    """Sayt kuryer narxi yonidagi sabab: aksiya bo'lsa — aksiya nomi, aks holda tuman sababi (ob-havo, yoqilg'i)."""
+    e = effective(today)
+    if e.get("courier_fee") is not None and e["aksiya"]:
+        names = ", ".join(e["aksiya"])
+        return {"ru": f"🎉 Акция: {names}", "uz_cyr": f"🎉 Акция: {names}"}.get(lang, f"🎉 Aksiya: {names}")
+    import district_fees
+    return district_fees.reason_text(lang)
+
+
+def courier_terms(lang: str = "uz", today: date | None = None) -> str:
+    """Shartlar matnidagi kuryer narxlari: aksiyada — bitta aksiya narxi, aks holda tuman jadvali (district_fees)."""
+    v = courier_override(today)
+    if v is None:
+        import district_fees
+        return district_fees.terms_text(lang)
+    som = f"{int(v):,}".replace(",", " ") if v else None
+    names = ", ".join(effective(today)["aksiya"])
+    if lang == "ru":
+        return f"   – 🎉 Акция «{names}»: <b>{som + ' сум' if som else 'бесплатно'}</b> — во все районы\n"
+    text = f"   – 🎉 «{names}» aksiyasi: <b>{som + ' so' + chr(39) + 'm' if som else 'bepul'}</b> — hamma tumanlarga\n"
+    if lang == "uz_cyr":
+        from translit import lat_to_cyr
+        text = lat_to_cyr(text)
+    return text
+
+
+def terms_kwargs(lang: str = "uz", today: date | None = None) -> dict:
     """«Yetkazib berish shartlari» matni (locales delivery_terms) uchun bugungi narxlar, «25 000» ko'rinishida."""
     som = lambda n: f"{int(n):,}".replace(",", " ")  # noqa: E731
-    return {"courier_fee": som(courier_fee(today)), "free_from": som(free_from(today)),
+    return {"courier_fees": courier_terms(lang, today), "free_from": som(free_from(today)),
             "first_kg": som(uzpost_first(today=today)), "next_kg": som(uzpost_next(today=today)),
             "first_far": som(uzpost_first(far=True, today=today)), "next_far": som(uzpost_next(far=True, today=today))}
 
@@ -175,8 +239,8 @@ def diff_text(before: dict, after: dict) -> str:
 def for_client(today: date | None = None) -> dict:
     """Sayt va panel uchun: bugungi narxlar (JSON)."""
     e = effective(today)
-    return {**{k: e[k] for k in DEFAULTS}, "regions": e["regions"], "promo_regions": e["promo_regions"],
-            "aksiya": e["aksiya"]}
+    return {**{k: e[k] for k in DEFAULTS}, "courier_fee": courier_fee(today), "courier_override": e.get("courier_fee"),
+            "regions": e["regions"], "promo_regions": e["promo_regions"], "aksiya": e["aksiya"]}
 
 
 # ───────────────────────── baza ─────────────────────────

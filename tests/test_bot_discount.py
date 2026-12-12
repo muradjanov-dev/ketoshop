@@ -268,7 +268,7 @@ class CheckoutSummaryTest(unittest.TestCase):
         text, total, items, _ = self.summary(BUYER, [self.row(100000, 2)])
         self.assertEqual(items[0]["price"], 90000)
         self.assertEqual(items[0]["original_price"], 100000)
-        self.assertEqual(total, 180000 + 25000)            # + courier under 800 000
+        self.assertEqual(total, 180000 + 30000)            # + courier under 800 000 (address: Chilonzor)
         self.assertIn("−20 000 so'm", text)
         self.assertIn("🎁-10%", text)
 
@@ -280,7 +280,7 @@ class CheckoutSummaryTest(unittest.TestCase):
     def test_admin_order_is_full_price(self):
         _, total, items, _ = self.summary(next(iter(ADMIN_IDS)), [self.row(100000, 2)])
         self.assertEqual(items[0]["price"], 100000)
-        self.assertEqual(total, 200000 + 25000)
+        self.assertEqual(total, 200000 + 30000)
 
 
 class CampaignScheduleTest(unittest.TestCase):

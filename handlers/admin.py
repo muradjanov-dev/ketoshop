@@ -3567,13 +3567,14 @@ async def manual_delivery(callback: CallbackQuery, state: FSMContext):
 
 def _manual_courier(data: dict) -> int:
     """The buyer's Ketoshop-courier fee for a manual order (2026-11-27): the
-    bot's rule (handlers.cart.delivery_fee_for) — 25 000 in the city, free
-    from 800 000, plus 3 000 a km past the city line from the location."""
+    bot's rule (handlers.cart.delivery_fee_for) — the district's fee
+    (district_fees.py), free from 800 000, plus 3 000 a km past the city line."""
     if data.get("delivery") != "self":
         return 0
     from handlers.cart import delivery_fee_for
     return delivery_fee_for("self", _items_total(data.get("items") or []),
-                            lat=data.get("latitude"), lng=data.get("longitude"))
+                            lat=data.get("latitude"), lng=data.get("longitude"),
+                            address=data.get("address"))
 
 
 def _manual_fee(data: dict) -> int:
@@ -3606,6 +3607,9 @@ async def _show_manual_confirm(target, state: FSMContext, lang: str) -> None:
         base = courier - courier_zone.extra_fee(lat, lng)
         line = courier_zone.breakdown_text(base, lat, lng, lang) or get_text(
             "manual_courier_line", lang, fee=_fmt_price(courier))
+        if courier:
+            import district_fees
+            line += "\n" + __import__("delivery_prices").courier_note(lat, lng, data.get("address"), lang)
         if lat is None:
             line += "\n" + get_text("manual_courier_no_location", lang)
         elif not courier_zone.courier_ok(lat, lng):
