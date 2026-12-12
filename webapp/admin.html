@@ -160,6 +160,9 @@
   .b-row{display:grid;grid-template-columns:1fr 84px 34px;gap:8px;align-items:center}
   .b-row .del{border:none;background:var(--red-wash);color:var(--red);border-radius:9px;height:34px;font-weight:800}
   .promo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
+  .dp-card{margin-top:24px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+  .dp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+  .dp-f{display:flex;flex-direction:column;gap:4px;font-size:13px}.dp-f input{width:100%;box-sizing:border-box}
   .promo-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;display:flex;flex-direction:column;gap:10px}
   .promo-card.live{border-color:var(--green);box-shadow:0 0 0 2px var(--green-wash),var(--shadow)}
   .promo-card h4{font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1539,6 +1542,39 @@ body.kuryer-mode .kb-admin-only{display:none!important}
     <div class="empty" id="promoEmpty" style="display:none">
       Hozircha aksiya yo'q. "＋ Yangi aksiya" bosing — nom, davomiylik (kun), shartlar yozing va
       qaysi mahsulotga qaysi bonus berilishini belgilang (masalan: 1 kg bodom uniga 100 gr eritritol).
+    </div>
+    <div class="dp-card" id="gsCard">
+      <h3 style="margin:0 0 6px">🎁 Sovg'a kampaniyasi</h3>
+      <p class="hint" style="margin:0 0 10px">Botdan yoki saytdan berilgan, minimal summadan oshgan har bir buyurtmaga sovg'a o'zi qo'shiladi (savatda, kartochkada, AI javobida ko'rinadi). Bu yerda o'zgartirsangiz — <b>darhol</b> yangi buyurtmalarga; berilganlari o'zgarmaydi.</p>
+      <div id="gsStatus" class="hint" style="margin:0 0 10px"></div>
+      <div class="dp-grid">
+        <label class="dp-f"><span>Holat</span><select id="gsEnabled"><option value="1">✅ Yoqilgan</option><option value="0">⏸ O'chirilgan</option></select></label>
+        <label class="dp-f" style="grid-column:span 2"><span>Sovg'a qaysi mahsulotdan</span><select id="gsProduct"></select></label>
+        <label class="dp-f"><span>Ombordan ayiriladi (mahsulot birligida)</span><input id="gsKg" type="number" min="0.01" step="0.01"><small class="hint">1000g/kg li mahsulotdan 100 g → 0,1; dona mahsulot → 1</small></label>
+        <label class="dp-f"><span>Nomi (o'zbekcha)</span><input id="gsNameUz" maxlength="60"></label>
+        <label class="dp-f"><span>Nomi (ruscha)</span><input id="gsNameRu" maxlength="60"></label>
+        <label class="dp-f"><span>Ko'rinadigan qiymati, so'm</span><input id="gsValue" type="number" min="0" step="1000"><small class="hint">«<s>25 000</s> → bepul» uchun</small></label>
+        <label class="dp-f"><span>Minimal buyurtma summasi, so'm</span><input id="gsMin" type="number" min="0" step="10000"><small class="hint">0 — har qanday buyurtmaga</small></label>
+        <label class="dp-f"><span>Tugash sanasi</span><input id="gsEnds" type="date"></label>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-p" id="gsSave" type="button">Saqlash</button><span id="gsMsg" class="hint"></span>
+      </div>
+    </div>
+    <div class="dp-card" id="dpCard">
+      <h3 style="margin:0 0 6px">🚚 Yetkazish narxlari</h3>
+      <p class="hint" style="margin:0 0 10px">Xaridor to'laydigan narxlar. Saqlangach <b>darhol</b> bot, sayt, qo'lda buyurtma va AI sotuvchida amalda; o'zgarish hamma adminlarga xabar bo'lib boradi.
+        <b>Aksiya davomidagi vaqtinchalik narx</b> «🔮 Prognoz» → «📅 Rejadagi aksiyalar»da aksiyaga qo'shiladi — aksiya kunlari o'sha narx, tugagach o'z-o'zidan shu doimiy narx.</p>
+      <div id="dpToday" class="hint" style="margin:0 0 10px"></div>
+      <div class="dp-grid" id="dpFields"></div>
+      <h4 style="margin:14px 0 6px">📮 Pochta — viloyat bo'yicha birinchi kg</h4>
+      <p class="hint" style="margin:0 0 8px">Bo'sh qoldirilsa — yuqoridagi umumiy narx (havo viloyatlari — Qoraqalpog'iston, Xorazm, Surxondaryo — o'zining). 0 — bepul.</p>
+      <div class="dp-grid" id="dpRegions"></div>
+      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-p" id="dpSave" type="button">Saqlash</button>
+        <button class="btn btn-o" id="dpReset" type="button">Standart narxlarga qaytarish</button>
+        <span id="dpMsg" class="hint"></span>
+      </div>
     </div>
   </section>
 
@@ -3014,7 +3050,7 @@ function switchView(v){
   if(v==='order-costs')$('#orderCostId').focus();
   if(v==='products')loadProducts();
   if(v==='sets')loadSets();
-  if(v==='promos')loadPromos();
+  if(v==='promos'){loadPromos();loadDeliveryPrices();loadGiftSettings();}
   if(v==='keto')loadKeto();
   if(v==='bloggers')loadBloggers();
   if(v==='reklama')loadAds();
@@ -3464,6 +3500,70 @@ window.deleteSet=async id=>{if(!confirm("To'plam butunlay o'chirilsinmi?"))retur
 const BONUS_UNITS=['gr','kg','ml','litr','dona','banka'];
 
 async function loadPromos(){const d=await api('/admin/api/promos');PROMOS=d.promos||[];renderPromos();}
+/* 🚚 Yetkazish narxlari (delivery_prices.py): doimiy narxlar + viloyat bo'yicha pochta. */
+let DP=null;
+const dpSom=v=>(v==null||v==='')?'':Number(v).toLocaleString('ru-RU').replace(/\u00a0/g,' ');
+async function loadDeliveryPrices(){
+  try{DP=await api('/admin/api/delivery-prices');renderDeliveryPrices();}
+  catch(e){$('#dpMsg').textContent='⚠️ '+(e.message||e);}
+}
+function renderDeliveryPrices(){
+  if(!DP)return;
+  const s=DP.saved,eff=DP.effective,far=new Set(DP.far_regions||[]);
+  $('#dpFields').innerHTML=Object.keys(DP.defaults).map(k=>`<label class="dp-f"><span>${esc(DP.labels[k])}</span>
+    <input type="number" min="0" step="500" data-dp="${k}" value="${s[k]}"><small class="hint">standart: ${dpSom(DP.defaults[k])}</small></label>`).join('');
+  $('#dpRegions').innerHTML=(DP.region_names||[]).map(r=>`<label class="dp-f"><span>${esc(r.name)}${far.has(r.key)?' ✈️':''}</span>
+    <input type="number" min="0" step="500" data-dpr="${r.key}" value="${DP.regions[r.key]!=null?DP.regions[r.key]:''}"
+      placeholder="${dpSom(far.has(r.key)?s.uzpost_first_kg_far:s.uzpost_first_kg)}"></label>`).join('');
+  const ak=(eff.aksiya||[]);
+  $('#dpToday').innerHTML=ak.length
+    ?`🎉 Bugun aksiya narxlari amalda: <b>${ak.map(esc).join(', ')}</b> — kuryer ${dpSom(eff.courier_fee)} so'm, ${dpSom(eff.free_from)} so'mdan bepul, pochta birinchi kg ${dpSom(eff.uzpost_first_kg)} (havo ${dpSom(eff.uzpost_first_kg_far)}).`
+    :`Bugun: kuryer ${dpSom(eff.courier_fee)} so'm, ${dpSom(eff.free_from)} so'mdan bepul, pochta birinchi kg ${dpSom(eff.uzpost_first_kg)} (havo ${dpSom(eff.uzpost_first_kg_far)}).${DP.updated_at?' Oxirgi o\'zgarish: '+esc(String(DP.updated_at).slice(0,16).replace('T',' '))+' (UTC).':''}`;
+}
+/* 🎁 Sovg'a kampaniyasi sozlamalari (gift_campaign.py). */
+let GS=null;
+async function loadGiftSettings(){
+  try{GS=await api('/admin/api/gift-settings');renderGiftSettings();}
+  catch(e){$('#gsMsg').textContent='⚠️ '+(e.message||e);}
+}
+function renderGiftSettings(){
+  if(!GS)return;
+  const s=GS.settings,p=GS.product;
+  $('#gsEnabled').value=s.enabled?'1':'0';
+  const opts=(typeof PRODUCTS!=='undefined'?PRODUCTS:[]).filter(x=>x.is_active).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  $('#gsProduct').innerHTML=`<option value="">— standart (Steviya 1000g) —</option>`+opts.map(x=>`<option value="${x.id}" ${String(s.product_id||'')===String(x.id)?'selected':''}>${esc(x.name)} (qoldiq ${+x.quantity} ${esc(x.unit||'')})</option>`).join('');
+  $('#gsKg').value=s.kg;$('#gsNameUz').value=s.name_uz;$('#gsNameRu').value=s.name_ru;$('#gsValue').value=s.value;$('#gsMin').value=s.min_order;
+  $('#gsEnds').value=GS.ends_on||'';
+  $('#gsStatus').innerHTML=(GS.active?'🟢 Hozir ishlayapti':'⚪ Hozir ishlamayapti')
+    +(p?` · sovg'a: <b>${esc(p.name)}</b>, omborda ${+p.quantity} ${esc(p.unit||'')}${p.in_stock?'':' — <b>yetarli emas</b>'}`:' · <b>sovg\'a mahsuloti topilmadi</b>')
+    +(GS.ends_on?` · ${esc(GS.ends_on.split('-').reverse().join('.'))} gacha`:'');
+}
+document.addEventListener('click',async e=>{
+  if(e.target.id!=='gsSave')return;
+  const b=e.target;b.disabled=true;$('#gsMsg').textContent='';
+  try{
+    GS=await api('/admin/api/gift-settings',{method:'POST',body:JSON.stringify({enabled:$('#gsEnabled').value==='1',product_id:$('#gsProduct').value||null,
+      kg:$('#gsKg').value,name_uz:$('#gsNameUz').value,name_ru:$('#gsNameRu').value,value:$('#gsValue').value,min_order:$('#gsMin').value,ends_on:$('#gsEnds').value||null})});
+    renderGiftSettings();toast("✅ Sovg'a sozlamalari saqlandi");
+  }catch(err){$('#gsMsg').textContent='⚠️ '+(err.message||err);}
+  b.disabled=false;
+});
+async function saveDeliveryPrices(body){
+  const b=$('#dpSave');b.disabled=true;$('#dpMsg').textContent='';
+  try{const r=await api('/admin/api/delivery-prices',{method:'POST',body:JSON.stringify(body)});DP=r;renderDeliveryPrices();toast('✅ Yetkazish narxlari saqlandi');}
+  catch(e){$('#dpMsg').textContent='⚠️ '+(e.message||e);}
+  b.disabled=false;
+}
+document.addEventListener('click',e=>{
+  if(e.target.id==='dpSave'){
+    const body={regions:{}};
+    document.querySelectorAll('[data-dp]').forEach(i=>body[i.dataset.dp]=i.value);
+    document.querySelectorAll('[data-dpr]').forEach(i=>{if(i.value.trim()!=='')body.regions[i.dataset.dpr]=i.value;});
+    saveDeliveryPrices(body);
+  }else if(e.target.id==='dpReset'&&DP){
+    if(confirm("Hamma yetkazish narxlari standartga qaytsinmi? Viloyat narxlari ham o'chadi."))saveDeliveryPrices({...DP.defaults,regions:{}});
+  }
+});
 
 function promoDaysLeft(p){
   if(!p.ends_at)return 0;

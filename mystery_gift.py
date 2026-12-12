@@ -92,5 +92,5 @@ def order_admin_note(order: dict, lang: str = "uz") -> str:
 def free_delivery_card_line(lang: str) -> str:
     """The other standing promise, shown right under this one wherever the
     shop advertises both."""
-    from config import FREE_DELIVERY_FROM
-    return get_text("free_delivery_card_line", lang, amount=_som(FREE_DELIVERY_FROM))
+    import delivery_prices
+    return get_text("free_delivery_card_line", lang, amount=_som(delivery_prices.free_from()))

@@ -159,6 +159,10 @@ async def main():
     except Exception:
         logger.exception("stock_units migration failed")
         stock_kg_migrated = []
+    # 🚚 Yetkazish narxlari (delivery_prices.py): admin sozlamasi + faol aksiya — checkout'dan oldin xotiraga.
+    import delivery_prices
+    await delivery_prices.refresh()
+    asyncio.create_task(delivery_prices.scheduler_loop())
     logger.info("Database initialized")
 
     # Categories used to be a hardcoded list (locales.py); now admins can add

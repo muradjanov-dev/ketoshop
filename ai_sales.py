@@ -1281,19 +1281,40 @@ def _keto_knowledge() -> str:
 
 import courier_zone                          # noqa: E402 — kuryer narxi shahar chegarasiga qarab
 import ai_leak                               # noqa: E402 — ichki ma'lumot filtri (2026-11-27)
-from handlers.cart import SELF_DELIVERY_FEE as SELF_DELIVERY_FEE_   # noqa: E402
+
+
+def _delivery_extra_lines() -> str:
+    """Viloyat bo'yicha pochta narxi va faol aksiya (delivery_prices.py) — bo'lsa, qo'shimcha qatorlar."""
+    import delivery_prices
+    import regions
+    e = delivery_prices.effective()
+    out = []
+    names = {r[0]: r[1] for r in regions.REGIONS}
+    regs = {**e["regions"], **e["promo_regions"]}
+    if regs:
+        out.append("- POCHTA, VILOYAT BO'YICHA BIRINCHI KG (shu viloyatga aynan shu narx, yuqoridagi umumiy narx o'rniga): "
+                   + ", ".join(f"{names.get(k, k)} — {_fmt(v)} so'm" if v else f"{names.get(k, k)} — BEPUL"
+                               for k, v in sorted(regs.items())) + ".\n")
+    if e["aksiya"]:
+        out.append(f"- HOZIR AKSIYA: {', '.join(e['aksiya'])} — yuqoridagi yetkazish narxlari aksiya narxlari "
+                   "(aksiya tugagach odatdagi narxga qaytadi). Mijozga aksiya narxini ayt.\n")
+    return "".join(out)
 
 
 def _shop_knowledge() -> str:
-    """Yetkazish va to'lov shartlari — checkout bilan bir xil manbadan
-    (config.FREE_DELIVERY_FROM, handlers/cart.SELF_DELIVERY_FEE)."""
-    from handlers.cart import SELF_DELIVERY_FEE
-    first_kg, first_far = uzpost.BUYER_FIRST_KG, uzpost.BUYER_FIRST_KG_FAR    # mijoz to'laydigan (2026-12-05)
+    """Yetkazish va to'lov shartlari — checkout bilan bir xil manba (delivery_prices.py: admin sozlamasi va
+    faol aksiya; 2026-12-11 gacha config.FREE_DELIVERY_FROM va handlers/cart.SELF_DELIVERY_FEE)."""
+    import delivery_prices
+    SELF_DELIVERY_FEE = delivery_prices.courier_fee()
+    FREE_DELIVERY_FROM = delivery_prices.free_from()
+    PER_KM = delivery_prices.per_km()
+    first_kg, first_far = delivery_prices.uzpost_first(), delivery_prices.uzpost_first(far=True)
+    next_kg, next_far = delivery_prices.uzpost_next(), delivery_prices.uzpost_next(far=True)
     return (
         "YETKAZISH VA TO'LOV (do'kon qoidalari — boshqacha va'da berma)\n"
         f"- Ketoshop kuryeri: Toshkent SHAHRI ichida {_fmt(SELF_DELIVERY_FEE)} so'm; shahar chegarasidan "
         f"tashqarida (viloyatga {courier_zone.MAX_KM_OUTSIDE} km gacha) — {_fmt(SELF_DELIVERY_FEE)} + har km "
-        f"uchun {_fmt(courier_zone.PER_KM)} so'm (masalan 5 km — {_fmt(SELF_DELIVERY_FEE + 5 * courier_zone.PER_KM)}). "
+        f"uchun {_fmt(PER_KM)} so'm (masalan 5 km — {_fmt(SELF_DELIVERY_FEE + 5 * PER_KM)}). "
         "Aniq narx lokatsiya kelgach hisoblanadi — tizim xabarida yozilgan bo'ladi, mijozga OLDINDAN ayt. "
         f"Mahsulotlar {_fmt(FREE_DELIVERY_FROM)} so'mdan oshsa — asosiy {_fmt(SELF_DELIVERY_FEE)} bepul "
         "(km haqi qoladi). 24 soat ichida yetkaziladi. "
@@ -1314,9 +1335,9 @@ def _shop_knowledge() -> str:
         "pochta hamma joyda taklif qilinadi), viloyat uchun birinchi taklif: posilka "
         "mijozga eng yaqin pochta bo'limiga odatda 1 ish kunida yetib boradi, olishda pasport "
         "yoki ID karta kerak. Yetkazish narxini buyurtma summasiga qo'shamiz, og'irlikka qarab "
-        f"taxminan: posilka 1 kg gacha ~{_fmt(first_kg)} so'm, har keyingi kg +{_fmt(uzpost.NEXT_KG)} "
+        f"taxminan: posilka 1 kg gacha ~{_fmt(first_kg)} so'm, har keyingi kg +{_fmt(next_kg)} "
         f"so'm. Qoraqalpog'iston, Xorazm, Surxondaryoga posilka samolyotda boradi, shuning uchun "
-        f"birinchi kg ~{_fmt(first_far)} so'm, har keyingi kg +{_fmt(uzpost.NEXT_KG_FAR)} so'm — "
+        f"birinchi kg ~{_fmt(first_far)} so'm, har keyingi kg +{_fmt(next_far)} so'm — "
         "shu hududdagi mijozga narxni aytganda samolyotda borishini ham qisqa tushuntir. "
         "Pochta bo'limi (indeks) lokatsiya yoki yozilgan manzildan o'zi aniqlanadi. "
         "Mijoz viloyatga yetkazish narxini so'rasa: mahsulotlarni aytgan bo'lsa — hisob "
@@ -1335,7 +1356,7 @@ def _shop_knowledge() -> str:
         "- Yetkazish usullarini taklif qilganda shunday ro'yxat qil (narxlari bilan, har biri "
         "alohida qatorda):\n"
         f"  🚚 Kuryer — Toshkent shahri ichida {_fmt(SELF_DELIVERY_FEE)} so'm ({_fmt(FREE_DELIVERY_FROM)} "
-        f"so'mdan bepul), shahardan tashqarida + har km {_fmt(courier_zone.PER_KM)} so'm, 24 soat ichida\n"
+        f"so'mdan bepul), shahardan tashqarida + har km {_fmt(PER_KM)} so'm, 24 soat ichida\n"
         "  🏪 Do'kondan olib ketish — bepul\n"
         f"  📮 UzPost (har qayerga) — ~{_fmt(first_kg)} so'mdan (og'irlikka qarab), 1 ish kunida "
         "pochta bo'limiga\n"
@@ -1347,7 +1368,7 @@ def _shop_knowledge() -> str:
         "o'zgartirmay, to'liq yoz. Buni mijozning o'z "
         "yetkazish manzilini so'rash bilan adashtirma — bunda lokatsiya_tugmasi ni CHAQIRMA "
         "(u mijozning o'z manzili uchun).\n"
-    )
+    ) + _delivery_extra_lines()
 
 
 def _sales_rules() -> str:
@@ -2708,7 +2729,7 @@ async def _tool_card(message: Message, args: dict) -> str:
     if delivery == "self" and lat is not None and not in_tashkent:
         return (f"Xato: lokatsiya Toshkent shahridan {courier_zone.MAX_KM_OUTSIDE} km dan uzoqda — Ketoshop kuryeri faqat Toshkent "
                 "bo'ylab. Viloyatga UzPost (narxi bilan) yoki BTS pochtani taklif qil.")
-    post_office, far = None, False
+    post_office, far, region = None, False, None
     if delivery == uzpost.METHOD:
         # Tugmali checkout bilan bir xil (handlers/cart.process_delivery_method):
         # lokatsiyaga eng yaqin «Bir Qadam» bo'limi buyurtmaga yoziladi, narx
@@ -2719,6 +2740,7 @@ async def _tool_card(message: Message, args: dict) -> str:
         except Exception:
             logger.warning("UzPost office lookup failed for user %s", user_id, exc_info=True)
         far = uzpost.is_far(post_office["region"]) if post_office else uzpost_far_for(lat, lng, address)
+        region = uzpost.region_key(post_office["region"] if post_office else None, lat, lng, address)
 
     # Yandex va pochtada faqat karta. Aks holda mijoz aytgani, aytmagan bo'lsa —
     # kartadagi tanlovi (to'lov tugmasi) yoki naqd.
@@ -2740,7 +2762,7 @@ async def _tool_card(message: Message, args: dict) -> str:
         "address_note": note, "secondary_phone": secondary,
         "pickup": delivery == "pickup", "pickup_map_url": pickup_url,
         "post_office": post_office, "post_office_line": uzpost.office_line(post_office) or None,
-        "uzpost_far": far,
+        "uzpost_far": far, "uzpost_region": region,
         "keto_redeem": int(old.get("keto_redeem") or 0),
     })
     await state.set_state(CheckoutStates.confirming)
@@ -3090,7 +3112,7 @@ class PriceCheck:
         self.user = grounded_numbers(user_text)
         # Mahsulot qatorlaridan tashqari hamma narsa: qoidalar, setlar, aksiya, bilimlar.
         self.context = (grounded_numbers(rules, _CATALOG_LINE.sub("", catalog or ""))
-                        | {MYSTERY_GIFT_FROM, FREE_DELIVERY_FROM})
+                        | {MYSTERY_GIFT_FROM, __import__("delivery_prices").free_from()})
         self.grounded = (self.context | grounded_numbers(catalog) | self.user
                          | catalog_multiples(catalog))
         self.families = catalog_families(catalog)
@@ -5174,11 +5196,13 @@ async def on_location(message: Message, bot: Bot, state: FSMContext | None = Non
     _session(message.from_user.id)["keyboard"] = "menu"   # lokatsiya keldi — menyu qaytsin
     try:
         km = courier_zone.billable_km(lat, lng)
+        import delivery_prices
+        fee_, per_km_ = delivery_prices.courier_fee(), delivery_prices.per_km()
         if courier_zone.inside_city(lat, lng):
-            where = f"Toshkent shahri ichida — kuryer {_fmt(SELF_DELIVERY_FEE_)} so'm"
+            where = f"Toshkent shahri ichida — kuryer {_fmt(fee_)} so'm"
         elif courier_zone.courier_ok(lat, lng):
-            where = (f"Toshkent shahridan {km} km TASHQARIDA — kuryer {_fmt(SELF_DELIVERY_FEE_)} + {km} × "
-                     f"{_fmt(courier_zone.PER_KM)} = {_fmt(SELF_DELIVERY_FEE_ + km * courier_zone.PER_KM)} so'm; "
+            where = (f"Toshkent shahridan {km} km TASHQARIDA — kuryer {_fmt(fee_)} + {km} × "
+                     f"{_fmt(per_km_)} = {_fmt(fee_ + km * per_km_)} so'm; "
                      "buni mijozga OLDINDAN ayt")
         else:
             where = "Toshkentdan uzoqda (viloyat) — kuryer bormaydi, UzPost/BTS"

@@ -102,16 +102,16 @@ def default_kb() -> dict:
     """Boshlang'ich matnlar — izoh-javoblari-2026-11-09 (3-bo'lim) va do'konning
     o'z qoidalari. Manzil ai_sales'dagi bilan bir xil (egasi, 2026-11-04)."""
     from ai_sales import SHOP_HOURS, SHOP_LANDMARK, SHOP_STREET
-    from config import FREE_DELIVERY_FROM
-    from handlers.cart import SELF_DELIVERY_FEE
+    import delivery_prices
 
     def som(n):
         return f"{int(n):,}".replace(",", " ")
 
     import courier_zone
-    delivery = (f"Toshkent shahri ichida kuryer — {som(SELF_DELIVERY_FEE)} so'm, {som(FREE_DELIVERY_FROM)} "
+    delivery = (f"Toshkent shahri ichida kuryer — {som(delivery_prices.courier_fee())} so'm, "
+                f"{som(delivery_prices.free_from())} "
                 "so'mdan ortiq buyurtmaga bepul, 24 soat ichida; shahardan tashqarida — har km uchun "
-                f"+{som(courier_zone.PER_KM)} so'm (aniq narx manzil bo'yicha botda hisoblanadi); "
+                f"+{som(delivery_prices.per_km())} so'm (aniq narx manzil bo'yicha botda hisoblanadi); "
                 "shoshilinch bo'lsa Yandex Taxi orqali; "
                 "viloyatlarga pochta orqali yuboramiz; do'kondan o'zi olib ketish bepul.")
     return {

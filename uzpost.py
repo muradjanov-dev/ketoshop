@@ -169,16 +169,26 @@ def tariff(kg: float, far: bool = False) -> int:
     return FIRST_KG + (_whole_kg(kg) - 1) * (NEXT_KG_FAR if far else NEXT_KG)
 
 
-def buyer_price(kg: float, far: bool = False) -> int:
-    """What the buyer pays for a parcel of `kg` (owner, 2026-12-05): the
-    first kilogram BUYER_FIRST_KG (_FAR by air), then UzPost's own step."""
-    first = BUYER_FIRST_KG_FAR if far else BUYER_FIRST_KG
-    return first + (_whole_kg(kg) - 1) * (NEXT_KG_FAR if far else NEXT_KG)
+def buyer_price(kg: float, far: bool = False, region: str | None = None) -> int:
+    """What the buyer pays for a parcel of `kg`: the first kilogram, then the
+    step per kilogram. Since 2026-12-11 both come from delivery_prices.py —
+    admins set them, per region too (`region` — a regions.py key), and an
+    active aksiya can override them; BUYER_FIRST_KG(_FAR) / NEXT_KG(_FAR) are
+    the defaults there."""
+    import delivery_prices
+    return delivery_prices.uzpost_first(region, far) + (_whole_kg(kg) - 1) * delivery_prices.uzpost_next(far)
 
 
-def buyer_fee(items: list[dict], far: bool = False) -> int:
+def buyer_fee(items: list[dict], far: bool = False, region: str | None = None) -> int:
     """What the buyer pays for these lines."""
-    return buyer_price(parcel_kg(items), far)
+    return buyer_price(parcel_kg(items), far, region)
+
+
+def region_key(office_region: str | None = None, lat=None, lng=None, address: str | None = None) -> str | None:
+    """regions.py key of where the parcel goes — the office's region text first, else the pin, else the address."""
+    import regions
+    return (regions.region_from_text(office_region) if office_region else None) or \
+        regions.region_from_pin(lat, lng) or regions.region_from_text(address)
 
 
 def fmt_kg(kg: float) -> str:

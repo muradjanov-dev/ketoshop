@@ -1667,11 +1667,12 @@ async def render_order_card(callback: CallbackQuery, order_id: int, ret: str = "
     if order.get("delivery_method") == "self":
         subtotal = goods_subtotal(items)
         charged = float(order.get("total") or 0) + float(order.get("keto_redeemed") or 0) - subtotal
-        # Shahardan tashqarida 25 000 + km (courier_zone) — to'langan summa o'zi.
-        delivery_fee = int(round(charged)) if charged >= SELF_DELIVERY_FEE - 1 else 0
+        # To'langan summa o'zi (asosiy narx + km; narx admin sozlamasi/aksiyaga qarab har xil — 2026-12-11).
+        delivery_fee = int(round(charged)) if charged >= 500 else 0
         # "BEPUL" only for an order that really crossed the threshold — an
         # AI-created order carries no fee in its total either.
-        if delivery_fee or subtotal >= FREE_DELIVERY_FROM:
+        import delivery_prices
+        if delivery_fee or subtotal >= delivery_prices.free_from():
             delivery_fee_block = delivery_fee_text("self", delivery_fee, lang)
     elif order.get("delivery_method") == "uzpost":
         # UzPost's fee depends on the parcel — read back what was charged,

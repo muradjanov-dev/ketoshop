@@ -12038,11 +12038,18 @@ function isInTashkent(lat, lng) {
   return lat >= 41.10 && lat <= 41.50 && lng >= 69.04 && lng <= 69.51;
 }
 
-// Flat fee for Ketoshop's own courier ("self"), Tashkent only — must match
-// handlers/cart.py SELF_DELIVERY_FEE.
-const SELF_DELIVERY_FEE = 25000;
-// Free across Tashkent from this products total — handlers/cart.py FREE_DELIVERY_FROM.
-const FREE_DELIVERY_FROM = 800000;
+// Ketoshop kuryeri narxi va «bepul yetkazish» chegarasi — server delivery_prices.py dan (admin o'zgartiradi,
+// aksiya vaqtida boshqacha bo'lishi mumkin): /api/delivery/prices va /api/courier/quote. Bu qiymatlar faqat
+// javob kelguncha; buyurtma narxini server baribir o'zi hisoblaydi.
+let SELF_DELIVERY_FEE = 25000;
+let FREE_DELIVERY_FROM = 800000;
+(async function loadDeliveryPrices() {
+  try {
+    const p = await api('/api/delivery/prices');
+    if (p && isFinite(p.courier_fee)) SELF_DELIVERY_FEE = +p.courier_fee;
+    if (p && isFinite(p.free_from)) FREE_DELIVERY_FROM = +p.free_from;
+  } catch (e) { /* standart qiymatlar qoladi */ }
+})();
 // Shahardan tashqarida har km uchun qo'shimcha (egasi, 2026-11-26) — /api/courier/quote.
 let courierQuote = null;
 async function loadCourierQuote(lat, lng) {
@@ -12057,7 +12064,9 @@ function deliveryFee(method) {
   if (method !== 'self') return 0;
   if (courierQuote && courierQuote.joined) return 0;   // oldingi buyurtma bilan birga yetkaziladi
   const extra = courierQuote ? (courierQuote.extra || 0) : 0;
-  return (cartData.total >= FREE_DELIVERY_FROM ? 0 : SELF_DELIVERY_FEE) + extra;
+  const base = courierQuote && isFinite(courierQuote.base) ? +courierQuote.base : SELF_DELIVERY_FEE;
+  const freeFrom = courierQuote && isFinite(courierQuote.free_from) ? +courierQuote.free_from : FREE_DELIVERY_FROM;
+  return (cartData.total >= freeFrom ? 0 : base) + extra;
 }
 
 // Render delivery options for the checkout page based on whether the user is in Tashkent.

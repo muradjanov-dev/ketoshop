@@ -103,7 +103,7 @@ def text_for(lang: str) -> str:
     """The announcement in `lang`. Cyrillic Uzbek is transliterated from the
     Latin source, the same rule the rest of the bot follows."""
     raw = _TEXT["ru"] if lang == "ru" else _TEXT["uz"]
-    out = raw.format(mystery=_som(MYSTERY_GIFT_FROM), delivery=_som(FREE_DELIVERY_FROM))
+    out = raw.format(mystery=_som(MYSTERY_GIFT_FROM), delivery=_som(__import__("delivery_prices").free_from()))
     if lang == "uz_cyr":
         from translit import lat_to_cyr
         out = lat_to_cyr(out)

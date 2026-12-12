@@ -378,7 +378,7 @@ const CSS = `
 .pz-kpi{border-top:2px solid var(--ink);padding-top:6px}.pz-kpi b{display:block;font-size:24px;line-height:1.2;margin:2px 0}
 .pz-fig{position:relative;height:clamp(280px,38vw,420px)}.pz-fig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
 .pz-leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px}.pz-leg i{display:inline-block;width:16px;height:10px;margin-right:6px;vertical-align:middle;border-radius:2px}
-.pz-f{margin-top:12px}.pz-f label{margin:0 0 4px}.pz-planf{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end;margin-top:10px}.pz-planf .pz-f{margin-top:0}.pz-planf input{width:100%;box-sizing:border-box}.pz-row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.pz-row label{margin:0}
+.pz-f{margin-top:12px}.pz-f label{margin:0 0 4px}.pz-pld{margin-top:10px}.pz-pld summary{cursor:pointer;font-weight:600}.pz-planf{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end;margin-top:10px}.pz-planf .pz-f{margin-top:0}.pz-planf input{width:100%;box-sizing:border-box}.pz-row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.pz-row label{margin:0}
 .pz output{font-weight:800;font-size:13px;white-space:nowrap}.pz input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);height:28px}
 .pz .hint{font-size:12px;color:var(--ink-3);margin:0}
 .pz table{width:100%;border-collapse:collapse}.pz th,.pz td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}.pz th{font-size:12.5px;color:var(--ink-2)}.pz .n{text-align:right}
@@ -493,10 +493,16 @@ function mount(el, data, opts) {
       <div class="pz-f"><label for="pzPlName">Nomi</label><input id="pzPlName" maxlength="120" placeholder="Yangi yil aksiyasi"></div>
       <div class="pz-f"><label for="pzPlStart">Boshlanishi</label><input id="pzPlStart" type="date"></div>
       <div class="pz-f"><label for="pzPlEnd">Tugashi</label><input id="pzPlEnd" type="date"></div>
-      <div class="pz-f"><label for="pzPlPct">O'rtacha chegirma, %</label><input id="pzPlPct" type="number" min="1" max="50" step="0.5" placeholder="10"></div>
+      <div class="pz-f"><label for="pzPlPct">O'rtacha chegirma, %</label><input id="pzPlPct" type="number" min="0" max="50" step="0.5" placeholder="10 (faqat yetkazish bo'lsa — bo'sh)"></div>
       <div class="pz-f"><label for="pzPlNote">Izoh</label><input id="pzPlNote" maxlength="300" placeholder="ixtiyoriy"></div>
-      <button class="btn btn-sm" id="pzPlAdd">Qo'shish</button>
-    </div><p class="small" id="pzPlMsg" style="min-height:1.2em;margin:6px 0 0"></p>` : ''}
+    </div>
+    <details class="pz-pld" id="pzPlD"><summary>🚚 Aksiya davomida yetkazish narxi <span class="small mut">(ixtiyoriy — aksiya kunlari xaridorlar HAQIQATAN shu narxni to'laydi, tugagach doimiy narx)</span></summary>
+      <div class="pz-planf">${[['courier_fee', 'Kuryer (Toshkent shahri)'], ['free_from', "Bepul kuryer — summadan"], ['courier_per_km', "Kuryer: shahardan tashqari har km"], ['uzpost_first_kg', 'Pochta: birinchi kg'], ['uzpost_first_kg_far', 'Pochta: birinchi kg (havo)']].map(([k, l]) =>
+        `<div class="pz-f"><label for="pzPld_${k}">${l}</label><input id="pzPld_${k}" data-pld="${k}" type="number" min="0" step="500" placeholder="o'zgarmaydi"></div>`).join('')}</div>
+      <p class="small mut" style="margin:8px 0 4px">Viloyat bo'yicha pochta birinchi kg (bo'sh — o'zgarmaydi, 0 — bepul):</p>
+      <div class="pz-planf">${(data.delivery_regions || []).map(r => `<div class="pz-f"><label for="pzPldr_${r.key}">${esc(r.name)}</label><input id="pzPldr_${r.key}" data-pldr="${r.key}" type="number" min="0" step="500"></div>`).join('')}</div>
+    </details>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-sm" id="pzPlAdd">Qo'shish</button><button class="btn btn-o btn-sm" id="pzPlCancel" style="display:none">Bekor qilish</button></div><p class="small" id="pzPlMsg" style="min-height:1.2em;margin:6px 0 0"></p>` : ''}
   </div>
   <div class="pz-card" id="pzProfitCard"><h2>💰 Foyda prognozi</h2><div id="pzProfit"></div></div>
   </section>
@@ -595,8 +601,27 @@ function mount(el, data, opts) {
     box.innerHTML = plan.length ? `<div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Aksiya</th><th>Sanalar</th><th class="n">O'rtacha chegirma</th><th>Prognozga ta'siri</th><th></th></tr></thead><tbody>${plan.map(e => {
       const u = Math.max(0, Math.min(1.5, (e.pct / 100) / du)), days = Math.round((toD(e.end) - toD(e.start)) / DAY) + 1;
       const eff = bp != null ? `aksiya kunlarida ≈ +${Math.round((Math.exp(bp * u) - 1) * 100)}% (tarixdan)` : "tarixda aksiya yo'q — hali o'lchanmagan";
-      return `<tr><td data-l="Aksiya"><b>${esc(e.name)}</b>${e.note ? `<div class="small mut">${esc(e.note)}</div>` : ''}</td><td data-l="Sanalar" class="small">${fmtD(e.start)} – ${fmtD(e.end)} (${days} kun)${e.end < today ? ' · <span class="mut">o\'tdi</span>' : ''}</td><td class="n num" data-l="Chegirma">${e.pct}%</td><td data-l="Ta'siri" class="small">${eff}</td><td>${opts.post ? `<button class="btn btn-o btn-sm" data-pldel="${e.id}" title="O'chirish">✕</button>` : ''}</td></tr>`;
+      const dl = e.delivery ? planDeliveryText(e.delivery) : '';
+      return `<tr><td data-l="Aksiya"><b>${esc(e.name)}</b>${e.note ? `<div class="small mut">${esc(e.note)}</div>` : ''}${dl ? `<div class="small">🚚 ${esc(dl)}</div>` : ''}</td><td data-l="Sanalar" class="small">${fmtD(e.start)} – ${fmtD(e.end)} (${days} kun)${e.end < today ? ' · <span class="mut">o\'tdi</span>' : ''}</td><td class="n num" data-l="Chegirma">${e.pct}%</td><td data-l="Ta'siri" class="small">${eff}</td><td>${opts.post ? `<button class="btn btn-o btn-sm" data-pledit="${e.id}" title="Tahrirlash">✏️</button> <button class="btn btn-o btn-sm" data-pldel="${e.id}" title="O'chirish">✕</button>` : ''}</td></tr>`;
     }).join('')}</tbody></table></div>` : '<p class="small mut">Rejada aksiya yo\'q.</p>';
+  }
+  function planDeliveryText(d) {
+    const som = v => +v === 0 ? 'bepul' : (+v).toLocaleString('ru-RU').replace(/\u00a0/g, ' ');
+    const names = Object.fromEntries((data.delivery_regions || []).map(r => [r.key, r.name]));
+    const L = {courier_fee: 'kuryer', free_from: 'bepul kuryer summadan', courier_per_km: 'har km', uzpost_first_kg: 'pochta 1-kg', uzpost_first_kg_far: 'pochta 1-kg (havo)'};
+    return [...Object.keys(L).filter(k => d[k] != null).map(k => `${L[k]} ${som(d[k])}`),
+      ...Object.entries(d.regions || {}).map(([k, v]) => `${names[k] || k} ${som(v)}`)].join(', ');
+  }
+  let planEditing = null;
+  function planForm(e) {
+    planEditing = e ? e.id : null;
+    $('pzPlName').value = e ? e.name : ''; $('pzPlStart').value = e ? e.start : ''; $('pzPlEnd').value = e ? e.end : '';
+    $('pzPlPct').value = e && e.pct ? e.pct : ''; $('pzPlNote').value = e ? e.note || '' : '';
+    const d = (e && e.delivery) || {};
+    el.querySelectorAll('[data-pld]').forEach(i => { i.value = d[i.dataset.pld] != null ? d[i.dataset.pld] : ''; });
+    el.querySelectorAll('[data-pldr]').forEach(i => { const v = (d.regions || {})[i.dataset.pldr]; i.value = v != null ? v : ''; });
+    $('pzPlD').open = !!(e && e.delivery);
+    $('pzPlAdd').textContent = e ? 'Saqlash' : "Qo'shish"; $('pzPlCancel').style.display = e ? '' : 'none';
   }
   async function reloadPlan() {
     if (!opts.reload) return;
@@ -606,16 +631,24 @@ function mount(el, data, opts) {
     const b = e.target.closest('button'); if (!b || !opts.post) return;
     const msg = $('pzPlMsg');
     try {
-      if (b.dataset.pldel) {
+      if (b.dataset.pledit) {
+        planForm((data.promo_plan || []).find(x => String(x.id) === b.dataset.pledit)); $('pzPlName').focus(); return;
+      } else if (b.id === 'pzPlCancel') { planForm(null); if (msg) msg.textContent = ''; return;
+      } else if (b.dataset.pldel) {
         b.disabled = true; await opts.post(`/admin/api/forecast/promo-plan/${b.dataset.pldel}/delete`, {});
         data.promo_plan = (data.promo_plan || []).filter(x => String(x.id) !== b.dataset.pldel); go(); if (msg) msg.textContent = "O'chirildi.";
       } else if (b.id === 'pzPlAdd') {
         b.disabled = true; msg.textContent = '';
-        const r = await opts.post('/admin/api/forecast/promo-plan', {name: $('pzPlName').value, start: $('pzPlStart').value,
-          end: $('pzPlEnd').value || $('pzPlStart').value, pct: $('pzPlPct').value, note: $('pzPlNote').value});
+        const delivery = {regions: {}};
+        el.querySelectorAll('[data-pld]').forEach(i => { if (i.value.trim() !== '') delivery[i.dataset.pld] = i.value; });
+        el.querySelectorAll('[data-pldr]').forEach(i => { if (i.value.trim() !== '') delivery.regions[i.dataset.pldr] = i.value; });
+        const was = planEditing;
+        const r = await opts.post('/admin/api/forecast/promo-plan' + (was ? '/' + was : ''), {name: $('pzPlName').value, start: $('pzPlStart').value,
+          end: $('pzPlEnd').value || $('pzPlStart').value, pct: $('pzPlPct').value, note: $('pzPlNote').value, delivery});
         if (r && r.plan) data.promo_plan = r.plan;
-        ['pzPlName', 'pzPlStart', 'pzPlEnd', 'pzPlPct', 'pzPlNote'].forEach(i => { $(i).value = ''; });
-        msg.textContent = "Qo'shildi — prognoz qayta hisoblandi."; go(); b.disabled = false;
+        planForm(null);
+        msg.textContent = (was ? 'Saqlandi' : "Qo'shildi") + " — prognoz qayta hisoblandi" + (Object.keys(delivery).length > 1 || Object.keys(delivery.regions).length ? ", aksiya kunlari yetkazish narxi amalda bo'ladi." : '.');
+        go(); b.disabled = false;
       }
     } catch (err) { b.disabled = false; if (msg) msg.textContent = err.message || String(err); }
   });

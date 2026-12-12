@@ -85,13 +85,43 @@ GIFT_KG = 0.1
 GIFT_VALUE = 25_000
 GIFT_NAME = {"uz": "Steviya 100 gr", "ru": "Стевия 100 г"}
 
+# ─────────────── admin sozlamasi (egasi, 2026-12-11: «bonuslarni adminlar o'zlari o'zgartira oladigan qil») ───────────────
+# Admin panel «🎁 Aksiya / Bonus» → «🎁 Sovg'a kampaniyasi»: yoqish/o'chirish, sovg'a mahsuloti (katalogdan), ombordan
+# ayiriladigan miqdor, nomi (uz/ru), ko'rinadigan qiymati, minimal summa, tugash sanasi. Yuqoridagi konstantalar —
+# standart (sozlama yo'q yoki baza ishlamasa). Allaqachon berilgan buyurtmalar o'zgarmaydi (qatorda o'z miqdori bor).
+SETTING_KEYS = ("enabled", "product_id", "kg", "name_uz", "name_ru", "value", "min_order")
+_cfg: dict = {}
+
+
+def defaults() -> dict:
+    """Standart — modul konstantalari, chaqiruv paytida o'qiladi (testlar va kelajakdagi tuzatishlar ularni almashtiradi)."""
+    return {"enabled": True, "product_id": None, "kg": GIFT_KG, "name_uz": GIFT_NAME["uz"], "name_ru": GIFT_NAME["ru"],
+            "value": GIFT_VALUE, "min_order": MIN_ORDER}
+
+
+def setting(key: str):
+    v = _cfg.get(key)
+    return defaults()[key] if v is None else v
+
+
+def min_order() -> int:
+    return int(setting("min_order"))
+
+
+def gift_kg() -> float:
+    return float(setting("kg"))
+
+
+def gift_value() -> int:
+    return int(setting("value"))
+
 
 def gift_name(lang: str = "uz") -> str:
-    return GIFT_NAME["ru"] if lang == "ru" else GIFT_NAME["uz"]
+    return str(setting("name_ru") if lang == "ru" else setting("name_uz"))
 
 
 def _in_stock(prod: dict | None) -> bool:
-    return bool(prod) and float(prod.get("quantity") or 0) >= GIFT_KG
+    return bool(prod) and float(prod.get("quantity") or 0) >= gift_kg()
 
 _state_cache: tuple[float, dict | None] = (0.0, None)
 _product_cache: tuple[float, dict | None] = (0.0, None)
@@ -146,7 +176,7 @@ def paused() -> bool:
 
 
 async def is_active() -> bool:
-    return _active_row(await _state())
+    return bool(setting("enabled")) and _active_row(await _state())
 
 
 def is_internal_user(user_id: int | None) -> bool:
@@ -175,6 +205,11 @@ async def gift_product(force: bool = False) -> dict | None:
     ts, prod = _product_cache
     if force or time.monotonic() - ts > CACHE_TTL:
         prod = None
+        if setting("product_id"):                  # admin katalogdan tanlagan mahsulot
+            cand = await database.get_product(int(setting("product_id")))
+            prod = cand if cand and cand.get("is_active", 1) else None
+            _product_cache = (time.monotonic(), prod)
+            return prod
         for cand in await database.find_products_by_name_fragment(GIFT_FRAGMENT):
             name = cand["name"] or ""
             if GIFT_RE.search(name) and "toza" not in name.lower():
@@ -217,7 +252,7 @@ async def gift_lines(user_id: int | None, items: list[dict]) -> list[dict]:
     import retention
     offer = await retention.active_offer(user_id)
     subtotal = paid_subtotal(items)
-    campaign = await is_active() and subtotal > 0 and subtotal >= MIN_ORDER
+    campaign = await is_active() and subtotal > 0 and subtotal >= min_order()
     if not campaign and not offer:
         return []
     prod = await gift_product()
@@ -238,17 +273,17 @@ def _gift_line(prod: dict) -> dict:
         "is_set": False,
         "is_bonus": True,
         "is_gift": True,
-        "name": GIFT_NAME["uz"],
-        "name_ru": GIFT_NAME["ru"],
+        "name": gift_name("uz"),
+        "name_ru": gift_name("ru"),
         # One 100 g pack weighed out of the kilo product. Unit "dona" so the
         # bonus renderers print "1 dona"; stock and cost go by GIFT_KG.
         "quantity": 1,
         "unit": "dona",
-        "stock_quantity": GIFT_KG,
+        "stock_quantity": gift_kg(),
         "price": 0,
         "original_price": 0,
         "discount_percent": 0,
-        "bonus_value": GIFT_VALUE,
+        "bonus_value": gift_value(),
         "photo_id": prod.get("photo_id"),
         "promo_name": "Sovg'a",
         "promo_name_ru": "Подарок",
@@ -295,8 +330,8 @@ async def card_line(lang: str) -> str:
     if not _in_stock(prod):
         return ""
     name = gift_name(lang)
-    if MIN_ORDER > 0:
-        return _loc(_CARD_MIN, lang, name=name, min=fmt_sum(MIN_ORDER))
+    if min_order() > 0:
+        return _loc(_CARD_MIN, lang, name=name, min=fmt_sum(min_order()))
     return _loc(_CARD, lang, name=name)
 
 
@@ -311,11 +346,11 @@ async def ai_line() -> str:
         return ""
     row = await _state()
     until = ((row["ends_at"] + TZ_OFFSET).strftime("%d.%m") if row and row.get("ends_at") else "")
-    if MIN_ORDER > 0:
+    if min_order() > 0:
         head = (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan, mahsulotlari (yetkazishsiz, chegirmadan keyin) "
-                f"{fmt_sum(MIN_ORDER)} so'm va undan yuqori buyurtmaga {gift_name()} (Steviya 1000g dan, shakar o'rnini "
-                "bosuvchi) bepul qo'shiladi. "
-                f"{fmt_sum(MIN_ORDER)} so'mdan kam buyurtmaga sovg'a YO'Q")
+                f"{fmt_sum(min_order())} so'm va undan yuqori buyurtmaga {gift_name()} ({prod.get('name') or ''} dan) "
+                "bepul qo'shiladi. "
+                f"{fmt_sum(min_order())} so'mdan kam buyurtmaga sovg'a YO'Q")
     else:
         head = (f"Sovg'a aksiyasi: Telegram bot yoki sayt orqali berilgan HAR BIR buyurtmaga {gift_name()} "
                 f"bepul qo'shiladi — summadan qat'i nazar")
@@ -355,9 +390,9 @@ async def cart_hint(user_id: int | None, subtotal: float, lang: str) -> str:
     if offer:
         return _loc(_HINT["personal"], lang, name=name,
                     until=retention.offer_until_text(offer, lang))
-    if subtotal >= MIN_ORDER or MIN_ORDER <= 0:
+    if subtotal >= min_order() or min_order() <= 0:
         return _loc(_HINT["added"], lang, name=name)
-    return _loc(_HINT["missing"], lang, left=fmt_sum(MIN_ORDER - subtotal), name=name)
+    return _loc(_HINT["missing"], lang, left=fmt_sum(min_order() - subtotal), name=name)
 
 
 # ─────────────────────────────── announcement ───────────────────────────────
@@ -396,8 +431,8 @@ _ANNOUNCE = {
 def announcement_text(lang: str, until: datetime) -> str:
     until_str = until.strftime("%d.%m.%Y")
     if lang == "ru":
-        return _ANNOUNCE["ru"].format(until=until_str, min_order=fmt_sum(MIN_ORDER))
-    text = _ANNOUNCE["uz"].format(until=until_str, min_order=fmt_sum(MIN_ORDER))
+        return _ANNOUNCE["ru"].format(until=until_str, min_order=fmt_sum(min_order()))
+    text = _ANNOUNCE["uz"].format(until=until_str, min_order=fmt_sum(min_order()))
     if lang == "uz_cyr":
         from translit import lat_to_cyr
         text = lat_to_cyr(text)
@@ -763,7 +798,7 @@ def stevia_post_text(until: datetime) -> str:
     """The channel's Cyrillic post; the shop link goes in after the transliteration."""
     import channel_link
     from translit import lat_to_cyr
-    body = lat_to_cyr(_STEVIA_POST.replace("{min}", fmt_sum(MIN_ORDER)).replace("{until}", until.strftime("%d.%m.%Y")))
+    body = lat_to_cyr(_STEVIA_POST.replace("{min}", fmt_sum(min_order())).replace("{until}", until.strftime("%d.%m.%Y")))
     return f"{body}\n\n{channel_link.FOOTER_HEAD}\n{channel_link.SHOP_URL}"
 
 
@@ -893,20 +928,20 @@ async def _tick(bot: Bot) -> None:
             if await database.claim_gift_stock_alert(CAMPAIGN_KEY, now_tk.date()):
                 await _notify_admins(bot, (
                     "⚠️ <b>Sovg'a kampaniyasi e'lon qilinmadi</b>\n"
-                    "Katalogda sovg'a mahsuloti (<b>Steviya 1000g</b>) topilmadi. "
+                    "Katalogda sovg'a mahsuloti topilmadi (admin panel → «🎁 Aksiya / Bonus» → «🎁 Sovg'a kampaniyasi»). "
                     "Mahsulotni faollashtiring — e'lon avtomatik ketadi."))
             return
         sent, failed = await announce(bot)
         await _notify_admins(bot, (
             "🎁 <b>Sovg'a kampaniyasi boshlandi</b>\n"
-            f"{fmt_sum(MIN_ORDER)} so'm va undan yuqori har bir buyurtmaga {prod['name']} — 30 kun.\n"
+            f"{fmt_sum(min_order())} so'm va undan yuqori har bir buyurtmaga {prod['name']} — 30 kun.\n"
             f"📣 E'lon: ✅ {sent} ta yetkazildi, ⚠️ {failed} ta yetmadi.\n"
             f"📦 Ombordagi qoldiq: {fmt_sum(float(prod.get('quantity') or 0))}"))
         row = await _state(force=True)
 
     # 1b. The minimum was dropped mid-campaign: announce "now on EVERY order"
     # once, in daytime, to everyone (claimed before sending).
-    if (_active_row(row) and MIN_ORDER <= 0
+    if (_active_row(row) and min_order() <= 0
             and UPGRADE_WINDOW[0] <= now_tk.hour < UPGRADE_WINDOW[1]
             and await gift_product() is not None
             and await database.claim_release_notes(UPGRADE_KEY)):
@@ -943,7 +978,7 @@ async def _tick(bot: Bot) -> None:
             if await database.claim_gift_stock_alert(CAMPAIGN_KEY, now_tk.date()):
                 await _notify_admins(bot, (
                     "⚠️ <b>Sovg'a aksiyasi uzaytirilmadi</b>\n"
-                    "Katalogda sovg'a mahsuloti (<b>Steviya 1000g</b>) topilmadi. "
+                    "Katalogda sovg'a mahsuloti topilmadi (admin panel → «🎁 Aksiya / Bonus» → «🎁 Sovg'a kampaniyasi»). "
                     "Mahsulotni faollashtiring — uzaytirish va e'lon avtomatik ketadi."))
         elif await database.claim_release_notes(EXTEND_KEY):
             await database.extend_gift_campaign(CAMPAIGN_KEY, EXTEND_DAYS)
@@ -963,7 +998,7 @@ async def _tick(bot: Bot) -> None:
         prod = await gift_product(force=True)
         await _notify_admins(bot, (
             f"🎁 <b>Sovg'a qayta yoqildi: {gift_name()}</b> (Steviya 1000g dan)\n"
-            f"Endi faqat {fmt_sum(MIN_ORDER)} so'm va undan yuqori buyurtmalarga, bittadan.\n"
+            f"Endi faqat {fmt_sum(min_order())} so'm va undan yuqori buyurtmalarga, bittadan.\n"
             f"📦 Ombordagi qoldiq: {fmt_sum(float((prod or {}).get('quantity') or 0))}\n"
             "Mijozlarga xabar yuborilmadi."))
 
@@ -1039,7 +1074,97 @@ async def stats_text() -> str:
     )
 
 
+# ─────────────────────────────── sozlama: baza ───────────────────────────────
+
+async def ensure_settings_table(conn) -> None:
+    await conn.execute("""
+        CREATE TABLE IF NOT EXISTS gift_settings (
+            id INTEGER PRIMARY KEY DEFAULT 1,
+            data TEXT NOT NULL,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+
+
+async def load_settings() -> None:
+    """Bazadan xotiraga; xato bo'lsa — oldingi (yoki standart) qoladi."""
+    import json
+    global _product_cache
+    try:
+        async with database.pool.acquire() as conn:
+            await ensure_settings_table(conn)
+            raw = await conn.fetchval("SELECT data FROM gift_settings WHERE id = 1")
+        data = json.loads(raw) if raw else {}
+        _cfg.clear()
+        _cfg.update({k: v for k, v in data.items() if k in SETTING_KEYS})
+        _product_cache = (0.0, None)
+    except Exception:
+        logger.warning("gift settings: load failed — keeping the last known", exc_info=True)
+
+
+def clean_settings(body: dict, today) -> tuple[dict, datetime | None]:
+    """Paneldan → (sozlama, yangi tugash vaqti UTC yoki None). Xato bo'lsa ValueError (o'zbekcha)."""
+    from datetime import date as _date
+    out = {"enabled": bool(body.get("enabled", True))}
+    pid = body.get("product_id")
+    out["product_id"] = int(pid) if str(pid or "").strip().isdigit() else None
+    try:
+        kg = float(str(body.get("kg") if body.get("kg") not in (None, "") else GIFT_KG).replace(",", "."))
+        value = int(round(float(str(body.get("value") if body.get("value") not in (None, "") else GIFT_VALUE).replace(" ", ""))))
+        mo = int(round(float(str(body.get("min_order") if body.get("min_order") not in (None, "") else MIN_ORDER).replace(" ", ""))))
+    except ValueError:
+        raise ValueError("Miqdor, qiymat va minimal summa — son bo'lsin") from None
+    if not 0 < kg <= 50:
+        raise ValueError("Ombordan ayiriladigan miqdor 0 dan katta (masalan 0,1 — 1 kg li mahsulotdan 100 g)")
+    if not 0 <= value <= 10_000_000 or not 0 <= mo <= 100_000_000:
+        raise ValueError("Qiymat yoki minimal summa juda katta")
+    name_uz = str(body.get("name_uz") or "").strip()[:60] or GIFT_NAME["uz"]
+    name_ru = str(body.get("name_ru") or "").strip()[:60] or GIFT_NAME["ru"]
+    out.update(kg=kg, value=value, min_order=mo, name_uz=name_uz, name_ru=name_ru)
+    ends = None
+    if body.get("ends_on"):
+        try:
+            d = _date.fromisoformat(str(body["ends_on"]))
+        except ValueError:
+            raise ValueError("Tugash sanasi YYYY-MM-DD") from None
+        if d < today:
+            raise ValueError("Tugash sanasi o'tib ketgan")
+        ends = datetime(d.year, d.month, d.day, 23, 59) - TZ_OFFSET      # Toshkent 23:59 → UTC
+    return out, ends
+
+
+async def save_settings(body: dict) -> dict:
+    import json
+    global _state_cache
+    data, ends = clean_settings(body, _now_tk().date())
+    if data["product_id"] and not await database.get_product(data["product_id"]):
+        raise ValueError("Bunday mahsulot topilmadi")
+    async with database.pool.acquire() as conn:
+        await ensure_settings_table(conn)
+        await conn.execute(
+            """INSERT INTO gift_settings (id, data, updated_at) VALUES (1, $1, CURRENT_TIMESTAMP)
+               ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = CURRENT_TIMESTAMP""", json.dumps(data))
+        if ends is not None:      # muddat uzaytirilsa — «tugadi» xabari keyingi tugashda yana boradi
+            await conn.execute(
+                "UPDATE gift_campaigns SET ends_at = $2, ended_notified_at = CASE WHEN $2 > NOW() AT TIME ZONE 'UTC' "
+                "THEN NULL ELSE ended_notified_at END WHERE key = $1", CAMPAIGN_KEY, ends)
+    _state_cache = (0.0, None)
+    await load_settings()
+    return await panel()
+
+
+async def panel() -> dict:
+    """Admin panel: amaldagi sozlama, standartlar, holat (faolmi, tugash sanasi, sovg'a mahsuloti, omborda)."""
+    row = await _state(force=True)
+    prod = await gift_product(force=True)
+    return {"settings": {k: setting(k) for k in SETTING_KEYS}, "defaults": defaults(),
+            "active": await is_active(), "paused": paused(), "announced": bool(row and row.get("announced_at")),
+            "ends_on": ((row["ends_at"] + TZ_OFFSET).date().isoformat() if row and row.get("ends_at") else None),
+            "product": ({"id": prod["id"], "name": prod.get("name"), "quantity": float(prod.get("quantity") or 0),
+                         "unit": prod.get("unit"), "in_stock": _in_stock(prod)} if prod else None)}
+
+
 async def scheduler_loop(bot: Bot) -> None:
+    await load_settings()
     try:
         await ensure_started()
         logger.info("Gift campaign %s armed", CAMPAIGN_KEY)

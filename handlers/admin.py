@@ -3016,8 +3016,8 @@ def _manual_uzpost(data: dict) -> tuple[int, float]:
     import regions
     import uzpost
     items = data.get("items") or []
-    far = uzpost.is_far(regions.region_from_text(data.get("address")))
-    return uzpost.buyer_fee(items, far), uzpost.parcel_kg(items)
+    region = regions.region_from_text(data.get("address"))
+    return uzpost.buyer_fee(items, uzpost.is_far(region), region), uzpost.parcel_kg(items)
 
 
 def _manual_items_block(items: list[dict], lang: str) -> str:

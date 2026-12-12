@@ -122,7 +122,7 @@ def olx_description(product: dict) -> str:
         uz,
         price_line,
         "Toshkent bo'ylab kuryer, viloyatlarga pochta orqali yetkazamiz. "
-        f"{_money(FREE_DELIVERY_FROM)} so'mdan yuqori buyurtmaga Toshkentda yetkazish bepul.",
+        f"{_money(__import__('delivery_prices').free_from())} so'mdan yuqori buyurtmaga Toshkentda yetkazish bepul.",
         "— — —",
         ru,
         f"Цена: {_money(price_of(product))} сум. Доставка по Ташкенту курьером, по регионам — почтой.",

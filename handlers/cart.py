@@ -103,19 +103,21 @@ def goods_subtotal(items: list[dict]) -> float:
 
 def delivery_fee_for(method: str | None, subtotal: float,
                      items: list[dict] | None = None, far: bool = False,
-                     lat=None, lng=None) -> int:
+                     lat=None, lng=None, region: str | None = None) -> int:
     """What the buyer pays for delivery through the bot. Ketoshop's own
     courier and UzPost «Bir Qadam» are charged by us — UzPost by the parcel's
-    weight (`items`) and region (`far`), with no free threshold (uzpost.py);
-    the other services are paid to the courier."""
+    weight (`items`) and region (`far`, `region` — a regions.py key), with no
+    free threshold (uzpost.py); the other services are paid to the courier.
+    Prices: delivery_prices.py (admins set them; an active aksiya overrides)."""
     if method == uzpost.METHOD:
-        return uzpost.buyer_fee(items or [], far)
+        return uzpost.buyer_fee(items or [], far, region)
     if method != "self":
         return 0
-    # Shahar ichida 25 000; chegaradan tashqarida + har km 3 000 (courier_zone.py,
-    # egasi 2026-11-26). 800 000 dan bepul — faqat asosiy 25 000.
+    # Shahar ichida asosiy narx; chegaradan tashqarida + har km (courier_zone.py,
+    # egasi 2026-11-26). Bepul chegarasidan — faqat asosiy narx bepul.
     import courier_zone
-    base = 0 if subtotal >= FREE_DELIVERY_FROM else SELF_DELIVERY_FEE
+    import delivery_prices
+    base = 0 if subtotal >= delivery_prices.free_from() else delivery_prices.courier_fee()
     return base + courier_zone.extra_fee(lat, lng)
 
 
@@ -131,8 +133,9 @@ def charged_delivery_fee(total, keto_redeemed, items: list[dict]) -> int:
 
 def uzpost_far_note(lang: str) -> str:
     """Why the three air regions pay more (owner, 2026-12-05)."""
-    return get_text("uzpost_far_note", lang, first=f"{uzpost.BUYER_FIRST_KG_FAR:,}".replace(",", " "),
-                    next=f"{uzpost.NEXT_KG_FAR:,}".replace(",", " "))
+    import delivery_prices
+    return get_text("uzpost_far_note", lang, first=f"{delivery_prices.uzpost_first(far=True):,}".replace(",", " "),
+                    next=f"{delivery_prices.uzpost_next(far=True):,}".replace(",", " "))
 
 
 def uzpost_far_for(lat, lng, address: str | None) -> bool:
@@ -162,8 +165,9 @@ def delivery_fee_text(method: str | None, fee: int, lang: str) -> str:
     if fee:
         return get_text("delivery_fee_line", lang, fee=f"{fee:,}".replace(",", " "))
     if method == "self":
+        import delivery_prices
         return get_text("delivery_free_line", lang,
-                        amount=f"{FREE_DELIVERY_FROM:,}".replace(",", " "))
+                        amount=f"{delivery_prices.free_from():,}".replace(",", " "))
     return ""
 
 
@@ -225,10 +229,12 @@ async def stock_gone_text(exc: "InsufficientStockError", lang: str) -> str:
 def free_delivery_hint(subtotal: float, lang: str) -> str:
     """'Yana 120 000 so'm — Toshkent bo'ylab bepul yetkazib berish' when the
     cart is within reach of the threshold; '' otherwise."""
-    left = FREE_DELIVERY_FROM - subtotal
-    if subtotal >= FREE_DELIVERY_FROM:
+    import delivery_prices
+    free_from = delivery_prices.free_from()
+    left = free_from - subtotal
+    if subtotal >= free_from:
         return get_text("free_delivery_reached", lang,
-                        amount=f"{FREE_DELIVERY_FROM:,}".replace(",", " "))
+                        amount=f"{free_from:,}".replace(",", " "))
     if left <= 300_000:
         return get_text("free_delivery_hint", lang, left=f"{int(left):,}".replace(",", " "))
     return ""
@@ -1441,7 +1447,8 @@ async def _uzpost_quote(user_id: int, data: dict) -> int | None:
                   "unit": it.get("unit"), "is_set": it.get("is_set")}
                  for it in await get_cart(user_id)]
         far = uzpost_far_for(data.get("latitude"), data.get("longitude"), data.get("address"))
-        return uzpost.buyer_fee(lines, far) if lines else None
+        region = uzpost.region_key(None, data.get("latitude"), data.get("longitude"), data.get("address"))
+        return uzpost.buyer_fee(lines, far, region) if lines else None
     except Exception:
         import logging
         logging.getLogger(__name__).exception("UzPost quote failed for %s", user_id)
@@ -1479,8 +1486,10 @@ async def process_delivery_method(callback: CallbackQuery, state: FSMContext):
         office = await uzpost.office_for(data.get("latitude"), data.get("longitude"), data.get("address"))
         far = uzpost.is_far(office["region"]) if office else \
             uzpost_far_for(data.get("latitude"), data.get("longitude"), data.get("address"))
+        region = uzpost.region_key(office["region"] if office else None,
+                                   data.get("latitude"), data.get("longitude"), data.get("address"))
         await state.update_data(post_office=office, post_office_line=uzpost.office_line(office) or None,
-                                uzpost_far=far)
+                                uzpost_far=far, uzpost_region=region)
         lines = [{"name": it.get("name"), "quantity": it.get("cart_quantity"),
                   "unit": it.get("unit"), "is_set": it.get("is_set")}
                  for it in await get_cart(callback.from_user.id)]
@@ -1488,7 +1497,7 @@ async def process_delivery_method(callback: CallbackQuery, state: FSMContext):
         if far:
             office_block += uzpost_far_note(lang) + "\n\n"
     else:
-        await state.update_data(post_office=None, post_office_line=None, uzpost_far=False)
+        await state.update_data(post_office=None, post_office_line=None, uzpost_far=False, uzpost_region=None)
     await state.set_state(CheckoutStates.waiting_secondary_phone)
     await callback.message.edit_text(
         office_block + _step(lang, 5) + get_text("enter_secondary_phone", lang),
@@ -1872,7 +1881,7 @@ async def _build_order_summary(user_id: int, data: dict, lang: str):
     # discount (owner, 2026-10-08: the discount must not cost free delivery).
     delivery_fee = delivery_fee_for(delivery_method, items_subtotal + bot_saved,
                                     items_data, bool(data.get("uzpost_far")),
-                                    data.get("latitude"), data.get("longitude"))
+                                    data.get("latitude"), data.get("longitude"), region=data.get("uzpost_region"))
     import joint_delivery    # shu manzilga hali yo'lga chiqmagan buyurtma bor — yetkazish bitta
     joined_with = await joint_delivery.waive(delivery_method, user_id, data.get("latitude"),
                                              data.get("longitude"), data.get("address"))
