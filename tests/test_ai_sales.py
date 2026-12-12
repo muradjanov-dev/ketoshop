@@ -1668,7 +1668,7 @@ class AiOrderCardTest(unittest.TestCase):
         self.assertIn("Yana nima olamiz? 😊", out)
         self.assertIn("yetkazish usullarini narxi bilan", out)
         rules = ai_sales._sales_rules()
-        for expected in ("🏪 Do'kondan olib ketish — bepul", "🚚 Kuryer — Toshkent shahri ichida 25 000",
+        for expected in ("🏪 Do'kondan olib ketish — bepul", "🚚 Kuryer — Toshkentda 30 000–35 000 so'm, tumanga qarab",
                          "📦 BTS pochtasi (har qayerga)"):
             self.assertIn(expected, rules)
 

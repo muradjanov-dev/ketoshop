@@ -19,8 +19,8 @@ class CourierZoneTest(unittest.TestCase):
 
     def test_outside_pays_per_started_km(self):
         self.assertEqual(z.billable_km(41.1905, 69.1381), 5)                  # Zangiota ~4,1 km
-        self.assertEqual(delivery_fee_for("self", 100_000, lat=41.1905, lng=69.1381), 25_000 + 5 * 3_000)
-        self.assertEqual(delivery_fee_for("self", 100_000, lat=41.3111, lng=69.2797), 25_000)
+        self.assertEqual(delivery_fee_for("self", 100_000, lat=41.1905, lng=69.1381), 35_000 + 5 * 3_000)
+        self.assertEqual(delivery_fee_for("self", 100_000, lat=41.3111, lng=69.2797), 35_000)   # tuman narxi (district_fees)
 
     def test_free_threshold_waives_only_the_base(self):
         self.assertEqual(delivery_fee_for("self", FREE_DELIVERY_FROM, lat=41.3111, lng=69.2797), 0)
@@ -29,7 +29,7 @@ class CourierZoneTest(unittest.TestCase):
     def test_courier_range_and_unknown_location(self):
         self.assertTrue(z.courier_ok(41.4689, 69.5822))                       # Chirchiq ~11 km
         self.assertFalse(z.courier_ok(39.6542, 66.9597))                      # Samarqand
-        self.assertEqual(delivery_fee_for("self", 100_000), 25_000)            # lokatsiyasiz — asosiy narx
+        self.assertEqual(delivery_fee_for("self", 100_000), 35_000)            # lokatsiyasiz — «boshqa joylar»
         self.assertIsNone(z.km_outside(None, None))
 
     def test_buyer_sees_the_breakdown(self):

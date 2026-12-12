@@ -45,6 +45,7 @@ Routes (all mounted by setup_admin_routes):
   GET  /admin/api/keto/status     — redemption on/off + every user's Keto balance
   POST /admin/api/keto/redemption — {enabled} -> toggle Keto-as-discount at checkout
   POST /admin/api/keto/gift       — {segment, amount, campaign?, send?} -> Keto gift to a customer segment
+  GET/POST /admin/api/district-fees — courier fee per Tashkent district; {district|"*", fee} or {reset: true}
                                     (send false = preview only; each customer once per campaign)
   GET  /admin/api/dashboard       — {period} -> KPI/trend/best-sellers/Keto/regions snapshot for the Dashboard tab,
                                     plus b2b_sales: the wholesale orders behind the B2B KPI tile
@@ -1841,6 +1842,33 @@ async def api_market_source_delete(request: web.Request):
 
 
 @require_auth
+async def api_district_fees(request: web.Request):
+    """GET /admin/api/district-fees — kuryer narxi tumanlar bo'yicha (district_fees.py, owner 2026-12-12).
+    POST {"district": "chilonzor", "fee": 30000} — bitta tuman; {"district": "*", "fee": N} — hammasi;
+    {"reset": true} — boshlang'ich narxlar (30 000 / 35 000)."""
+    import district_fees
+    if request.method == "POST":
+        body = await _body(request)
+        if body.get("reset") is True:
+            await district_fees.reset_all()
+        else:
+            key = str(body.get("district") or "")
+            keys = list(district_fees.NAMES) if key == "*" else [key]
+            if key != "*" and key not in district_fees.NAMES:
+                return _json({"error": "district: " + ", ".join(district_fees.NAMES)}, status=400)
+            fee = district_fees.parse_fee(str(body.get("fee", "")))
+            if fee is None:
+                return _json({"error": f"fee 0..{district_fees.MAX_FEE}"}, status=400)
+            for k in keys:
+                await district_fees.set_fee(k, fee)
+    return _json({
+        "fees": [{"district": k, "name": district_fees.name(k), "fee": district_fees.fee_of(k),
+                  "default": district_fees.DEFAULT_FEES[k]} for k in district_fees.NAMES],
+        "reason": district_fees.reason_text("uz"),
+    })
+
+
+@require_auth
 async def api_order_gaps(request: web.Request):
     """GET /admin/api/order-gaps — read-only: chala buyurtmalar (owner, 2026-12-04) — open orders with a missing
     phone/address/payment/cheque/goods, cheques not sent, carts left without an order and AI chats in progress,
@@ -3173,6 +3201,8 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/reviews", api_reviews)
     app.router.add_get("/admin/api/activity", api_activity)
     app.router.add_get("/admin/api/order-gaps", api_order_gaps)
+    app.router.add_get("/admin/api/district-fees", api_district_fees)
+    app.router.add_post("/admin/api/district-fees", api_district_fees)
     app.router.add_get("/admin/api/forecast-history", api_forecast_history)
     app.router.add_post("/admin/api/forecast/daily-run", api_forecast_daily_run)
     app.router.add_post("/admin/api/forecast/report-send", api_forecast_report_send)
