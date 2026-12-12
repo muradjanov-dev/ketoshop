@@ -259,10 +259,11 @@ def pick_method(x: list[float], test: int = 28) -> dict:
 
 
 def inventory(products: dict, daily_qty: dict, out_days: dict, restock_spells: dict, settings: dict,
-              cogs90: float, seed: int = 9) -> dict:
+              cogs90: float, seed: int = 9, lead_overrides: dict | None = None) -> dict:
     """products: id → {name, quantity, cost_price, price, unit, is_active, b2b_only, category};
     daily_qty: id → [qty] oxirgi D kun (eskidan yangiga, ombordan chiqqanlar); out_days: id → {kun indekslari, tugagan};
-    restock_spells: id → [tugagandan qaytgunga kunlar]."""
+    restock_spells: id → [tugagandan qaytgunga kunlar]; lead_overrides: kategoriya → yetkazib kelish muddati (kun,
+    admin kiritgan — egasi 2026-12-12: hamma mahsulotda «taxmin 7 kun» edi). Ustunlik: ombor tarixi → admin → taxmin."""
     L0 = float(settings.get("lead_time_days", 7))
     R = float(settings.get("review_days", 14))
     sl = float(settings.get("service_level", .95))
@@ -291,7 +292,12 @@ def inventory(products: dict, daily_qty: dict, out_days: dict, restock_spells: d
         rate = max(pm["rate"], 0.0)
         sd = _sd(x)
         spells = restock_spells.get(pid) or []
-        L, lsrc = (_median(spells), "ombor tarixi") if len(spells) >= 2 else (L0, "taxmin")
+        if len(spells) >= 2:
+            L, lsrc = _median(spells), "ombor tarixi"
+        elif (lead_overrides or {}).get(p.get("category")):
+            L, lsrc = float(lead_overrides[p.get("category")]), "admin"
+        else:
+            L, lsrc = L0, "taxmin"
         L = max(1.0, L)
         ss = z * sd * math.sqrt(L)
         rop = rate * L + ss
@@ -826,6 +832,76 @@ def profile(seg: dict, ops: dict, cust: dict, inv: dict, have: dict, weekly: lis
 
 # ───────────────────────── qarorlar ─────────────────────────
 
+async def load_lead_times() -> dict[str, float]:
+    """Kategoriya → yetkazib kelish muddati (kun), admin kiritgan."""
+    async with database.pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS bi_lead_times (
+                category TEXT PRIMARY KEY,
+                days DOUBLE PRECISION NOT NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )""")
+        return {r["category"]: float(r["days"]) for r in await conn.fetch("SELECT category, days FROM bi_lead_times")}
+
+
+async def set_lead_time(category: str, days) -> dict[str, float]:
+    """Kategoriya uchun yetkazib kelish muddati; bo'sh/0 — o'chiriladi (taxminga qaytadi)."""
+    category = str(category or "").strip()[:60]
+    if not category:
+        raise ValueError("Kategoriya tanlanmagan")
+    await load_lead_times()
+    async with database.pool.acquire() as conn:
+        if days in (None, "", 0, "0"):
+            await conn.execute("DELETE FROM bi_lead_times WHERE category = $1", category)
+        else:
+            try:
+                d = float(str(days).replace(",", "."))
+            except ValueError:
+                raise ValueError("Kunni son bilan yozing") from None
+            if not 1 <= d <= 120:
+                raise ValueError("Yetkazib kelish muddati 1 dan 120 kungacha")
+            await conn.execute(
+                "INSERT INTO bi_lead_times (category, days) VALUES ($1, $2) ON CONFLICT (category) DO UPDATE "
+                "SET days = EXCLUDED.days, updated_at = CURRENT_TIMESTAMP", category, d)
+    return await load_lead_times()
+
+
+def stock_alert_lines(inv: dict, limit: int = 5) -> list[str]:
+    """08:00 xabari uchun (egasi 2026-12-12: tugash yo'qotishi 4 haftada 0,23 → 2,14 mln): prognozga asoslangan
+    «buyurtma berish kerak» (yetkazib kelish muddatida tugash ehtimoli yoki qoldiq buyurtma nuqtasidan past) va
+    tugaganlar — kunlik yo'qotish bilan. Chegarali (5 tadan kam) ogohlantirish emas: tez sotiladigan mahsulotda
+    u kech, sekinida erta bo'ladi."""
+    rows = inv.get("rows") or []
+    som = lambda v: f"{int(round(v)):,}".replace(",", " ")  # noqa: E731
+    num = lambda v: (f"{v:.1f}".rstrip("0").rstrip(".") if v != int(v) else str(int(v)))  # noqa: E731
+    review = float(inv.get("review_days") or 14)
+    # tugash ehtimoli yuqori YOKI qoldiq buyurtma nuqtasidan past va yetkazib kelish + ko'rib chiqish ichida tugaydi
+    need = [x for x in rows if x["stock"] > 0 and x["order_qty"] > 0 and (
+        x["p_out"] >= .3 or x["below_rop"] and x.get("cover") is not None and x["cover"] <= x["lead"] + review)]
+    need.sort(key=lambda x: (-(x["p_out"] * max(x["rev_day"], 1)), -x["rev_day"]))
+    outs = sorted((x for x in rows if x["stock"] <= 0 and x["rev_day"] >= 1000), key=lambda x: -x["rev_day"])
+
+    def unit(x):
+        """Qadoqli mahsulot va donalar — «ta» (do'kon butun qadoq sotadi); vaznli — o'z birligi."""
+        import pack_math
+        u = str(x.get("unit") or "")
+        if pack_math.pack_size(x.get("name") or "") or u in ("piece", "dona", "bundle", "jar", "banka", "bog'lam", ""):
+            return "ta"
+        return {"liter": "l", "litr": "l"}.get(u, u)
+    lines = []
+    for x in need[:limit]:
+        cover = f"~{round(x['cover'])} kunga" if x.get("cover") is not None else ""
+        lines.append(f"🛒 {x['name']} — {num(x['stock'])} {unit(x)} qoldi, {cover} (yetkazib kelish {num(x['lead'])} kun"
+                     f"{'*' if x['lead_src'] == 'taxmin' else ''}, tugash ehtimoli {round(x['p_out'] * 100)}%) → "
+                     f"<b>{x['order_qty']} {unit(x)}</b> buyurtma")
+    for x in outs[:limit]:
+        lines.append(f"🚫 {x['name']} — tugagan, kuniga ~{som(x['rev_day'])} so'm sotuv yo'qotilyapti → "
+                     f"<b>{x['order_qty']} {unit(x)}</b> buyurtma")
+    if any(x["lead_src"] == "taxmin" for x in need[:limit]):
+        lines.append("<i>* yetkazib kelish muddati taxminiy (7 kun) — panelda «📦 Zaxira» → kategoriya bo'yicha kiriting.</i>")
+    return lines
+
+
 async def ensure_tables() -> None:
     global _tables_ready
     if _tables_ready:
@@ -1037,7 +1113,11 @@ async def run(segments: dict | None = None) -> dict:
             elif not o and run_start is not None:
                 spells.setdefault(pid, []).append((d - run_start).days)
                 run_start = None
-    inv = inventory(products, daily_qty, out_days, spells, st, cogs90)
+    lead_times = await load_lead_times()
+    inv = inventory(products, daily_qty, out_days, spells, st, cogs90, lead_overrides=lead_times)
+    inv["lead_times"] = lead_times
+    inv["categories"] = sorted({p.get("category") for p in products.values()
+                                if p.get("is_active") and not p.get("b2b_only") and p.get("category")})
     gm = None
     try:
         st_now = await database.get_admin_stats({"start_utc": now - timedelta(days=30), "end_utc": now})
