@@ -161,12 +161,44 @@ async def _send(bot, uid: int, text: str, markup) -> bool:
     return False
 
 
-async def give(bot, segment: str, amount: int, campaign: str) -> dict:
-    """Keto yozadi va tabrik yuboradi. Xabar yetmasa ham Keto qoladi (keyin botga kirganda ko'radi)."""
+def in_control(campaign: str, user_id: int, holdout: float) -> bool:
+    """Nazorat guruhi: kampaniya + mijozdan barqaror xesh — bir xil mijoz har safar bir xil guruhda (qayta ishga
+    tushsa ham), taqsimot tasodifiy. holdout — ulush (0.2 = har 5 mijozdan 1 tasiga sovg'a berilmaydi)."""
+    import hashlib
+    if holdout <= 0:
+        return False
+    h = int(hashlib.sha256(f"{campaign}:{user_id}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+    return h < holdout
+
+
+async def _record_group(campaign: str, user_id: int, grp: str) -> None:
+    async with database.pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS keto_gift_groups (
+                campaign TEXT NOT NULL,
+                user_id BIGINT NOT NULL,
+                grp TEXT NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (campaign, user_id)
+            )""")
+        await conn.execute("INSERT INTO keto_gift_groups (campaign, user_id, grp) VALUES ($1, $2, $3) "
+                           "ON CONFLICT DO NOTHING", campaign, user_id, grp)
+
+
+async def give(bot, segment: str, amount: int, campaign: str, holdout: float = 0.0) -> dict:
+    """Keto yozadi va tabrik yuboradi. Xabar yetmasa ham Keto qoladi (keyin botga kirganda ko'radi).
+    holdout > 0 (egasi, 2026-12-12: «tizim qancha foyda keltirayotganini raqamda») — shuncha ulush mijozga sovg'a
+    berilmaydi va ular nazorat guruhi bo'lib yoziladi: «💰 Tizim foydasi» farqni isbotlangan deb ko'rsatadi."""
     r = await recipients(segment)
-    credited, skipped, sent, not_sent = 0, 0, 0, []
+    credited, skipped, sent, not_sent, control = 0, 0, 0, [], 0
     for row in r["reachable"]:
         uid = row["user_id"]
+        if in_control(campaign, uid, holdout):
+            await _record_group(campaign, uid, "control")
+            control += 1
+            continue
+        if holdout > 0:
+            await _record_group(campaign, uid, "gift")
         bal = await credit_once(uid, amount, campaign)
         if bal is None:
             skipped += 1
@@ -186,7 +218,7 @@ async def give(bot, segment: str, amount: int, campaign: str) -> dict:
         await asyncio.sleep(0.05)
     res = {"segment": segment, "amount": amount, "campaign": campaign, "customers": r["customers"],
            "reachable": len(r["reachable"]), "unreachable": len(r["unreachable"]),
-           "credited": credited, "already": skipped, "sent": sent, "not_sent": len(not_sent)}
+           "credited": credited, "already": skipped, "sent": sent, "not_sent": len(not_sent), "control": control}
     logger.info("keto gift: %s", res)
     try:
         import config
@@ -195,6 +227,7 @@ async def give(bot, segment: str, amount: int, campaign: str) -> dict:
                   f"Keto berildi: {credited} × {_fmt(amount)} = {_fmt(credited * amount)} Keto\n"
                   f"Tabrik yetdi: {sent}" + (f", yetmadi: {len(not_sent)}" if not_sent else "")
                   + (f"\nAvval olgan: {skipped}" if skipped else "")
+                  + (f"\nNazorat guruhi (sovg'asiz, ta'sirni isbotlash uchun): {control}" if control else "")
                   + (f"\nTelegram ID topilmadi: {len(r['unreachable'])}" if r["unreachable"] else ""))
         for aid in config.ADMIN_IDS:
             try:

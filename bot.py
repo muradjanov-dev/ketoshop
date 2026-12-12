@@ -715,6 +715,9 @@ async def main():
     from fikr_blast import scheduler_loop as fikr_blast_loop
     asyncio.create_task(fikr_blast_loop(bot))
     # 🎁 5000 Keto to «Xavf ostida» customers, once, in daytime (owner, 2026-12-07; keto_gift.py).
+    # 💰 Tizim foydasi — har oyning 1-kuni 10:00 adminlarga (system_value.py, egasi 2026-12-12).
+    from system_value import scheduler_loop as system_value_loop
+    asyncio.create_task(system_value_loop(bot))
     from keto_gift import scheduler_loop as keto_gift_loop
     asyncio.create_task(keto_gift_loop(bot))
     if stock_kg_migrated:
