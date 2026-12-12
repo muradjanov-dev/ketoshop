@@ -1574,6 +1574,7 @@ async def _build_forecast_history() -> dict:
     data["signals"] = await market_signals.for_forecast()
     import forecast_engine
     data["promo_plan"] = await forecast_engine.load_promo_plan()
+    data["delivery_regions"] = __import__("delivery_prices").panel()["region_names"]   # aksiya yetkazish formasi uchun
     data["tuning"] = await forecast_engine.load_tuning()
     data["accuracy"] = await forecast_engine.for_panel(data["weeks"])
     return data
@@ -1591,10 +1592,19 @@ async def api_forecast_daily_run(request: web.Request):
     return _json({"ok": True, "started": True})
 
 
+async def _promo_plan_changed() -> None:
+    """Reja o'zgardi: prognoz keshlari va yetkazish narxlari (aksiya narxi bo'lsa — darhol amalda)."""
+    import delivery_prices
+    __import__("forecast_cache").clear()
+    __import__("forecast_report")._CACHE.clear()       # 08:00 xabarining keshi ham — reja hisobga olinsin
+    await delivery_prices.refresh()
+
+
 @require_auth
 async def api_promo_plan_add(request: web.Request):
-    """POST /admin/api/forecast/promo-plan {name, start, end, pct, note?} — 📅 rejadagi aksiya (promo_plan.py).
-    Faqat prognozga ta'sir qiladi; narx/chegirmaga tegmaydi. Javob: {ok, id, plan}."""
+    """POST /admin/api/forecast/promo-plan {name, start, end, pct, note?, delivery?} — 📅 rejadagi aksiya
+    (promo_plan.py). pct — prognoz uchun; delivery — aksiya kunlari xaridor HAQIQATAN to'laydigan yetkazish narxi
+    (delivery_prices.py). POST .../promo-plan/{id} — o'sha maydonlar bilan tahrirlash. Javob: {ok, id, plan}."""
     import forecast_engine
     import promo_plan
     from datetime import datetime as _dt, timedelta as _td, timezone as _tz
@@ -1603,10 +1613,15 @@ async def api_promo_plan_add(request: web.Request):
         entry = promo_plan.validate(await _body(request), today)
     except ValueError as exc:
         return _json({"error": str(exc)}, status=400)
+    plan_id = request.match_info.get("id")
     async with database.pool.acquire() as conn:
-        pid = await promo_plan.add(conn, entry)
-    __import__("forecast_cache").clear()
-    __import__("forecast_report")._CACHE.clear()       # 08:00 xabarining keshi ham — reja hisobga olinsin
+        if plan_id:
+            if not await promo_plan.update(conn, int(plan_id), entry):
+                return _json({"error": "topilmadi"}, status=404)
+            pid = int(plan_id)
+        else:
+            pid = await promo_plan.add(conn, entry)
+    await _promo_plan_changed()
     return _json({"ok": True, "id": pid, "plan": await forecast_engine.load_promo_plan()})
 
 
@@ -1616,9 +1631,72 @@ async def api_promo_plan_delete(request: web.Request):
     import promo_plan
     async with database.pool.acquire() as conn:
         ok = await promo_plan.delete(conn, int(request.match_info["id"]))
-    __import__("forecast_cache").clear()
-    __import__("forecast_report")._CACHE.clear()
+    await _promo_plan_changed()
     return _json({"ok": ok}, status=200 if ok else 404)
+
+
+@require_auth
+async def api_gift_settings_get(request: web.Request):
+    """GET /admin/api/gift-settings — 🎁 sovg'a kampaniyasi sozlamalari va holati (gift_campaign.py)."""
+    import gift_campaign
+    await gift_campaign.load_settings()
+    return _json(await gift_campaign.panel())
+
+
+@require_auth
+async def api_gift_settings_save(request: web.Request):
+    """POST /admin/api/gift-settings {enabled, product_id, kg, name_uz, name_ru, value, min_order, ends_on} —
+    egasi 2026-12-11: «bonuslarni adminlar o'zlari o'zgartira oladigan qil». Darhol amalda (yangi buyurtmalarga);
+    berilgan buyurtmalar o'zgarmaydi. O'zgarish adminlarga qisqa xabar bo'lib boradi."""
+    import gift_campaign
+    try:
+        out = await gift_campaign.save_settings(await _body(request))
+    except ValueError as exc:
+        return _json({"error": str(exc)}, status=400)
+    s, prod = out["settings"], out.get("product") or {}
+    note = (f"🎁 <b>Sovg'a kampaniyasi sozlandi</b> (admin panel)\n"
+            f"Holat: {'✅ yoqilgan' if s['enabled'] else '⏸ o' + chr(39) + 'chirilgan'}"
+            f"{' · tugash: ' + out['ends_on'] if out.get('ends_on') else ''}\n"
+            f"Sovg'a: {s['name_uz']} ({prod.get('name') or '—'} dan, {s['kg']:g}) · qiymati {int(s['value']):,} so'm\n"
+            f"Minimal summa: {int(s['min_order']):,} so'm").replace(",", " ")
+    bot = request.app.get("bot")
+    for admin_id in dict.fromkeys(ADMIN_IDS):
+        try:
+            await bot.send_message(admin_id, note, parse_mode="HTML")
+        except Exception:
+            pass
+    return _json({"ok": True, **out})
+
+
+@require_auth
+async def api_delivery_prices_get(request: web.Request):
+    """GET /admin/api/delivery-prices — doimiy narxlar, viloyatlar, standartlar, bugungi amaldagi (aksiya bilan)."""
+    import delivery_prices
+    await delivery_prices.refresh()
+    return _json(delivery_prices.panel())
+
+
+@require_auth
+async def api_delivery_prices_save(request: web.Request):
+    """POST /admin/api/delivery-prices {courier_fee, courier_per_km, free_from, uzpost_first_kg(_far),
+    uzpost_next_kg(_far), regions: {kalit: birinchi kg}} — doimiy narxlar (egasi, 2026-12-11). Darhol amalda
+    (bot, sayt, qo'lda buyurtma, AI). O'zgarish hamma adminlarga qisqa xabar bo'lib boradi."""
+    import delivery_prices
+    before = delivery_prices.for_client()
+    try:
+        out = await delivery_prices.save(await _body(request))
+    except ValueError as exc:
+        return _json({"error": str(exc)}, status=400)
+    changes = delivery_prices.diff_text(before, delivery_prices.for_client())
+    if changes:
+        bot = request.app.get("bot")
+        for admin_id in dict.fromkeys(ADMIN_IDS):
+            try:
+                await bot.send_message(admin_id, "🚚 <b>Yetkazish narxlari o'zgartirildi</b> (admin panel)\n" + changes,
+                                       parse_mode="HTML")
+            except Exception:
+                pass
+    return _json({"ok": True, **out})
 
 
 @require_auth
@@ -3208,6 +3286,11 @@ def setup_admin_routes(app: web.Application):
     app.router.add_post("/admin/api/forecast/report-send", api_forecast_report_send)
     app.router.add_post("/admin/api/forecast/promo-plan", api_promo_plan_add)
     app.router.add_post("/admin/api/forecast/promo-plan/{id:\\d+}/delete", api_promo_plan_delete)
+    app.router.add_post("/admin/api/forecast/promo-plan/{id:\\d+}", api_promo_plan_add)
+    app.router.add_get("/admin/api/delivery-prices", api_delivery_prices_get)
+    app.router.add_get("/admin/api/gift-settings", api_gift_settings_get)
+    app.router.add_post("/admin/api/gift-settings", api_gift_settings_save)
+    app.router.add_post("/admin/api/delivery-prices", api_delivery_prices_save)
     app.router.add_post("/admin/api/bi/decision", api_bi_decision)
     app.router.add_post("/admin/api/bi/confirm", api_bi_confirm)
     app.router.add_get("/admin/api/tg-account", api_tg_account)

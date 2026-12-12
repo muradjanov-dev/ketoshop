@@ -10,10 +10,13 @@ Prognozga qanday kiradi:
     Daraja birligi tarixdagidek: chegirma ulushi ÷ model.discount_unit (0.1), ko'pi bilan 1.5. Aksiya ta'siri
     (koeffitsient) tarixdagi chegirmali haftalardan o'lchangan — reja faqat «qachon va qancha»ni aytadi.
   * Kunlik xabar (forecast_report / forecast_daily): rejadagi kunlarga tarixdan o'lchangan kunlik aksiya ta'siri.
-Reja prognozdan boshqa hech narsaga tegmaydi (narx, chegirma, xabar yuborish — yo'q).
+Chegirma va narxning o'ziga tegmaydi. YETKAZISH esa — boshqa gap: aksiyaga ixtiyoriy «aksiya davomida yetkazish
+narxi» (delivery: kuryer, bepul chegarasi, pochta, viloyatlar bo'yicha) qo'shilsa, aksiya kunlari xaridorlar
+HAQIQATAN shu narxni to'laydi (delivery_prices.py; egasi 2026-12-11). Aksiya tugasa — doimiy narx.
 """
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 MAX_PCT = 50.0          # o'rtacha chegirma ulushi — 50% dan ko'p bo'lmaydi
@@ -33,20 +36,25 @@ async def ensure_table(conn) -> None:
             note TEXT,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
+    await conn.execute("ALTER TABLE promo_plan ADD COLUMN IF NOT EXISTS delivery TEXT")   # aksiya davomida yetkazish
 
 
 def _row(r) -> dict:
+    try:
+        delivery = json.loads(r["delivery"]) if r.get("delivery") else None
+    except (TypeError, ValueError):
+        delivery = None
     return {"id": r["id"], "name": r["name"], "start": r["start_day"].isoformat(), "end": r["end_day"].isoformat(),
-            "pct": float(r["discount_pct"]), "note": r["note"] or ""}
+            "pct": float(r["discount_pct"]), "note": r["note"] or "", "delivery": delivery or None}
 
 
 async def list_plan(conn, since: date | None = None) -> list[dict]:
     """Rejalar (since dan keyin tugaydiganlar), boshlanishi bo'yicha."""
     await ensure_table(conn)
     rows = await conn.fetch(
-        "SELECT id, name, start_day, end_day, discount_pct, note FROM promo_plan "
+        "SELECT id, name, start_day, end_day, discount_pct, note, delivery FROM promo_plan "
         "WHERE ($1::date IS NULL OR end_day >= $1) ORDER BY start_day, id", since)
-    return [_row(r) for r in rows]
+    return [_row(dict(r)) for r in rows]
 
 
 def validate(body: dict, today: date) -> dict:
@@ -65,20 +73,35 @@ def validate(body: dict, today: date) -> dict:
         raise ValueError("O'tib ketgan aksiya — prognozga ta'sir qilmaydi (tarixdagisini tizim o'zi biladi)")
     if (end - start).days + 1 > MAX_DAYS:
         raise ValueError(f"Bitta aksiya ko'pi bilan {MAX_DAYS} kun")
+    import delivery_prices
+    delivery = delivery_prices.clean(body.get("delivery"), partial=True) or None
+    raw_pct = str(body.get("pct") if body.get("pct") is not None else "").strip()
     try:
-        pct = float(str(body.get("pct")).replace(",", "."))
-    except (TypeError, ValueError):
+        pct = float(raw_pct.replace(",", ".")) if raw_pct else 0.0
+    except ValueError:
         raise ValueError("O'rtacha chegirmani foizda yozing (masalan 10)") from None
-    if not 0 < pct <= MAX_PCT:
-        raise ValueError(f"O'rtacha chegirma 0 dan katta va {MAX_PCT:.0f}% dan oshmasin")
-    return {"name": name, "start": start, "end": end, "pct": pct, "note": str(body.get("note") or "").strip()[:300]}
+    if not 0 <= pct <= MAX_PCT or (pct == 0 and not delivery):
+        raise ValueError(f"O'rtacha chegirma 0 dan katta va {MAX_PCT:.0f}% dan oshmasin "
+                         "(chegirmasiz aksiya bo'lsa — yetkazish narxini kiriting)")
+    return {"name": name, "start": start, "end": end, "pct": pct, "note": str(body.get("note") or "").strip()[:300],
+            "delivery": delivery}
 
 
 async def add(conn, e: dict) -> int:
     await ensure_table(conn)
     return await conn.fetchval(
-        "INSERT INTO promo_plan (name, start_day, end_day, discount_pct, note) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-        e["name"], e["start"], e["end"], e["pct"], e["note"] or None)
+        "INSERT INTO promo_plan (name, start_day, end_day, discount_pct, note, delivery) "
+        "VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        e["name"], e["start"], e["end"], e["pct"], e["note"] or None, json.dumps(e["delivery"]) if e.get("delivery") else None)
+
+
+async def update(conn, plan_id: int, e: dict) -> bool:
+    await ensure_table(conn)
+    return await conn.fetchval(
+        "UPDATE promo_plan SET name = $2, start_day = $3, end_day = $4, discount_pct = $5, note = $6, delivery = $7 "
+        "WHERE id = $1 RETURNING id",
+        plan_id, e["name"], e["start"], e["end"], e["pct"], e["note"] or None,
+        json.dumps(e["delivery"]) if e.get("delivery") else None) is not None
 
 
 async def delete(conn, plan_id: int) -> bool:

@@ -3016,8 +3016,8 @@ def _manual_uzpost(data: dict) -> tuple[int, float]:
     import regions
     import uzpost
     items = data.get("items") or []
-    far = uzpost.is_far(regions.region_from_text(data.get("address")))
-    return uzpost.buyer_fee(items, far), uzpost.parcel_kg(items)
+    region = regions.region_from_text(data.get("address"))
+    return uzpost.buyer_fee(items, uzpost.is_far(region), region), uzpost.parcel_kg(items)
 
 
 def _manual_items_block(items: list[dict], lang: str) -> str:
@@ -3609,7 +3609,7 @@ async def _show_manual_confirm(target, state: FSMContext, lang: str) -> None:
             "manual_courier_line", lang, fee=_fmt_price(courier))
         if courier:
             import district_fees
-            line += "\n" + district_fees.note_text(lat, lng, data.get("address"), lang)
+            line += "\n" + __import__("delivery_prices").courier_note(lat, lng, data.get("address"), lang)
         if lat is None:
             line += "\n" + get_text("manual_courier_no_location", lang)
         elif not courier_zone.courier_ok(lat, lng):

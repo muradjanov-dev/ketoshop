@@ -46,7 +46,7 @@ def _delivery() -> str:
     from locales import get_text
     return "YETKAZIB BERISH (botdagi «🚚 Yetkazib berish shartlari» matni):\n" + _plain(
         get_text("delivery_terms", "uz", support_username=__import__("config").SUPPORT_USERNAME,
-                 courier_fees=__import__("district_fees").terms_text("uz")))
+                 **__import__("delivery_prices").terms_kwargs("uz")))
 
 
 def _keto() -> str:

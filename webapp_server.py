@@ -1046,15 +1046,23 @@ async def api_courier_quote(request: web.Request):
         lat, lng = float(request.query["lat"]), float(request.query["lng"])
     except (KeyError, ValueError):
         return _json({"error": "invalid_location"}, status=400)
+    import delivery_prices
     km = courier_zone.billable_km(lat, lng)
     import joint_delivery    # shu joyga hali yo'lga chiqmagan buyurtma — yetkazish bepul, birga
     joined = await joint_delivery.waive("self", request.get("user_id"), lat, lng)
     return _json({"ok": courier_zone.courier_ok(lat, lng), "inside": courier_zone.inside_city(lat, lng),
-                  "km": km, "extra": km * courier_zone.PER_KM, "per_km": courier_zone.PER_KM,
-                  "joined": joined, "base": district_fees.base_fee(lat, lng),
+                  "km": km, "extra": courier_zone.extra_fee(lat, lng), "per_km": delivery_prices.per_km(),
+                  "joined": joined, "base": delivery_prices.courier_base(lat, lng), "free_from": delivery_prices.free_from(),
                   "district": district_fees.district_label(district_fees.district_of(lat, lng),
                                                            request.get("user_lang", "uz")),
-                  "reason": district_fees.reason_text(request.get("user_lang", "uz"))})
+                  "reason": delivery_prices.courier_reason(request.get("user_lang", "uz"))})
+
+
+async def api_delivery_prices(request: web.Request):
+    """GET /api/delivery/prices — bugungi yetkazish narxlari (delivery_prices.py: admin sozlamasi + faol aksiya).
+    Sayt kuryer narxi va «bepul yetkazish» chegarasini shundan oladi; buyurtma narxini server baribir o'zi hisoblaydi."""
+    import delivery_prices
+    return _json(delivery_prices.for_client())
 
 
 async def api_savat(request: web.Request):
@@ -1068,7 +1076,7 @@ async def api_savat(request: web.Request):
     sub = await oylik_savat.get(uid)
     return _json({
         "allowed": True, "lang": lang, "tiers": [{"sum": s, "percent": d} for s, d in oylik_savat.TIERS],
-        "min_sum": oylik_savat.MIN_SUM, "free_courier_sum": oylik_savat.FREE_COURIER_SUM,
+        "min_sum": oylik_savat.MIN_SUM, "free_courier_sum": __import__("delivery_prices").free_from(),
         "gift": await oylik_savat.gift_text(uid, lang),
         "catalog": await oylik_savat.catalog(lang),
         "subscription": {"items": sub["items"], "day": sub["day"], "delivery": sub["delivery"],
@@ -1150,9 +1158,10 @@ async def api_uzpost_quote(request: web.Request):
              for it in await get_cart(request["user_id"])]
     office = await uzpost.nearest_office(lat, lng)
     far = uzpost.is_far(office["region"]) if office else uzpost_far_for(lat, lng, None)
+    region = uzpost.region_key(office["region"] if office else None, lat, lng)
     kg = uzpost.parcel_kg(lines)
     return _json({
-        "fee": uzpost.buyer_fee(lines, far),
+        "fee": uzpost.buyer_fee(lines, far, region),
         "far_note": uzpost_far_note(request.get("user_lang", "uz")) if far else "",
         "kg": kg,
         "kg_text": uzpost.fmt_kg(kg),
@@ -1272,8 +1281,9 @@ async def api_checkout(request: web.Request):
         office = await uzpost.nearest_office(latitude, longitude)
         far = uzpost.is_far(office["region"]) if office else \
             uzpost_far_for(latitude, longitude, address)
+        region = uzpost.region_key(office["region"] if office else None, latitude, longitude, address)
         pickup_snapshot["post_office"] = uzpost.office_line(office) or None
-        total += delivery_fee_for(delivery_method, subtotal + bot_saved, items_data, far)
+        total += delivery_fee_for(delivery_method, subtotal + bot_saved, items_data, far, region=region)
     elif delivery_method != "pickup":
         import joint_delivery    # shu manzilga hali yo'lga chiqmagan buyurtma bor — yetkazish bitta
         if not await joint_delivery.waive(delivery_method, user_id, latitude, longitude, address):
@@ -2480,6 +2490,7 @@ def create_webapp(bot: Bot, storage=None) -> web.Application:
     app.router.add_get("/api/checkout/phone", api_checkout_phone)
     app.router.add_get("/api/uzpost/quote", api_uzpost_quote)
     app.router.add_get("/api/courier/quote", api_courier_quote)
+    app.router.add_get("/api/delivery/prices", api_delivery_prices)
     app.router.add_get("/api/savat", api_savat)
     app.router.add_post("/api/savat/quote", api_savat_quote)
     app.router.add_post("/api/savat", api_savat_save)

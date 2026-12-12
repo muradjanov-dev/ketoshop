@@ -118,7 +118,9 @@ def courier_ok(lat, lng) -> bool:
 
 
 def extra_fee(lat, lng) -> int:
-    return billable_km(lat, lng) * PER_KM
+    """Shahardan tashqarida: har boshlangan km × narx (delivery_prices.py — admin o'zgartiradi; PER_KM — standart)."""
+    import delivery_prices
+    return billable_km(lat, lng) * delivery_prices.per_km()
 
 
 def breakdown_text(base: int, lat, lng, lang: str) -> str:

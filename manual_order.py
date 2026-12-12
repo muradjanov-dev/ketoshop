@@ -100,8 +100,8 @@ def uzpost_fee(items: list[dict], address: str, delivery: str) -> tuple[int, flo
         return 0, 0.0
     import regions
     import uzpost
-    far = uzpost.is_far(regions.region_from_text(address))
-    return uzpost.buyer_fee(items, far), uzpost.parcel_kg(items)
+    region = regions.region_from_text(address)
+    return uzpost.buyer_fee(items, uzpost.is_far(region), region), uzpost.parcel_kg(items)
 
 
 # Uzbekistan's box — tells a "lat, lng" pair from a "lng, lat" one.
@@ -280,9 +280,11 @@ def courier_fee(subtotal: float, delivery: str, lat=None, lng=None, address: str
     if delivery != "self":
         return {}
     import courier_zone
+    import delivery_prices
     import district_fees
-    from handlers.cart import FREE_DELIVERY_FROM, delivery_fee_for
-    base = 0 if subtotal >= FREE_DELIVERY_FROM else district_fees.base_fee(lat, lng, address)
+    from handlers.cart import delivery_fee_for
+    free_from = delivery_prices.free_from()
+    base = 0 if subtotal >= free_from else delivery_prices.courier_base(lat, lng, address)
     km = courier_zone.billable_km(lat, lng)
     known = lat is not None and lng is not None
     return {
@@ -290,9 +292,9 @@ def courier_fee(subtotal: float, delivery: str, lat=None, lng=None, address: str
         "base": base,
         "district": district_fees.name(district_fees.district_of(lat, lng, address)),
         "km": km,
-        "extra": km * courier_zone.PER_KM,
+        "extra": courier_zone.extra_fee(lat, lng),
         "far": known and not courier_zone.courier_ok(lat, lng),
-        "free_from": FREE_DELIVERY_FROM,
+        "free_from": free_from,
     }
 
 

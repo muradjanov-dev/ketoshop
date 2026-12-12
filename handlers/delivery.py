@@ -21,7 +21,7 @@ async def show_delivery_terms(callback: CallbackQuery):
     lang = await get_user_language(callback.from_user.id)
     await callback.message.edit_text(
         get_text("delivery_terms", lang, support_username=SUPPORT_USERNAME,
-                 courier_fees=__import__("district_fees").terms_text(lang)),
+                 **__import__("delivery_prices").terms_kwargs(lang)),
         reply_markup=back_to_menu_keyboard(lang),
         parse_mode="HTML",
     )
