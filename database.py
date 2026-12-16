@@ -105,6 +105,9 @@ async def init_db():
         await conn.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS post_office TEXT")
         # 🔗 Shu manzilga hali yo'lga chiqmagan buyurtma bilan birga yetkaziladi (joint_delivery.py).
         await conn.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_joined_with INTEGER")
+        # ♻️ Bekor qilishdan oldingi holat — admin buyurtmani qayta faollashtirsa,
+        # aynan shu holatga qaytadi (reactivate_order).
+        await conn.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancelled_from TEXT")
         await conn.execute("""
             CREATE TABLE IF NOT EXISTS order_line_cost_audit (
                 id BIGSERIAL PRIMARY KEY,
@@ -3276,7 +3279,12 @@ async def update_order_status(order_id: int, status: str):
     stamp, so e.g. confirmed → cancelled → confirmed keeps the original time)."""
     col = _STATUS_STAMP.get(status)
     async with pool.acquire() as conn:
-        if col:
+        if status == "cancelled":
+            await conn.execute(
+                "UPDATE orders SET cancelled_from = status, status = $1 WHERE id = $2 AND status <> 'cancelled'",
+                status, order_id,
+            )
+        elif col:
             await conn.execute(
                 f"UPDATE orders SET status = $1, {col} = COALESCE({col}, CURRENT_TIMESTAMP) WHERE id = $2",
                 status, order_id,
@@ -3307,6 +3315,8 @@ async def transition_order_status(order_id: int, expected_from, new_status: str)
         return False
     col = _STATUS_STAMP.get(new_status)
     set_clause = f"status=$1, {col}=COALESCE({col}, CURRENT_TIMESTAMP)" if col else "status=$1"
+    if new_status == "cancelled":
+        set_clause = "cancelled_from=status, status=$1"
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             f"UPDATE orders SET {set_clause} WHERE id=$2 AND status = ANY($3::text[]) RETURNING id",
@@ -6583,10 +6593,72 @@ async def cancel_order(order_id: int) -> dict | None:
                         float(qty), pid,
                     )
             await conn.execute(
-                "UPDATE orders SET status = 'cancelled' WHERE id = $1", order_id
+                "UPDATE orders SET status = 'cancelled', cancelled_from = status WHERE id = $1", order_id
             )
+            order["cancelled_from"] = order["status"]
             order["status"] = "cancelled"
     await drop_order_expenses(order_id)
+    return order
+
+
+# ♻️ Bekor qilingan buyurtmani qayta faollashtirish (owner, 2026-12-16: «bekor
+# qilingan buyurtmalarni qayta faol qilish imkoni, huddi avvalgi statusga
+# qaytargin»). Qaysi holatlarga qaytish mumkin:
+REACTIVATABLE_STATUSES = ("pending", "confirmed", "preparing", "ready", "shipped", "delivered")
+
+
+def status_before_cancel(order: dict) -> str:
+    """Bekor qilishdan oldingi holat. `cancelled_from` saqlangan bo'lsa — o'sha;
+    ustun qo'shilishidan oldin bekor qilinganlar uchun eng oxirgi qo'yilgan
+    vaqt belgisidan (delivered_at → shipped_at → … → confirmed_at) topiladi."""
+    prev = order.get("cancelled_from")
+    if prev in REACTIVATABLE_STATUSES:
+        return prev
+    for status, col in (("delivered", "delivered_at"), ("shipped", "shipped_at"), ("ready", "ready_at"),
+                        ("preparing", "preparing_at"), ("confirmed", "confirmed_at")):
+        if order.get(col):
+            return status
+    return "pending"
+
+
+async def reactivate_order(order_id: int) -> dict | None:
+    """Bekor qilingan buyurtmani avvalgi holatiga qaytaradi — cancel_order'ning
+    teskarisi, bitta tranzaksiyada: zaxiradan mahsulot qayta ayiriladi
+    (bekor qilinganda qaytarilgan edi), holat avvalgisiga qo'yiladi.
+
+    Qaytaradi: buyurtma (yangi holat bilan), mavjud bo'lmasa None. Buyurtma
+    bekor qilinmagan bo'lsa — hech narsa o'zgarmaydi (ikki marta bosilsa,
+    zaxira ikki marta ayirilmaydi). Chiqimlar (sovg'a/bonus/kuryer) yetkazilgan
+    buyurtmalar uchun keyingi sweep'da o'zi qayta yoziladi (drop_order_expenses)."""
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            row = await conn.fetchrow("SELECT * FROM orders WHERE id = $1 FOR UPDATE", order_id)
+            if row is None:
+                return None
+            order = dict(row)
+            if order["status"] != "cancelled":
+                return order
+            target = status_before_cancel(order)
+            if _took_stock(order):
+                items = order["items"]
+                items = json.loads(items) if isinstance(items, str) else items
+                for it in items or []:
+                    pid = it.get("product_id")
+                    qty = it.get("quantity")
+                    if pid is None or qty is None:
+                        continue
+                    await conn.execute(
+                        "UPDATE products SET quantity = quantity - $1 WHERE id = $2",
+                        float(qty), pid,
+                    )
+            col = _STATUS_STAMP.get(target)
+            stamp = f", {col} = COALESCE({col}, CURRENT_TIMESTAMP)" if col else ""
+            await conn.execute(
+                f"UPDATE orders SET status = $1, cancelled_from = NULL{stamp} WHERE id = $2",
+                target, order_id,
+            )
+            order["status"] = target
+            order["cancelled_from"] = None
     return order
 
 

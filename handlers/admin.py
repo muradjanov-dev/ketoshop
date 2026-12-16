@@ -1299,6 +1299,92 @@ async def render_orders_list(callback: CallbackQuery, status_filter: str, page: 
     # toast there, the list handler answers silently.
 
 
+# ===== ADMIN: REACTIVATE A CANCELLED ORDER =====
+# Owner, 2026-12-16: an order cancelled by mistake (e.g. #1444, already on the
+# road) goes back to the exact status it had before the cancel.
+
+@router.callback_query(F.data.startswith("order_react:"))
+async def admin_reactivate_order_prompt(callback: CallbackQuery):
+    """Step 1 — say which status it returns to, and ask."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("❌", show_alert=True)
+        return
+    from database import get_order, status_before_cancel
+    from locales import get_order_status
+    parts = callback.data.split(":")
+    order_id = int(parts[1])
+    ret = parse_order_ret(parts, 2)
+    lang = await get_user_language(callback.from_user.id)
+    order = await get_order(order_id)
+    if not order:
+        await callback.answer(get_text("order_not_found", lang), show_alert=True)
+        return
+    if order.get("status") != "cancelled":
+        await callback.answer(get_text("order_not_cancelled", lang, order_id=order_id,
+                                       status=get_order_status(order.get("status") or "", lang)), show_alert=True)
+        return
+    target = status_before_cancel(order)
+    from handlers.seller import drop_card_extras
+    await drop_card_extras(callback.message)
+    await callback.message.edit_text(
+        get_text("confirm_reactivate_order", lang, order_id=order_id,
+                 status=html.escape(get_order_status(target, lang))),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text=get_text("btn_yes", lang), callback_data=f"order_react_do:{order_id}{ret}"),
+            InlineKeyboardButton(text=get_text("btn_no", lang), callback_data=f"seller_order:{order_id}{ret}"),
+        ]]),
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("order_react_do:"))
+async def admin_reactivate_order_do(callback: CallbackQuery):
+    """Step 2 — restore the status and take the stock back out."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("❌", show_alert=True)
+        return
+    from database import reactivate_order, get_order
+    from locales import get_order_status
+    parts = callback.data.split(":")
+    order_id = int(parts[1])
+    ret = parse_order_ret(parts, 2)
+    lang = await get_user_language(callback.from_user.id)
+
+    before = await get_order(order_id)
+    if not before:
+        await callback.answer(get_text("order_not_found", lang), show_alert=True)
+        return
+    if before.get("status") != "cancelled":
+        # Someone else already restored it (or it was never cancelled).
+        await callback.answer(get_text("order_not_cancelled", lang, order_id=order_id,
+                                       status=get_order_status(before.get("status") or "", lang)), show_alert=True)
+        return
+    order = await reactivate_order(order_id)
+    if not order:
+        await callback.answer(get_text("order_not_found", lang), show_alert=True)
+        return
+    new_status = order["status"]
+    import order_admin_feed
+    order_admin_feed.status_changed(callback.bot, order_id, "cancelled", new_status, callback.from_user)
+
+    done = get_text("order_reactivated", lang, order_id=order_id, status=get_order_status(new_status, lang))
+    if ret:
+        _, _, status_filter, page = ret.split(":")
+        await render_orders_list(callback, status_filter, int(page), lang)
+        await callback.answer(done)
+        return
+    await callback.message.edit_text(
+        html.escape(done),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=get_text("btn_open_order", lang), callback_data=f"seller_order:{order_id}")],
+            [InlineKeyboardButton(text=get_text("btn_back", lang), callback_data="admin:orders")],
+        ]),
+        parse_mode="HTML",
+    )
+    await callback.answer(done)
+
+
 # ===== ADMIN: HARD-DELETE ORDER =====
 
 @router.callback_query(F.data.startswith("order_delete:"))
