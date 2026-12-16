@@ -130,6 +130,21 @@ class ChangeAlertTest(GroupBase):
 
 
 class MentionExclusionTest(GroupBase):
+    def test_nodirbek_murodjonov_not_tagged(self):
+        bot = make_bot()
+        nodir = member(55, "Nodirbek", status="administrator")
+        nodir.user.username = None
+        nodir.user.last_name = "Murodjonov"
+        other = member(66, "Nodirbek", status="administrator")
+        other.user.username = None
+        other.user.last_name = "Aliyev"
+        bot.get_chat_administrators.return_value.extend([nodir, other])
+        with patch.object(stock_alerts, "ADMIN_IDS", [55]):
+            asyncio.run(stock_alerts.post_to_group(bot, "Stock changed"))
+        text = bot.send_message.call_args.args[1]
+        self.assertNotIn("tg://user?id=55", text)
+        self.assertIn("tg://user?id=66", text)
+
     def test_owner_username_excluded_from_both_member_sources(self):
         for source in ("group_admin", "bot_admin"):
             for username in ("azamatovasadbek", "AzamatovAsadbek"):

@@ -24,37 +24,37 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-12-tuman-kuryer-narxi"
+RELEASE_KEY = "2026-12-16-qayta-faollashtirish"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
 # when the owner said "hozir yubor"). Tied to this release's key, so the next
 # release is back to daytime without anyone remembering to switch it off.
-SEND_NOW = RELEASE_KEY == "2026-10-22-sayt-yangiliklari"
+SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
+                           "2026-12-16-qayta-faollashtirish")   # egasi: deploydan keyin darhol
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (12.12): kuryer narxi endi tumanga qarab</b>\n"
-    '\n'
-    '🚚 <b>Yangi narxlar</b> (Ketoshop kuryeri, Toshkent)\n'
-    "1. <b>Shayxontohur, Olmazor, Chilonzor — 30 000 so'm.</b>\n"
-    "2. <b>Qolgan tumanlar — 35 000 so'm.</b> Shahar chekkasi va tumani aniqlanmagan manzil ham 35 000.\n"
-    "3. Shahardan tashqarida avvalgidek: 35 000 + har km uchun 3 000 so'm. 800 000 so'mdan yuqori buyurtmada asosiy narx bepul.\n"
-    "4. Tuman mijoz yuborgan lokatsiyadan o'zi aniqlanadi (lokatsiya bo'lmasa — manzildagi tuman nomidan).\n"
-    '\n'
-    "💬 <b>Mijoz nimani ko'radi</b>\n"
-    "5. Narx yonida tuman va sabab: <i>«📍 Chilonzor tumani · 🌨⛽ Narx ob-havo va yoqilg'i narxi sababli»</i>. Bot, sayt (Mini App), «🚚 Yetkazib berish shartlari» va AI sotuvchi bir xil narxni aytadi.\n"
-    "6. Mijoz «nega qimmatladi?» desa — sabab: ob-havo va yoqilg'i narxi.\n"
-    '\n'
-    "✏️ <b>Narxni o'zingiz o'zgartirasiz</b> (faqat to'liq adminlar)\n"
-    "7. <b>/tuman_narx</b> yozing yoki Admin panel → 📦 Mahsulot va Buyurtma → <b>🏙 Tuman narxlari (kuryer)</b>.\n"
-    "8. Kerakli tuman tugmasini bosing → yangi narxni yozing (masalan <code>32000</code> yoki <code>32 000</code>) → ✅. Bepul qilish uchun <code>0</code>.\n"
-    "9. «🏙 Hamma tumanga bitta narx» — hammasini birdan o'zgartiradi. «↩️ Boshlang'ich narxlar» — 30 000 / 35 000 ga qaytaradi.\n"
-    "10. Yangi narx darhol bot, sayt, qo'lda kiritiladigan buyurtma va AI'ga o'tadi. Allaqachon berilgan buyurtmalar narxi o'zgarmaydi.\n"
-    '\n'
-    "G'alati narsa ko'rsangiz (masalan tuman noto'g'ri chiqsa) — buyurtma raqami va skrinshot yuboring.\n"
-    '\n'
-    'Rahmat 🤝'
+    "🆕 <b>Nima yangi (16.12)</b>\n"
+    "\n"
+    "♻️ <b>Bekor qilingan buyurtmani qaytarish</b>\n"
+    "1. Xato bilan bekor qilingan buyurtma endi qayta faollashtiriladi. Buyurtma kartasini oching → <b>♻️ Qayta faollashtirish</b> → <b>✅ Ha</b>.\n"
+    "2. Buyurtma bekor qilinishidan oldingi holatiga qaytadi (masalan, «Yo'lda» edi — yana «Yo'lda»). Bot qaysi holatga qaytishini oldindan aytadi.\n"
+    "3. Mahsulotlar ombordan qayta ayiriladi. Mijozga xabar ketmaydi — kerak bo'lsa «Mijozga xabar» tugmasi bilan yozing.\n"
+    "4. Tugma faqat to'liq adminlarda va faqat bekor qilingan buyurtmada chiqadi.\n"
+    "\n"
+    "📍 <b>Lokatsiya xabari endi tushunarli</b>\n"
+    "5. «📍 Buyurtma #N — mijoz lokatsiyasi» xabarida endi: holat, mijoz ismi va @username, ikkala telefon, ko'cha nomi bilan manzil, izoh, mahsulotlar va summa (naqd/karta).\n"
+    "6. Xarita shu xabarga javob bo'lib keladi — qaysi buyurtmaniki ekani doim ko'rinadi.\n"
+    "\n"
+    "💸 <b>AI sarfi — kuniga bir marta</b>\n"
+    "7. Har 3 soatdagi AI sarfi xabarlari to'xtatildi. Kun yakunida (23:58) bitta to'liq hisobot keladi. Bugungi sarfni istalgan payt /ai_holat yoki «💸 AI sarfi (bugun)» tugmasidan ko'rasiz.\n"
+    "\n"
+    "📦 <b>Ombor guruhi</b>\n"
+    "8. «Mahsulot kam qoldi» xabarlarida Nodirbek Murodjonov endi belgilanmaydi.\n"    "\n"
+    "G'alati narsa ko'rsangiz — buyurtma raqami va skrinshot yuboring.\n"
+    "\n"
+    "Rahmat 🤝"
 )
 
 
@@ -76,6 +76,15 @@ async def send_if_due(bot: Bot) -> bool:
             failed += 1
             logger.warning("Release notes to admin %s failed: %s", admin_id, exc)
         await asyncio.sleep(0.05)
+    # Xodimlar guruhi ham (egasi, 2026-12-16: "barcha adminlarga va guruhga").
+    from config import STOCK_GROUP_ID
+    if STOCK_GROUP_ID:
+        try:
+            await bot.send_message(STOCK_GROUP_ID, NOTES, parse_mode=ParseMode.HTML)
+            sent += 1
+        except Exception as exc:
+            failed += 1
+            logger.warning("Release notes to group %s failed: %s", STOCK_GROUP_ID, exc)
     logger.info("Release notes %s: %d sent, %d failed", RELEASE_KEY, sent, failed)
     return True
 

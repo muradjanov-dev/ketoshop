@@ -1258,7 +1258,10 @@ async def scheduler_loop(bot: Bot) -> None:
 # shu xabarlarni javobi uchun bugun qancha sarflaganini ham alohida botdan
 # adminlarga yubor". 09–21 oralig'ida har 3 soatda (tunda bezovta qilmaymiz);
 # har slot bir marta (release_notes_sent kaliti — qayta ishga tushsa ham).
-SPEND_HOURS = (9, 12, 15, 18, 21)
+# 2026-12-16 (egasi: "ai sarfi bo'yicha bir kunda bir marotaba botdan xabar yozsang
+# yetadi"): 3 soatlik xabarlar o'chirildi — bot.py spend_loop'ni ishga tushirmaydi,
+# kunlik to'liq hisobot ai_sales (23:58) da. «💸 AI sarfi (bugun)» tugmasi qoladi.
+SPEND_HOURS = ()
 
 
 def _usd(v) -> str:

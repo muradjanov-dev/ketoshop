@@ -999,8 +999,11 @@ class SpendReportTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Oy boshidan: $9.50", text)
         self.assertIn("11.11, 15:00", text)
 
-    def test_daytime_every_three_hours(self):
-        self.assertEqual(mc.SPEND_HOURS, (9, 12, 15, 18, 21))
+    def test_no_three_hourly_spend_messages(self):
+        # Owner, 2026-12-16: once a day is enough — the 23:58 report in ai_sales.
+        self.assertEqual(mc.SPEND_HOURS, ())
+        import pathlib
+        self.assertNotIn("ai_spend_loop(bot)", pathlib.Path("bot.py").read_text())
 
 
 if __name__ == "__main__":
