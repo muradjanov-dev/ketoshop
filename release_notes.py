@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-16-qayta-faollashtirish"
+RELEASE_KEY = "2026-12-16-oylik-savat-hammaga"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -35,23 +35,20 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (16.12)</b>\n"
+    "🆕 <b>Nima yangi (16.12, kechqurun)</b>\n"
     "\n"
-    "♻️ <b>Bekor qilingan buyurtmani qaytarish</b>\n"
-    "1. Xato bilan bekor qilingan buyurtma endi qayta faollashtiriladi. Buyurtma kartasini oching → <b>♻️ Qayta faollashtirish</b> → <b>✅ Ha</b>.\n"
-    "2. Buyurtma bekor qilinishidan oldingi holatiga qaytadi (masalan, «Yo'lda» edi — yana «Yo'lda»). Bot qaysi holatga qaytishini oldindan aytadi.\n"
-    "3. Mahsulotlar ombordan qayta ayiriladi. Mijozga xabar ketmaydi — kerak bo'lsa «Mijozga xabar» tugmasi bilan yozing.\n"
-    "4. Tugma faqat to'liq adminlarda va faqat bekor qilingan buyurtmada chiqadi.\n"
+    "📦 <b>Oylik savat — endi hamma mijozlar uchun</b>\n"
+    "1. Mijozlarda /oylik_savat buyrug'i va saytda «📦 Oylik savat — har oy o'zi keladi» tugmasi chiqdi. Shartlar: 300 000 so'mdan, 800 000 dan bepul yetkazish, 1 000 000 dan −5%.\n"
+    "2. Buyurtma faqat mijoz «✅ Olib keling» ni bosganda tuziladi; kelish kunidan 2 kun oldin bot eslatadi. Kartochkada «📦 Oylik savat (obuna)» deb yoziladi. Sovg'a avvalgidek qo'shiladi.\n"
     "\n"
-    "📍 <b>Lokatsiya xabari endi tushunarli</b>\n"
-    "5. «📍 Buyurtma #N — mijoz lokatsiyasi» xabarida endi: holat, mijoz ismi va @username, ikkala telefon, ko'cha nomi bilan manzil, izoh, mahsulotlar va summa (naqd/karta).\n"
-    "6. Xarita shu xabarga javob bo'lib keladi — qaysi buyurtmaniki ekani doim ko'rinadi.\n"
+    "💳 <b>Oldindan to'langan savat (keyingi oyga)</b>\n"
+    "3. Mijoz «💳 Keyingisini oldindan to'lash» ni bossa, buyurtma HOZIR tuziladi, izohida <b>«📅 OLDINDAN — DD.MM.YYYY da yetkaziladi»</b> turadi. ❗ Bunday buyurtmani shu sanadan oldin olib bormang.\n"
+    "4. To'lov kartaga: kartochkada «TO'LANMAGAN (chek kutilmoqda)». Chek chatga kelgach, odatdagidek «✅ To'lov tasdiqlandi» ni bosing. Mahsulot ombordan hozirdan ayiriladi (bron).\n"
     "\n"
-    "💸 <b>AI sarfi — kuniga bir marta</b>\n"
-    "7. Har 3 soatdagi AI sarfi xabarlari to'xtatildi. Kun yakunida (23:58) bitta to'liq hisobot keladi. Bugungi sarfni istalgan payt /ai_holat yoki «💸 AI sarfi (bugun)» tugmasidan ko'rasiz.\n"
+    "📣 <b>Progrev</b>\n"
+    "5. Obuna bo'lmagan mijozlarga har 2 kunda bitta qisqa xabar boradi (8 ta mavzu: tugab qolish, vaqt, tejash, nazorat, muntazamlik, tayyor savat, sovg'a, oldindan to'lov). Umumiy kunlik/haftalik xabar chegarasi ichida, 10:00–20:00. Mijoz «🔕 Bu mavzu kerak emas» ni bossa — to'xtaydi.\n"
+    "6. /progrev — holat · /progrev_off — to'xtatish · /progrev_on — yoqish · /progrev_test — 8 ta matnni o'zingizga ko'rish.\n"
     "\n"
-    "📦 <b>Ombor guruhi</b>\n"
-    "8. «Mahsulot kam qoldi» xabarlarida Nodirbek Murodjonov endi belgilanmaydi.\n"    "\n"
     "G'alati narsa ko'rsangiz — buyurtma raqami va skrinshot yuboring.\n"
     "\n"
     "Rahmat 🤝"

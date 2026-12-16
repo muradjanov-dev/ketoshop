@@ -26,8 +26,7 @@ Qanday ishlaydi
     keladi (izohda «📦 Oylik savat»), sovg'a aksiyasi ham qo'shiladi
     (gift_campaign). Mijozning oddiy savatiga tegilmaydi.
 
-Hozircha faqat adminlar (ADMIN_IDS) uchun: OYLIK_SAVAT_PUBLIC=1 qilinmaguncha
-saytda ham, botda ham boshqa hech kim ko'rmaydi.
+2026-12-16 dan hamma uchun ochiq (PUBLIC). Progrev xabarlari — oylik_progrev.py.
 
 Jadval shu modulda yaratiladi (ai_dialog dagidek). Eslatma va GIF xato
 ko'tarmaydi.
@@ -46,7 +45,10 @@ from config import FREE_DELIVERY_FROM
 
 logger = logging.getLogger(__name__)
 
-PUBLIC = os.getenv("OYLIK_SAVAT_PUBLIC", "0").strip() == "1"
+# Egasi, 2026-12-16: "oylik savat yangiligini barcha foydalanuvchilarga och" — endi
+# hammaga. Favqulodda o'chirish: OYLIK_SAVAT_PUBLIC=off (eski "0" qiymati endi o'chirmaydi —
+# serverda sinov paytidan qolgan bo'lishi mumkin).
+PUBLIC = os.getenv("OYLIK_SAVAT_PUBLIC", "1").strip().lower() != "off"
 
 # (savat summasi do'kon narxida kamida shuncha so'm, chegirma %) — kattasidan boshlab.
 # Egasi, 2026-12-08: "chegirmani faqat 1mln so'mdan yuqori summa uchun 5% joriy qil
@@ -365,9 +367,25 @@ class NotReady(Exception):
     pass
 
 
-async def place_order(bot, user_id: int) -> dict:
+def prepay_date(sub: dict, today: date) -> date:
+    """Oldindan to'lanadigan savat qachon keladi: navbatdagi kelish kuni; shu oyniki
+    allaqachon buyurtma qilingan/o'tkazilgan bo'lsa — keyingi oyniki."""
+    day = int(sub["day"])
+    when = next_date(day, today)
+    if sub.get("done_month") == month_key(when):
+        y, m = (when.year + 1, 1) if when.month == 12 else (when.year, when.month + 1)
+        when = date(y, m, day)
+    return when
+
+
+async def place_order(bot, user_id: int, prepay: bool = False) -> dict:
     """Obunadagi savatdan buyurtma: chegirmali narx, oddiy buyurtma kabi.
-    {order_id, total} yoki {error: 'stock', name, available} / NotReady."""
+    prepay=True — kelajakdagi (keyingi) oy savati, hozir kartaga to'lanadi
+    (egasi, 2026-12-16: "kelajakdagi buyurtmalar uchun oldindan to'lov qilsalar
+    ham bo'ladi"). Buyurtma hozir tuziladi, izohda yetkazish sanasi va
+    "To'lov: KARTA (chek kutilmoqda)" — chek chatga kelsa ai_sales uni shu
+    buyurtmaga bog'laydi, admin «✅ To'lov tasdiqlandi» ni bosadi. Sovg'a ham qo'shiladi.
+    {order_id, total[, deliver_on]} yoki {error: 'stock', name, available} / NotReady."""
     sub = await get(user_id)
     if not sub or sub.get("status") != "active":
         raise NotReady("no subscription")
@@ -391,6 +409,10 @@ async def place_order(bot, user_id: int) -> dict:
         office = await uzpost.office_for(delivery["lat"], delivery["lng"], address)
         post_office = uzpost.office_line(office) or uzpost.index_in_text(address)
     note = f"📦 Oylik savat (obuna) · {quote['pieces']} dona · −{quote['percent']}%"
+    deliver_on = prepay_date(sub, datetime.now(TZ).date()) if prepay else None
+    if deliver_on:
+        note = (f"📅 OLDINDAN — {deliver_on.strftime('%d.%m.%Y')} da yetkaziladi · "
+                f"To'lov: KARTA (chek kutilmoqda) · {note}")
     # The gift every bot order gets (100 gr Eritritol) — at 0 so'm, so the total stays.
     import gift_campaign
     order_items = quote["lines"] + await gift_campaign.gift_lines(user_id, quote["lines"])
@@ -404,7 +426,7 @@ async def place_order(bot, user_id: int) -> dict:
         p = products.get(int(exc.product_id)) or {}
         return {"error": "stock", "name": p.get("name") or str(exc.product_id),
                 "available": float(exc.available or 0)}
-    await mark(user_id, done=month_key(datetime.now(TZ).date()), order_id=order_id)
+    await mark(user_id, done=month_key(deliver_on or datetime.now(TZ).date()), order_id=order_id)
     from handlers.cart import _notify_sellers, notify_low_stock, send_order_thanks
     if low_stock:
         await notify_low_stock(bot, low_stock)
@@ -415,6 +437,8 @@ async def place_order(bot, user_id: int) -> dict:
         "username": None, "delivery_method": delivery["method"], "payment_method": "cash",
         "post_office_line": post_office, **pickup,
     }, "uz")
+    if deliver_on:
+        return {"order_id": order_id, "total": quote["total"], "deliver_on": deliver_on}
     await send_order_thanks(bot, user_id, order_id, delivery["method"])
     return {"order_id": order_id, "total": quote["total"]}
 
@@ -561,6 +585,10 @@ TEXTS = {
         "btn_build": "📦 Savatni yig'ish",
         "btn_order": "✅ Olib keling",
         "btn_edit": "✏️ O'zgartirish",
+        "btn_prepay": "💳 Keyingisini oldindan to'lash",
+        "prepaid": ("✅ Buyurtma #{order_id} rasmiylashtirildi — <b>{date}</b> kuni olib boramiz.\n\n"
+                    "💳 <b>{total} so'm</b> ni kartaga o'tkazing:\n<code>{card}</code> — {recipient}\n\n"
+                    "Chek rasmini shu chatga yuboring. 🎁 Sovg'a ham savatga qo'shilgan."),
         "btn_skip": "⏭ Bu oy kerak emas",
         "btn_pause": "⏸ To'xtatish",
         "btn_resume": "▶️ Qayta yoqish",
@@ -592,6 +620,10 @@ TEXTS = {
         "btn_build": "📦 Собрать корзину",
         "btn_order": "✅ Привезите",
         "btn_edit": "✏️ Изменить",
+        "btn_prepay": "💳 Оплатить следующую заранее",
+        "prepaid": ("✅ Заказ #{order_id} оформлен — привезём <b>{date}</b>.\n\n"
+                    "💳 Переведите <b>{total} сум</b> на карту:\n<code>{card}</code> — {recipient}\n\n"
+                    "Отправьте фото чека в этот чат. 🎁 Подарок тоже добавлен в корзину."),
         "btn_skip": "⏭ В этом месяце не нужно",
         "btn_pause": "⏸ Остановить",
         "btn_resume": "▶️ Включить снова",
@@ -650,6 +682,7 @@ from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButto
 router = Router(name="oylik_savat")
 REMIND_HOUR = 9          # Toshkent, 09:00 dan keyin
 _sent_today: set[tuple[int, str]] = set()
+_placing: set[int] = set()
 
 
 def page_url() -> str | None:
@@ -666,6 +699,7 @@ def keyboard(sub: dict | None, lang: str) -> InlineKeyboardMarkup:
     rows = []
     if sub.get("status") == "active":
         rows.append([InlineKeyboardButton(text=t("btn_order", lang), callback_data="osav:order")])
+        rows.append([InlineKeyboardButton(text=t("btn_prepay", lang), callback_data="osav:prepay")])
         if edit:
             rows.append(edit)
         rows.append([InlineKeyboardButton(text=t("btn_skip", lang), callback_data="osav:skip"),
@@ -725,16 +759,28 @@ async def cb_oylik_savat(cb: CallbackQuery):
     lang = await database.get_user_language(user_id) or "uz"
     action = cb.data.split(":", 1)[1]
     month = month_key(datetime.now(TZ).date())
-    if action == "order":
+    if action in ("order", "prepay"):
+        if user_id in _placing:          # ikki marta bosilsa ikkita buyurtma bo'lmasin
+            await cb.answer("⏳")
+            return
+        _placing.add(user_id)
         await cb.answer("⏳")
         try:
-            result = await place_order(cb.bot, user_id)
+            result = await place_order(cb.bot, user_id, prepay=action == "prepay")
         except NotReady:
             await _reply(cb, t("not_ready", lang))
             return
+        finally:
+            _placing.discard(user_id)
         if result.get("error") == "stock":
             await _reply(cb, t("stock", lang, name=html.escape(result["name"]),
                                available=f"{result['available']:g}"))
+            return
+        if result.get("deliver_on"):
+            from config import PAYMENT_CARD_NUMBER, PAYMENT_RECIPIENT_NAME
+            await _reply(cb, t("prepaid", lang, order_id=result["order_id"], total=_som(result["total"]),
+                               date=result["deliver_on"].strftime("%d.%m.%Y"),
+                               card=PAYMENT_CARD_NUMBER, recipient=html.escape(PAYMENT_RECIPIENT_NAME or "")))
             return
         await _reply(cb, t("ordered", lang, order_id=result["order_id"], total=_som(result["total"])))
         return

@@ -136,6 +136,60 @@ class GiftTest(unittest.TestCase):
         self.assertEqual(notify.await_args.args[2][-1], gift)
 
 
+class PrepayTest(unittest.TestCase):
+    """Egasi, 2026-12-16: keyingi oy savatini oldindan rasmiylashtirib to'lash."""
+
+    SUB = {"items": [{"product_id": 1, "quantity": 5}], "status": "active", "day": 3, "done_month": None,
+           "delivery": {"method": "self", "name": "A", "phone": "+998901234567", "address": "X",
+                        "lat": 41.311, "lng": 69.279}}
+
+    def test_prepay_date_skips_a_month_already_ordered(self):
+        sub = dict(self.SUB)
+        self.assertEqual(o.prepay_date(sub, date(2026, 12, 16)), date(2027, 1, 3))
+        sub["done_month"] = "2027-01"
+        self.assertEqual(o.prepay_date(sub, date(2026, 12, 16)), date(2027, 2, 3))
+        sub = dict(self.SUB, day=20, done_month="2026-12")
+        self.assertEqual(o.prepay_date(sub, date(2026, 12, 16)), date(2027, 1, 20))
+        sub = dict(self.SUB, day=20, done_month="2026-12")
+        self.assertEqual(o.prepay_date(sub, date(2026, 12, 25)), date(2027, 1, 20))
+        sub = dict(self.SUB, day=5, done_month="2027-01")
+        self.assertEqual(o.prepay_date(sub, date(2026, 12, 25)), date(2027, 2, 5))
+
+    def test_prepaid_order_is_card_unpaid_with_date_and_gift(self):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+        import database
+        import gift_campaign
+        from payment_state import card_payment_state
+        gift = {"product_id": 93, "name": "Eritritol 100gr", "quantity": 1, "price": 0, "is_gift": True, "is_bonus": True}
+        create = AsyncMock(return_value=(78, []))
+        mark = AsyncMock()
+        thanks = AsyncMock()
+        with patch.object(o, "get", AsyncMock(return_value=dict(self.SUB))), \
+                patch.object(o, "products_for", AsyncMock(return_value=P)), \
+                patch.object(o, "mark", mark), patch.object(database, "create_order", create), \
+                patch.object(gift_campaign, "gift_lines", AsyncMock(return_value=[gift])), \
+                patch("handlers.cart._notify_sellers", AsyncMock()), patch("handlers.cart.send_order_thanks", thanks):
+            out = asyncio.run(o.place_order(MagicMock(), 42, prepay=True))
+        self.assertEqual(out["order_id"], 78)
+        when = out["deliver_on"]
+        note = create.await_args.kwargs["address_note"]
+        self.assertIn(when.strftime("%d.%m.%Y"), note)
+        self.assertIn("OLDINDAN", note)
+        self.assertEqual(card_payment_state("cash", note), "unpaid")
+        self.assertEqual(create.await_args.kwargs["items"][-1], gift)
+        self.assertEqual(mark.await_args.kwargs["done"], o.month_key(when))
+        thanks.assert_not_awaited()
+
+    def test_card_offers_prepay(self):
+        kb = o.keyboard(dict(self.SUB), "uz")
+        datas = [b.callback_data for row in kb.inline_keyboard for b in row]
+        self.assertIn("osav:prepay", datas)
+        for lang in ("uz", "ru"):
+            text = o.t("prepaid", lang, order_id=1, total="1", date="03.01.2027", card="9860", recipient="R")
+            self.assertIn("9860", text)
+
+
 class DatesTest(unittest.TestCase):
     def test_next_date(self):
         self.assertEqual(o.next_date(15, date(2026, 12, 13)), date(2026, 12, 15))
@@ -152,10 +206,11 @@ class GateTest(unittest.TestCase):
         with patch.object(o, "PUBLIC", True):
             self.assertTrue(o.allowed(7))
 
-    def test_command_is_admin_scope_only(self):
+    def test_command_is_public_now(self):
+        # Egasi, 2026-12-16: "oylik savat yangiligini barcha foydalanuvchilarga och".
+        self.assertTrue(o.PUBLIC)
         self.assertIn("oylik_savat", [c.command for c in keyboards.ADMIN_COMMANDS])
-        public = keyboards.BUYER_COMMANDS
-        self.assertNotIn("oylik_savat", [c.command for c in public])
+        self.assertIn("oylik_savat", [c.command for c in keyboards.BUYER_COMMANDS])
 
 
 class GifTest(unittest.TestCase):

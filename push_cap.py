@@ -46,7 +46,7 @@ QUIET_AFTER_DAYS = 3
 # Yuqori — shaxsiy va kerakli (AI tavsiya, fikr so'rash, aksiya, savat, qayta sotuv,
 # sovg'a): haftalik chegaragacha. O'rta (kun mahsuloti, o'yin seriyasi) — 1 o'rin
 # yuqorilarga qolsa. Past (umumiy maslahat, qiziqish, Keto savol) — 2 o'rin qolsa.
-HIGH = {"reco", "fikr", "aksiya", "savat", "qayta_sotuv", "sovga"}
+HIGH = {"reco", "fikr", "aksiya", "savat", "qayta_sotuv", "sovga", "oylik_savat"}
 LOW = {"tips", "qiziqish", "keto_savol"}
 
 
@@ -82,7 +82,7 @@ router = Router(name="push_cap")
 KIND_NAMES = {"tips": "Keto maslahat", "reco": "Shaxsiy tavsiya", "aksiya": "Aksiya", "kun_mahsuloti": "Kun mahsuloti",
               "qiziqish": "Qiziqish eslatmasi", "keto_savol": "Keto savol", "qayta_sotuv": "Qayta sotuv",
               "savat": "Savat eslatmasi", "sovga": "Sovg'a kampaniyasi", "fikr": "Fikr so'rash (AI)",
-              "oyin": "O'yin seriyasi eslatmasi"}
+              "oyin": "O'yin seriyasi eslatmasi", "oylik_savat": "Oylik savat progrevi"}
 
 
 def stats_text(st: dict, days: int) -> str:
