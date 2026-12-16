@@ -1417,8 +1417,15 @@ def _sales_rules() -> str:
         "- Har xabarni taklif yoki savol bilan tugatish shart emas. Kerak bo'lsa — bitta oddiy savol. "
         "Ketma-ket ikki javobni savol bilan tugatma (rasmiylashtirish qadamlari bundan mustasno).\n"
         "- VA'DA BERMA: yetkazish vaqti, kuryer yoki manzilni o'zgartirishni o'zing qila olmaysan. 'Belgilab "
-        "qo'ydik', 'kuryerga aytamiz', 'kuzatib boramiz' dema — so'rovni xodimimiz ko'rib chiqishini ayt va "
-        "raqamimizni ber.\n"
+        "qo'ydik', 'kuryerga aytamiz', 'kuzatib boramiz' dema — so'rovni xodimimiz ko'rib chiqishini ayt.\n"
+        "- BERILGAN BUYURTMANI O'ZGARTIRISH (egasi, 2026-12-16): mijoz tuzilgan buyurtmasini o'zgartirmoqchi "
+        "bo'lsa (kuryer o'rniga UzPost/BTS yoki olib ketish, boshqa manzil, pochta indeksi, mahsulot, vaqt, "
+        "bekor qilish) — tafsilot yetarli bo'lsa DARHOL buyurtmani_ozgartirish ni chaqir (raqam va so'rov "
+        "bilan), yetmasa bitta savol bilan aniqlab ol (masalan, pochta indeksi). Bu savat emas: "
+        "'savat ochiq emas', 'bu yerda o'zgartira olmadik' DEMA, yangi yetkazish usulini tanlatma. "
+        "Vosita YUBORILDI desa — 'xodimlarimizga yubordik, shu yerda javob berishadi' de. Mijoz 'javob "
+        "yo'q', 'endi nima qilaman' desa — uzr so'ra, so'rovi xodimlarda turganini ayt, vositani qayta "
+        "chaqirma; shundagina raqamimizni ber.\n"
         "- O'z oldingi gapingga zid javob berma: fikring o'zgarsa, sababini bir gapda ayt. Mahsulot hajmi "
         "katalogda yozilmagan bo'lsa, bilmasligingni ochiq ayt.\n"
         "- Mijoz aytganini qaytarib takrorlama va har qadamni e'lon qilma ('raqamingiz qabul "
@@ -1576,8 +1583,15 @@ def _sales_rules() -> str:
         "shart emas — don 6-8 soat ivitiladi, yuviladi, ozgina suv va tuz bilan blenderda bo'tqa "
         "qilib maydalanadi, psillium yoki zig'ir uni qo'shib aralashtiriladi, qolipda 180°C da "
         "taxminan 50-60 daqiqa pishiriladi. 'Donning o'zidan xamir chiqmaydi' dema.\n"
-        "- OK qaytsa — retseptni qisqa va tushunarli ber (masalliqlar va qadamlar), Ketoshop "
-        "mahsulotlarini narxi bilan eslat, o'rinli bo'lsa muloyim taklif qil.\n"
+        "- OK qaytsa — retseptni qisqa va tushunarli ber: masalliqlar ANIQ MIQDORI bilan (gramm, qoshiq, "
+        "stakan, dona — masalan 'tvorog 400 g, tuxum 2 dona, bodom uni 3-4 osh qoshiq'), keyin qadamlar, "
+        "harorat va vaqt. Miqdorsiz masalliq ro'yxati — XATO. Ketoshop mahsulotlarini narxi bilan eslat, "
+        "o'rinli bo'lsa muloyim taklif qil.\n"
+        "- RETSEPT DAVOMI (egasi, 2026-12-16): retseptdan keyin mijoz 'proportsiya', 'qanchadan', 'necha "
+        "gramm', 'qancha solish kerak', 'necha daqiqa', 'necha daraja' desa — bu O'SHA retsept haqida savol, "
+        "narx haqida EMAS. Shu taom masalliqlarini aniq miqdori bilan (bir porsiya uchun) qatorma-qator ber, "
+        "kerak bo'lsa harorat va vaqtni ham. Narx ro'yxatini QAYTARMA, retsept vositasini qayta chaqirma — bu "
+        "yangi retsept hisoblanmaydi.\n"
         "- Bir mijozga 24 soatda 3 tagacha retsept (egasi, 2026-11-26). RAD qaytsa — yangi retsept "
         "YOZMA; vosita aytganidek iliq ayt (ertaga yana) va boshqa mavzuda yordamni davom ettir.\n\n"
         "MIJOZ XOTIRASI\n"
@@ -2013,6 +2027,25 @@ _TOOL_SPECS = [
                                                               "aytmagan bo'lsa — berma"}},
             "additionalProperties": False,
         },
+    },
+    {
+        "name": "buyurtmani_ozgartirish",
+        "description": "Mijoz ALLAQACHON BERILGAN buyurtmasini o'zgartirishni so'rasa chaqir: yetkazish usuli "
+                       "(kuryer o'rniga UzPost/BTS/olib ketish), manzil, pochta indeksi, mahsulot yoki miqdor, "
+                       "vaqt, telefon, bekor qilish. Sen o'zgartira olmaysan — vosita so'rovni HAMMA "
+                       "adminlarga «↩️ Javob berish» tugmasi bilan yuboradi, ular shu chatda javob beradi.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"buyurtma_raqami": {"type": "integer",
+                                               "description": "Mijoz aytgan yoki buyurtma_holati ko'rsatgan raqam; "
+                                                              "noma'lum bo'lsa 0"},
+                           "sorov": {"type": "string",
+                                     "description": "Nimani nimaga o'zgartirish — mijozning so'zlari bilan, "
+                                                    "barcha tafsilot (indeks, manzil, mahsulot) bilan"}},
+            "required": ["buyurtma_raqami", "sorov"],
+            "additionalProperties": False,
+        },
+        "strict": True,
     },
     {
         "name": "buyurtmalar_tarixi",
@@ -3263,6 +3296,70 @@ async def _tool_order_status(user_id: int, args: dict, bot=None, message=None) -
               "so'rab raqamimizni ber.")
 
 
+# Egasi, 2026-12-16: mijoz #1450 ni kuryer o'rniga UzPost'ga (indeks 110100) o'tkazishni
+# so'radi; AI "o'zgartira olmadik, sava ochiq emas" deb, keyin har safar telefon raqam
+# berib aylanib qoldi, xodimlar esa so'rovni ko'rmadi. Endi so'rov adminlarga boradi.
+_change_sent: dict[tuple[int, int, str], float] = {}
+CHANGE_REPEAT_SECONDS = 1800
+
+
+async def _tool_order_change(user_id: int, args: dict, bot=None, message=None) -> str:
+    import time
+    import customer_orders
+    request = " ".join(str(args.get("sorov") or "").split())[:800]
+    if not request:
+        return "Xato: sorov bo'sh — mijoz nimani o'zgartirmoqchi ekanini yoz."
+    number = int(args.get("buyurtma_raqami") or 0)
+    orders = await customer_orders.for_customer(user_id)
+    order = None
+    if number:
+        order = next((o for o in orders if int(o.get("id") or 0) == number), None)
+        if order is None:
+            return (f"Xato: #{number} bu mijozning akkauntida yo'q. Boshqa odamning buyurtmasi haqida hech "
+                    "narsa aytma — raqamni tekshirishni so'ra.")
+    else:
+        open_orders = [o for o in orders if o.get("status") not in ("delivered", "cancelled")]
+        if len(open_orders) == 1:
+            order = open_orders[0]
+    if order and order.get("status") == "delivered":
+        return (f"#{order['id']} allaqachon yetkazilgan — o'zgartirib bo'lmaydi. Muammo bo'lsa uzr so'ra va "
+                "raqamimizni ber.")
+    user = getattr(message, "from_user", None)
+    if bot is None or user is None:
+        return "So'rovni yuborib bo'lmadi — raqamimizni ber, xodimimiz o'zgartiradi."
+    key = (user_id, int(order["id"]) if order else 0, request.casefold())
+    if time.time() - _change_sent.get(key, 0) < CHANGE_REPEAT_SECONDS:
+        return ("Bu so'rov xodimlarga allaqachon yuborilgan. Mijozga xotirjam ayt: xodimimiz shu chatda javob "
+                "beradi; qayta-qayta raqam berma.")
+    status = order.get("status") if order else None
+    head = f"#{order['id']}" if order else "raqami aniqlanmagan buyurtma"
+    lines = [f"✏️ <b>MIJOZ BUYURTMANI O'ZGARTIRISHNI SO'RAYAPTI — {head}</b>"]
+    if order:
+        try:
+            from locales import get_order_status
+            lines.append(f"📌 Hozir: {html.escape(get_order_status(status or '', 'uz'))}"
+                         + (f" · {html.escape(str(order.get('delivery_method')))}" if order.get("delivery_method") else ""))
+        except Exception:
+            pass
+        if order.get("address"):
+            lines.append(f"🏠 {html.escape(str(order['address']))[:300]}")
+        if order.get("phone"):
+            lines.append(f"📞 {html.escape(str(order['phone']))}")
+    lines.append(f"📝 So'rov: {html.escape(request)}")
+    lines.append("👉 Buyurtmani o'zgartirib, «↩️ Javob berish» bilan mijozga yozing.")
+    try:
+        from handlers.support_relay import _to_admins
+        await _to_admins(bot, user, "\n".join(lines))
+    except Exception:
+        logger.exception("order change request relay failed for %s", user_id)
+        return "So'rovni yuborib bo'lmadi — uzr so'ra va raqamimizni ber, xodimimiz o'zgartiradi."
+    _change_sent[key] = time.time()
+    return (f"YUBORILDI: so'rov ({head}) hamma adminlarga yetkazildi. Mijozga qisqa ayt: so'rovingizni "
+            "xodimlarimizga yubordik, ular buyurtmani o'zgartirib shu yerda javob berishadi. 'O'zgartirdik', "
+            "'UzPost'ga o'tdi' DEMA — hali o'zgarmagan. 'Savat ochiq emas' kabi texnik gap aytma. Telefon "
+            "raqamni faqat mijoz shoshilinch desa ber.")
+
+
 async def _ask_lookup_phone(user_id: int, bot, message) -> str:
     """Buyurtma akkauntda topilmadi — mijoz raqamini tugma bilan tasdiqlasa, shu raqamdagilar ko'rsatiladi."""
     import customer_orders
@@ -3340,6 +3437,8 @@ async def _run_tool(bot: Bot, message: Message, name: str, args: dict) -> str:
         return await _tool_card(message, args)
     if name == "buyurtma_holati":
         return await _tool_order_status(user_id, args, bot, message)
+    if name == "buyurtmani_ozgartirish":
+        return await _tool_order_change(user_id, args, bot, message)
     if name == "tizim_haqida":
         import system_guide
         return system_guide.answer(args.get("mavzu"))
