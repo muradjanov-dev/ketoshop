@@ -317,9 +317,12 @@ async def main():
     import aksiya_xabar
     dp.include_router(aksiya_xabar.router)
     dp.include_router(channel_comments.router)
-    # 📦 Oylik savat — obuna konstruktori; hozircha faqat adminlar (oylik_savat.py).
+    # 📦 Oylik savat — obuna konstruktori; 2026-12-16 dan hamma uchun (oylik_savat.py),
+    # va uning progrevi: har 2 kunda bitta rakurs (oylik_progrev.py).
     import oylik_savat
     dp.include_router(oylik_savat.router)
+    import oylik_progrev
+    dp.include_router(oylik_progrev.router)
     # 📱 /start applogin_… — the Android app's login confirmation (app_auth.py),
     # before every private-chat router so the payload is never read as a
     # blogger/ad code or swallowed by another flow.
@@ -592,6 +595,8 @@ async def main():
     # 📦 Oylik savat: kelish kunidan 2 kun oldin eslatma (oylik_savat.py).
     from oylik_savat import scheduler_loop as oylik_savat_loop
     asyncio.create_task(oylik_savat_loop(bot))
+    from oylik_progrev import scheduler_loop as oylik_progrev_loop
+    asyncio.create_task(oylik_progrev_loop(bot))
     # 📞 09:00 — Call Centre operatorlariga ish kuni boshlanishi (faqat xodimlar).
     from call_centre_bot import morning_loop as call_centre_morning_loop
     asyncio.create_task(call_centre_morning_loop(bot))

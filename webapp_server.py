@@ -1961,8 +1961,11 @@ async def api_get_lang(request: web.Request):
     # Yangi alifbo (alphabet.py): the Mini App gets it baked into its HTML;
     # the Android app reads it here and converts Latin text the same way.
     import alphabet
-    return _json({"lang": lang, "is_admin": request.get("user_id") in ADMIN_IDS,
-                  "new_alphabet": alphabet.is_on()})
+    import oylik_savat
+    uid = request.get("user_id")
+    return _json({"lang": lang, "is_admin": uid in ADMIN_IDS,
+                  "new_alphabet": alphabet.is_on(),
+                  "oylik_savat": oylik_savat.allowed(uid), "oylik_savat_test": not oylik_savat.PUBLIC})
 
 
 async def api_keto_status(request: web.Request):
