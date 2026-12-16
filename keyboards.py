@@ -573,6 +573,11 @@ def seller_order_keyboard(lang: str, order_id: int, status: str,
         buttons.append([
             InlineKeyboardButton(text=get_text("btn_mark_delivered", lang), callback_data=f"order_act:delivered:{order_id}{ret}"),
         ])
+    elif status == "cancelled" and is_admin:
+        # ♻️ Xato bilan bekor qilingan buyurtma avvalgi holatiga qaytadi (handlers/admin.py).
+        buttons.append([
+            InlineKeyboardButton(text=get_text("btn_reactivate_order", lang), callback_data=f"order_react:{order_id}{ret}"),
+        ])
     # Send a message to the buyer *through the bot* (shows as coming from the
     # shop, unlike the @username deep-link above which opens a personal DM).
     buttons.append([

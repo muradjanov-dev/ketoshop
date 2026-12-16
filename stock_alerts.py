@@ -224,7 +224,12 @@ def _chunks(text: str, size: int = 3800) -> list[str]:
 
 def _excluded_from_group_mentions(user) -> bool:
     # Owner request: do not tag @azamatovasadbek in stock group messages.
-    return (getattr(user, "username", None) or "").casefold() == "azamatovasadbek"
+    if (getattr(user, "username", None) or "").casefold() == "azamatovasadbek":
+        return True
+    # Owner, 2026-12-16: "Mahsulot kam qolganligi haqida Nodirbek Murodjonovni
+    # belgilamasdan xabar yubor" — no username known, so by Telegram name.
+    name = " ".join(filter(None, (getattr(user, "first_name", None), getattr(user, "last_name", None)))).casefold()
+    return "nodirbek" in name and "murodjon" in name
 
 
 async def _group_mentions(bot: Bot) -> str:

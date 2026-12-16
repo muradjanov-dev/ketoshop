@@ -1287,6 +1287,26 @@ TEXTS = {
         "uz": "🗑 Buyurtma #{order_id} bazadan o'chirildi.",
         "ru": "🗑 Заказ #{order_id} удалён из базы.",
     },
+    "btn_reactivate_order": {
+        "uz": "♻️ Qayta faollashtirish",
+        "ru": "♻️ Восстановить заказ",
+    },
+    "confirm_reactivate_order": {
+        "uz": "♻️ Buyurtma #{order_id} qayta faollashtiriladi va avvalgi holatiga qaytadi: <b>{status}</b>.\nMahsulotlar zaxiradan qayta ayiriladi. Mijozga xabar yuborilmaydi. Davom etamizmi?",
+        "ru": "♻️ Заказ #{order_id} будет восстановлен в прежнем статусе: <b>{status}</b>.\nТовары снова спишутся со склада. Клиенту сообщение не отправляется. Продолжить?",
+    },
+    "order_reactivated": {
+        "uz": "♻️ Buyurtma #{order_id} qayta faollashtirildi: {status}",
+        "ru": "♻️ Заказ #{order_id} восстановлен: {status}",
+    },
+    "order_not_cancelled": {
+        "uz": "Buyurtma #{order_id} bekor qilinmagan — holati: {status}",
+        "ru": "Заказ #{order_id} не отменён — статус: {status}",
+    },
+    "btn_open_order": {
+        "uz": "📦 Buyurtmani ochish",
+        "ru": "📦 Открыть заказ",
+    },
     "order_not_found": {
         "uz": "❌ Buyurtma topilmadi.",
         "ru": "❌ Заказ не найден.",

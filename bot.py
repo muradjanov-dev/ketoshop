@@ -516,9 +516,8 @@ async def main():
     # (webhook sozlanmagan bo'lsa ham) — /izoh_token berilmaguncha jim.
     from meta_comments import scheduler_loop as meta_comments_loop
     asyncio.create_task(meta_comments_loop(bot))
-    # 💸 AI sarfi adminlarga: 09–21 da har 3 soatda, izohlar sarfi alohida.
-    from meta_comments import spend_loop as ai_spend_loop
-    asyncio.create_task(ai_spend_loop(bot))
+    # 💸 AI sarfi: 3 soatlik xabarlar o'chirildi (egasi, 2026-12-16: "ai sarfi bo'yicha
+    # bir kunda bir marotaba yetadi") — kun yakunidagi hisobot ai_sales.usage_report_loop da.
     # 📌 Tasdiqlanmagan buyurtmalar adminlarda pin; tasdiqlangani olinadi.
     from order_pins import loop as order_pins_loop
     asyncio.create_task(order_pins_loop(bot))
