@@ -533,6 +533,50 @@ async def move_order(order_id: int, target: str, *, expected_from: str | None = 
             "notified": bool(notify and bot is not None and forward and BUYER_MESSAGE.get(target))}
 
 
+def _som(x) -> str:
+    return f"{int(round(float(x or 0))):,}".replace(",", " ") + " so'm"
+
+
+def pin_caption(order: dict) -> str:
+    """The card sent with the buyer's map pin. Owner, 2026-12-16: a bare
+    "Buyurtma #N — name, phone" over a map was unclear in the admin chat —
+    the card now says whose order it is, where to, what is in it and how it
+    is paid, so the pin can be acted on without opening the order."""
+    e = lambda v: html.escape(str(v), quote=False)
+    oid = order.get("id")
+    lines = [f"📍 <b>Buyurtma #{oid}</b> — mijoz lokatsiyasi"]
+    status = order.get("status")
+    if status:
+        lines.append(f"📌 Holat: {e(get_text(f'order_status_{status}', 'uz'))}")
+    name = order.get("customer_name") or order.get("buyer_full_name") or "—"
+    who = f"👤 {e(name)}"
+    if order.get("buyer_username"):
+        who += f" (@{e(order['buyer_username'])})"
+    lines.append(who)
+    phones = [p for p in (order.get("phone"), order.get("secondary_phone")) if p]
+    lines.append("📱 " + (e(", ".join(phones)) if phones else "—"))
+    # "📍 41.31, 69.24 — Yunusobod, ..." → only the readable part; the pin carries the coordinates.
+    address = re.sub(r"^\s*(?:📍\s*)?-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*(?:—\s*)?", "",
+                     str(order.get("address") or "")).strip()
+    if address:
+        lines.append(f"🏠 {e(address)}")
+    if order.get("address_note"):
+        lines.append(f"📝 {e(order['address_note'])}")
+    items = _parse_items(order.get("items"))
+    if items:
+        names = []
+        for i in items[:6]:
+            qty = i.get("quantity")
+            qty = f" × {float(qty):g}" if isinstance(qty, (int, float)) else ""
+            names.append(f"{i.get('name') or '?'}{qty}")
+        more = f" va yana {len(items) - 6} ta" if len(items) > 6 else ""
+        lines.append(f"📦 {e(', '.join(names))}{more}")
+    if order.get("total"):
+        paid = {"cash": "naqd", "card": "karta"}.get(order.get("payment_method") or "", "")
+        lines.append(f"💰 {_som(order['total'])}" + (f" ({paid})" if paid else ""))
+    return "\n".join(lines)
+
+
 async def send_pin_to_telegram(order_id: int, bot, chat_ids: list[int] | None = None) -> dict:
     """Push the buyer's map pin to the admins' Telegram as a real location
     message.
@@ -552,15 +596,24 @@ async def send_pin_to_telegram(order_id: int, bot, chat_ids: list[int] | None = 
         return {"ok": False, "error": "bu buyurtmada lokatsiya yo'q"}
 
     lat, lng = pin
-    caption = (f"📍 <b>Buyurtma #{order_id}</b> — mijoz lokatsiyasi\n"
-               f"👤 {order.get('customer_name') or '—'}\n"
-               f"📱 {order.get('phone') or '—'}")
+    try:
+        buyer = await database.get_user(order["user_id"]) if order.get("user_id") else None
+    except Exception:
+        buyer = None
+    if buyer and (order.get("source") or "bot") not in ("manual", "b2b"):
+        order = {**order, "buyer_username": buyer.get("username"),
+                 "buyer_full_name": buyer.get("full_name")}
+    caption = pin_caption(order)
     sent = 0
     # chat_ids: the courier who pressed it in the Telegram window (2026-10-01).
     for admin_id in (chat_ids or ADMIN_IDS):
         try:
-            await bot.send_message(admin_id, caption, parse_mode="HTML")
-            await bot.send_location(admin_id, latitude=lat, longitude=lng)
+            info = await bot.send_message(admin_id, caption, parse_mode="HTML",
+                                          disable_web_page_preview=True)
+            # Pin is sent as a reply to its card, so the map is never an
+            # orphan point in the chat — tapping it shows whose order it is.
+            await bot.send_location(admin_id, latitude=lat, longitude=lng,
+                                    reply_to_message_id=info.message_id)
             sent += 1
         except Exception:
             logger.exception("courier board: pin to admin %s failed", admin_id)
