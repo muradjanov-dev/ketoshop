@@ -430,7 +430,9 @@ def advice(rep: dict, di: dict | None = None, yesterday_sent: float | None = Non
                 out.append(f"💡 Kecha prognozdan {_pct(rep['yesterday'], yesterday_sent)} ko'p sotildi — nima ishladi "
                            "(post, bloger, ulgurji)? Aniqlab, takrorlang.")
     rk = (di or {}).get("risks") or {}
-    for r in [x for x in rk.get("risks") or [] if x.get("priority") != "past"][:3]:
+    skip_stock = bool(rep.get("stock_lines"))       # zaxira o'z blokida — bu yerda takrorlanmaydi
+    for r in [x for x in rk.get("risks") or [] if x.get("priority") != "past"
+              and not (skip_stock and str(x.get("key") or "").startswith("stock:"))][:3]:
         out.append(f"⚠️ {_esc(r.get('title'))} — {_esc(r.get('action'))}")
     for r in (rk.get("opportunities") or [])[:1]:
         out.append(f"💡 {_esc(r.get('title'))} — {_esc(r.get('action'))}")
@@ -523,6 +525,8 @@ def text(rep: dict, yesterday_sent: float | None = None, advice_lines: list[str]
               "tasodifi); kuniga buyurtma ko'paygan sari pasayadi.</i>"]
     if cov:
         lines.append(f"Oraliq to'g'riligi (bugun–7 kun): {min(cov) * 100:.0f}–{max(cov) * 100:.0f}% (maqsad 80%)")
+    if rep.get("stock_lines"):
+        lines += ["", "📦 <b>Zaxira — buyurtma berish kerak</b>"] + rep["stock_lines"]
     if advice_lines:
         lines += ["", "🧭 <b>Nimaga e'tibor berish kerak</b>"] + [f"• {a}" for a in advice_lines]
     if fix_lines:
@@ -637,6 +641,12 @@ async def make(store: bool = False, today: date | None = None) -> tuple[dict, st
             await _store(conn, rep, today)
     y_sent = float(y_sent) if y_sent else None
     di, gaps = await _context()
+    if rep.get("ready") and di:
+        try:    # 📦 Zaxira — prognozga asoslangan buyurtma tavsiyasi (decision_intel, 2026-12-12)
+            import decision_intel
+            rep["stock_lines"] = decision_intel.stock_alert_lines(di.get("inventory") or {})
+        except Exception:
+            logger.warning("forecast report: stock block failed", exc_info=True)
     body = text(rep, y_sent, advice(rep, di, y_sent), fixes(rep, di, gaps))
     if rep.get("ready"):
         _CACHE.update(day=today, rep=rep, text=body)

@@ -1022,9 +1022,24 @@ function mount(el, data, opts) {
           <td class="n" data-l="Tugash ehtimoli">${probBad(x.p_out)} <span class="small mut">${x.lead} kunda${x.lead_src === 'taxmin' ? '*' : ''}</span></td>
           <td class="n num" data-l="Buyurtma nuqtasi">${Math.ceil(x.rop)}</td><td class="n num" data-l="Tavsiya">${x.order_qty ? `<b>${x.order_qty} ${esc(x.unit)}</b>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="small mut">Hozir e'tibor talab qiladigan mahsulot yo'q.</p>`}
       ${(v.dead || []).length ? `<details><summary>Harakatsiz zaxira (${v.dead.length})</summary><div class="pz-scroll"><table class="pz-stack"><thead><tr><th>Mahsulot</th><th class="n">Qoldiq</th><th class="n">Qiymati</th></tr></thead><tbody>${v.dead.map(d => `<tr><td data-l="Mahsulot">${esc(d.name)}</td><td class="n num" data-l="Qoldiq">${d.stock} ${esc(d.unit)}</td><td class="n num" data-l="Qiymati">${d.value != null ? fmt(d.value) : '—'}</td></tr>`).join('')}</tbody></table></div><p class="small mut">Aksiya, to'plam yoki sovg'a sifatida chiqarish mumkin — pul omborda qotib turibdi.</p></details>` : ''}
+      ${opts.post ? `<details style="margin-top:10px"${Object.keys(v.lead_times || {}).length ? '' : ' open'}><summary><b>🚚 Yetkazib kelish muddati</b> — buyurtma berganingizdan tovar kelguncha necha kun (kategoriya bo'yicha)</summary>
+        <p class="small mut" style="margin:6px 0">Ombor tarixi yetarli bo'lsa — o'zi o'lchanadi; aks holda shu yerdagi kun, kiritilmagan bo'lsa — taxminan ${v.lead_default || 7} kun (*). Tavsiya va tugash ehtimoli shunga bog'liq.</p>
+        <div class="pz-planf"><div class="pz-f"><label for="pzLtCat">Kategoriya</label><select id="pzLtCat">${(v.categories || []).map(c => `<option value="${esc(c)}">${esc(c)}${(v.lead_times || {})[c] ? ` — ${(v.lead_times || {})[c]} kun` : ''}</option>`).join('')}</select></div>
+          <div class="pz-f"><label for="pzLtDays">Kun (bo'sh — o'chirish)</label><input id="pzLtDays" type="number" min="1" max="120" step="1"></div>
+          <button class="btn btn-sm" id="pzLtSave" type="button">Saqlash</button></div><p class="small" id="pzLtMsg"></p></details>` : ''}
       <p class="small mut" style="margin:8px 0 0">Har mahsulot uchun uchta usul (SES, Croston-SBA, TSB) oxirgi 28 kunda bir kun oldinga sinaladi, eng kam xatolisi tanlanadi. Tugagan kunlar talabni kamaytirmasligi uchun chiqarib tashlanadi. Tugash ehtimoli — ${bi().settings ? bi().settings.inventory_paths || 300 : 300} ta Monte-Karlo yo'li. Xavfsizlik zaxirasi ${Math.round((v.service_level || .95) * 100)}% xizmat darajasiga. Buyurtma nuqtasi = yetkazish muddatidagi talab + xavfsizlik zaxirasi; tavsiya = yetkazish + ${v.review_days} kun talabi + xavfsizlik zaxirasi − qoldiq. * — yetkazish muddati taxmin (${v.lead_default} kun); ombor tarixi yig'ilgach har mahsulot uchun haqiqiy muddat olinadi. Faqat bot va saytdagi buyurtmalar (qo'lda va ulgurji omborga tegmaydi).</p>`;
   }
-  el.querySelector('#pzInvCard').addEventListener('click', e => { const b = e.target.closest('button[data-inv]'); if (b) { invAll = b.dataset.inv === '1'; renderStock(); } });
+  el.querySelector('#pzInvCard').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-inv]'); if (b) { invAll = b.dataset.inv === '1'; renderStock(); return; }
+    const s = e.target.closest('#pzLtSave'); if (!s || !opts.post) return;
+    s.disabled = true; $('pzLtMsg').textContent = '';
+    try {
+      const r = await opts.post('/admin/api/bi/lead-time', {category: $('pzLtCat').value, days: $('pzLtDays').value});
+      const v = bi().inventory || {}; v.lead_times = r.lead_times || {};
+      $('pzLtMsg').textContent = "Saqlandi — ertangi hisobda (yoki sahifa yangilanganda) qo'llanadi."; renderStock();
+    } catch (err) { $('pzLtMsg').textContent = err.message || String(err); }
+    s.disabled = false;
+  });
 
   // 👥 mijozlar
   function renderCust() {

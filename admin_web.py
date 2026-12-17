@@ -1706,6 +1706,20 @@ async def api_delivery_prices_save(request: web.Request):
 
 
 @require_auth
+async def api_bi_lead_time(request: web.Request):
+    """POST /admin/api/bi/lead-time {category, days} — kategoriya uchun yetkazib kelish muddati (bo'sh — o'chiradi)."""
+    import decision_intel
+    body = await _body(request)
+    try:
+        lt = await decision_intel.set_lead_time(body.get("category"), body.get("days"))
+    except ValueError as exc:
+        return _json({"error": str(exc)}, status=400)
+    __import__("forecast_cache").clear()
+    __import__("forecast_report")._CACHE.clear()
+    return _json({"ok": True, "lead_times": lt})
+
+
+@require_auth
 async def api_system_value(request: web.Request):
     """GET /admin/api/system-value — 💰 tizim foydasi (system_value.py): har raqam usuli va ishonchi bilan."""
     import system_value
@@ -3392,6 +3406,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_post("/admin/api/forecast/daily-run", api_forecast_daily_run)
     app.router.add_post("/admin/api/forecast/report-send", api_forecast_report_send)
     app.router.add_get("/admin/api/system-value", api_system_value)
+    app.router.add_post("/admin/api/bi/lead-time", api_bi_lead_time)
     app.router.add_post("/admin/api/forecast/promo-plan", api_promo_plan_add)
     app.router.add_post("/admin/api/forecast/promo-plan/{id:\\d+}/delete", api_promo_plan_delete)
     app.router.add_post("/admin/api/forecast/promo-plan/{id:\\d+}", api_promo_plan_add)
