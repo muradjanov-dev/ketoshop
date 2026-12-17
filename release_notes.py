@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-16-oylik-savat-hammaga"
+RELEASE_KEY = "2026-12-17-webda-bekor-qilish"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -35,19 +35,14 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (16.12, kechqurun)</b>\n"
+    "🆕 <b>Nima yangi (17.12)</b>\n"
     "\n"
-    "📦 <b>Oylik savat — endi hamma mijozlar uchun</b>\n"
-    "1. Mijozlarda /oylik_savat buyrug'i va saytda «📦 Oylik savat — har oy o'zi keladi» tugmasi chiqdi. Shartlar: 300 000 so'mdan, 800 000 dan bepul yetkazish, 1 000 000 dan −5%.\n"
-    "2. Buyurtma faqat mijoz «✅ Olib keling» ni bosganda tuziladi; kelish kunidan 2 kun oldin bot eslatadi. Kartochkada «📦 Oylik savat (obuna)» deb yoziladi. Sovg'a avvalgidek qo'shiladi.\n"
-    "\n"
-    "💳 <b>Oldindan to'langan savat (keyingi oyga)</b>\n"
-    "3. Mijoz «💳 Keyingisini oldindan to'lash» ni bossa, buyurtma HOZIR tuziladi, izohida <b>«📅 OLDINDAN — DD.MM.YYYY da yetkaziladi»</b> turadi. ❗ Bunday buyurtmani shu sanadan oldin olib bormang.\n"
-    "4. To'lov kartaga: kartochkada «TO'LANMAGAN (chek kutilmoqda)». Chek chatga kelgach, odatdagidek «✅ To'lov tasdiqlandi» ni bosing. Mahsulot ombordan hozirdan ayiriladi (bron).\n"
-    "\n"
-    "📣 <b>Progrev</b>\n"
-    "5. Obuna bo'lmagan mijozlarga har 2 kunda bitta qisqa xabar boradi (8 ta mavzu: tugab qolish, vaqt, tejash, nazorat, muntazamlik, tayyor savat, sovg'a, oldindan to'lov). Umumiy kunlik/haftalik xabar chegarasi ichida, 10:00–20:00. Mijoz «🔕 Bu mavzu kerak emas» ni bossa — to'xtaydi.\n"
-    "6. /progrev — holat · /progrev_off — to'xtatish · /progrev_on — yoqish · /progrev_test — 8 ta matnni o'zingizga ko'rish.\n"
+    "❌ <b>Buyurtmani admin web paneldan bekor qilish</b>\n"
+    "1. Admin panel → <b>🚚 Kuryer</b> doskasida har bir faol buyurtma kartasida endi qizil <b>✖</b> tugmasi bor. Bossangiz, bot bir marta so'raydi: «#N buyurtmani BEKOR QILASIZMI?» → <b>OK</b>.\n"
+    "2. Buyurtma kartasini ochganda (<b>⋯</b>) pastda <b>«❌ Buyurtmani bekor qilish»</b> tugmasi ham bor. Yetkazilgan yoki allaqachon bekor qilingan buyurtmada bu tugmalar chiqmaydi.\n"
+    "3. Bekor qilinganda mahsulotlar omborga qaytadi, barcha adminlarga xabar boradi. Doska tepasidagi «Mijozga xabar» belgisi yoqilgan bo'lsa — mijozga ham.\n"
+    "4. Xato bilan bekor qilinsa — botda buyurtma kartasidagi <b>♻️ Qayta faollashtirish</b> bilan avvalgi holatiga qaytaring.\n"
+    "5. Botdan ochiladigan «🚚 Kuryer paneli»da kartadagi ✖ chiqmaydi (kuryer tasodifan bosib yubormasligi uchun), buyurtma oynasidagi tugma esa avvalgidek turibdi.\n"
     "\n"
     "G'alati narsa ko'rsangiz — buyurtma raqami va skrinshot yuboring.\n"
     "\n"
