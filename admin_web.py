@@ -3018,6 +3018,35 @@ async def api_retention_customer(request: web.Request):
 
 # ───────────────────────────── courier board ─────────────────────────────────
 
+# 🔑 Kuryer paneliga brauzerdan qaytish (egasi, 2026-12-17: "Yandex xaritadan ortga tugmasi botga
+# chiqib ketyapti — kuryer paneliga qaytsin"). Telegram'dagi panel /nav sahifasini tashqi brauzerda
+# ochadi; u yerda Telegram login yo'q. Shuning uchun panel o'z kuryeriga qisqa muddatli imzolangan
+# kalit oladi va /nav dagi «⬅️ Kuryer paneliga qaytish» /kuryer?k=<kalit> ni ochadi. Kalit faqat
+# kuryer doskasini ochadi (require_courier_auth), admin parolini bermaydi.
+COURIER_LINK_TTL = 24 * 3600
+
+
+def courier_link_token(uid: int, now: float | None = None) -> str:
+    exp = int((now if now is not None else time.time()) + COURIER_LINK_TTL)
+    payload = f"{int(uid)}.{exp}"
+    sig = hmac.new(f"kuryer:{BOT_TOKEN}".encode(), payload.encode(), hashlib.sha256).hexdigest()[:32]
+    return f"{payload}.{sig}"
+
+
+def courier_link_uid(token: str, now: float | None = None) -> int | None:
+    try:
+        uid_s, exp_s, sig = str(token or "").split(".")
+        uid, exp = int(uid_s), int(exp_s)
+    except ValueError:
+        return None
+    good = hmac.new(f"kuryer:{BOT_TOKEN}".encode(), f"{uid}.{exp}".encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(good, sig):
+        return None
+    if exp < (now if now is not None else time.time()):
+        return None
+    return uid
+
+
 def require_courier_auth(handler):
     """Courier-board endpoints only: the admin password session OR a Telegram
     Mini App login (Authorization: tma <initData>) from an admin or a
@@ -3032,6 +3061,12 @@ def require_courier_auth(handler):
             request["courier_actor"] = None
             return await handler(request)
         header = request.headers.get("Authorization", "")
+        if header.startswith("kuryer "):
+            uid = courier_link_uid(header[7:].strip())
+            if uid is not None and (uid in ADMIN_IDS or uid in await database.get_courier_ids()):
+                request["courier_actor"] = uid
+                return await handler(request)
+            return _json({"error": "unauthorized"}, status=401)
         if header.startswith("tma "):
             from webapp_server import _validate_init_data
             parsed = _validate_init_data(header[4:], BOT_TOKEN)
@@ -3154,6 +3189,16 @@ async def api_courier_board(request: web.Request):
     scope = "active" if request.query.get("scope") == "active" else "all"
     snapshot = await courier_board.board_snapshot(hours, scope)
     return _json(snapshot)
+
+
+@require_courier_auth
+async def api_courier_backlink(request: web.Request):
+    """The way back from /nav: the admin site for a password session,
+    /kuryer?k=<kalit> for a courier signed in through Telegram."""
+    actor = request.get("courier_actor")
+    if actor is None:
+        return _json({"url": "/admin#courier"})
+    return _json({"url": "/kuryer?k=" + courier_link_token(actor)})
 
 
 @require_courier_auth
@@ -3366,6 +3411,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_post("/admin/api/bloggers/{id:[0-9]+}/delete", api_bloggers_delete)
     app.router.add_get("/admin/api/bloggers/{id:[0-9]+}/detail", api_bloggers_detail)
     app.router.add_get("/admin/api/courier/board", api_courier_board)
+    app.router.add_get("/admin/api/courier/backlink", api_courier_backlink)
     app.router.add_get("/admin/api/courier/couriers", api_courier_couriers)
     app.router.add_get("/admin/api/courier/orders/{id:\\d+}", api_courier_order)
     app.router.add_post("/admin/api/courier/orders/{id:\\d+}/move", api_courier_move)

@@ -4042,6 +4042,32 @@ window.__ksReturning = (function () {
     -webkit-tap-highlight-color: transparent;
   }
   .asst-fab svg { width: 27px; height: 27px; }
+  /* Egasi, 2026-12-17: "savat va ba'zi joylarda AI tugmasi xalaqit beryapti" — kichikroq,
+     savatda mahsulot bo'lsa umuman ko'rinmaydi (o'rnida savat eslatmasi turadi). */
+  .asst-fab { width: 46px; height: 46px; opacity: .9; }
+  .asst-fab svg { width: 22px; height: 22px; }
+  .asst-fab .asst-fab-label { display: none; }
+  /* 🛒 Savat ≠ buyurtma (egasi, 2026-12-17) */
+  .cart-not-order { margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: #fff4d6;
+    color: #5a4300; border: 1.5px solid #f1c24b; font-size: 14px; line-height: 1.45; }
+  .cart-not-order b { font-weight: 800; }
+  .cart-pill { position: fixed; z-index: 9001; left: 50%; transform: translateX(-50%);
+    bottom: calc(var(--dock-h) + var(--dock-gap) * 2 + var(--safe-b));
+    width: min(520px, calc(100% - 24px)); display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border: 1.5px solid #f1c24b; border-radius: 16px; background: #fff4d6; color: #5a4300;
+    font: 600 13px/1.35 var(--font-body); text-align: left; cursor: pointer;
+    box-shadow: 0 8px 22px -10px rgba(0,0,0,.45); -webkit-tap-highlight-color: transparent; }
+  .cart-pill[hidden] { display: none; }
+  .cart-pill .cp-text { flex: 1; min-width: 0; }
+  .cart-pill .cp-go { flex: none; background: #e0a100; color: #fff; border-radius: 10px; padding: 7px 10px; font-weight: 800; }
+  .osav-big { display: flex; gap: 14px; align-items: center; margin: 12px 16px 4px; padding: 18px 16px;
+    border-radius: 20px; text-decoration: none; color: #fff;
+    background: linear-gradient(135deg, #3d7a4a, #6e9a6a 60%, #a3c38c); box-shadow: 0 12px 26px -14px rgba(30,70,40,.8); }
+  .osav-big .ob-ico { font-size: 40px; line-height: 1; flex: none; }
+  .osav-big .ob-title { font: 800 18px/1.25 var(--font-body); }
+  .osav-big .ob-sub { font-size: 13px; line-height: 1.4; opacity: .95; margin-top: 4px; }
+  .osav-big .ob-go { display: inline-block; margin-top: 10px; background: #fff; color: #2f6a3c; border-radius: 10px;
+    padding: 7px 12px; font-weight: 800; font-size: 13px; }
   .asst-fab:active { transform: scale(.92); }
   .asst-fab.hidden { opacity: 0; transform: scale(.6); pointer-events: none; }
   /* Returning visitors (2026-11-27): no bubble — the button calls softly for 53 s, once a visit. */
@@ -4425,6 +4451,7 @@ window.__ksReturning = (function () {
 <div class="page" id="page-cart">
   <div class="cart-page-content">
     <div class="cart-page-header" id="cart-page-title"></div>
+    <div class="cart-not-order" id="cart-not-order" style="display:none"></div>
     <div class="perk-strip" id="cart-perks" style="display:none"></div>
     <div id="cart-items"></div>
     <div class="empty-state" id="cart-empty" style="display:none">
@@ -4762,6 +4789,9 @@ window.__ksReturning = (function () {
 </div>
 
 <!-- ===== BOTTOM TAB BAR ===== -->
+<button class="cart-pill" id="cart-pill" type="button" hidden onclick="switchPage('cart')">
+  <span class="cp-text" id="cart-pill-text"></span><span class="cp-go" id="cart-pill-go"></span>
+</button>
 <nav class="tab-bar" id="tab-bar">
   <div class="tab-item active" data-page="catalog">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -5634,6 +5664,13 @@ const L = {
     cartKetoLabel: "🎁 Ketochalar bilan to'lash",
     clear: 'Tozalash',
     checkout: 'Buyurtma berish',
+    cartNotOrder: "⚠️ <b>Bu hali buyurtma emas!</b> Mahsulotlar faqat savatingizda turibdi — biz ularni ko'rmaymiz va yetkazmaymiz. Buyurtma berish uchun pastdagi <b>«Buyurtma berish»</b> tugmasini bosing, manzil va to'lovni tanlang. «✅ Buyurtma qabul qilindi» degan xabar chiqqandagina buyurtma berilgan bo'ladi.",
+    cartPill: '🛒 Savatda {n} ta mahsulot — <b>buyurtma hali berilmagan</b>',
+    cartPillGo: 'Rasmiylashtirish ›',
+    addedNotOrder: "🛒 Savatga qo'shildi. Bu hali buyurtma emas — Savat → «Buyurtma berish» ni bosing.",
+    osavTitle: '📦 Oylik savat — har oy o\'zi keladi',
+    osavSub: "Mahsulotlarni bir marta tanlang — har oy uyingizga yetkazamiz. Kattaroq savatga ko'proq chegirma.",
+    osavGo: 'Savatni tuzish ›',
     currency: "so'm",
     perUnit: '/{unit}',
     tipLabel: 'Siz uchun maslahat',
@@ -5890,6 +5927,13 @@ const L = {
     cartKetoLabel: '🎁 Оплатить Keto-монетками',
     clear: 'Очистить',
     checkout: 'Оформить заказ',
+    cartNotOrder: '⚠️ <b>Это ещё не заказ!</b> Товары просто лежат в вашей корзине — мы их не видим и не доставляем. Чтобы заказать, нажмите внизу <b>«Оформить заказ»</b>, выберите адрес и оплату. Заказ оформлен, только когда появится «✅ Заказ принят».',
+    cartPill: '🛒 В корзине {n} товар(ов) — <b>заказ ещё не оформлен</b>',
+    cartPillGo: 'Оформить ›',
+    addedNotOrder: '🛒 Добавлено в корзину. Это ещё не заказ — Корзина → «Оформить заказ».',
+    osavTitle: '📦 Ежемесячная корзина — каждый месяц сама приедет',
+    osavSub: 'Выберите товары один раз — привозим каждый месяц. Чем больше корзина, тем больше скидка.',
+    osavGo: 'Собрать корзину ›',
     currency: 'сум',
     perUnit: '/{unit}',
     tipLabel: 'Совет для вас',
@@ -6556,6 +6600,7 @@ function switchPage(page) {
   document.getElementById('page-' + page).classList.add('active');
   document.querySelectorAll('.tab-item').forEach(ti => ti.classList.toggle('active', ti.dataset.page === page));
   syncTopOffer();
+  syncCartReminder();
 
   // Lazy-load pages
   if (page === 'cart') renderCartPage();
@@ -7339,19 +7384,27 @@ async function checkStartGate(manual) {
   const langPromise = api('/api/lang').then(langData => {
     if (langData.is_admin) Birdsong.admin();
     // 📦 Oylik savat (oylik_savat.py) — 2026-12-16 dan hammaga; server allowed() aytadi.
-    if (langData.oylik_savat && !document.getElementById('osav-entry')) {
-      const home = document.getElementById('page-home');
-      if (home) {
+    // 2026-12-17 (egasi): "kattaroq formatda ko'rinsin" — katta karta bosh sahifa, katalog va savatda.
+    if (langData.oylik_savat && !document.querySelector('.osav-big')) {
+      ['page-home', 'page-catalog', 'page-cart'].forEach(pid => {
+        const pg = document.getElementById(pid);
+        if (!pg) return;
         const a = document.createElement('a');
-        a.id = 'osav-entry';
+        a.className = 'osav-big';
+        if (pid === 'page-home') a.id = 'osav-entry';
         a.href = '/static/savat.html';
-        a.textContent = langData.oylik_savat_test ? '📦 Oylik savat — sinov (faqat adminlar)'
-          : (lang === 'ru' ? '📦 Ежемесячная корзина — каждый месяц сама приедет'
-                           : "📦 Oylik savat — har oy o'zi keladi");
-        a.style.cssText = 'display:block;margin:10px 16px 0;padding:14px 16px;border-radius:16px;'
-          + 'background:var(--pop-soft);color:var(--text);font-weight:800;text-decoration:none;text-align:center';
-        home.insertBefore(a, home.firstChild);
-      }
+        a.onclick = () => trk(() => Trk.ev('oylik_savat', 'open', null, pid));
+        const test = langData.oylik_savat_test ? ' — sinov (faqat adminlar)' : '';
+        a.innerHTML = '<span class="ob-ico">📦</span><span><div class="ob-title"></div>'
+          + '<div class="ob-sub"></div><span class="ob-go"></span></span>';
+        a.querySelector('.ob-title').textContent = (t.osavTitle || '📦 Oylik savat') + test;
+        a.querySelector('.ob-sub').textContent = t.osavSub || '';
+        a.querySelector('.ob-go').textContent = t.osavGo || '›';
+        if (pid === 'page-cart') {
+          const content = pg.querySelector('.cart-page-content');
+          (content || pg).appendChild(a);
+        } else pg.insertBefore(a, pg.firstChild);
+      });
     }
     if (langData.lang && L[langData.lang] && langData.lang !== lang) {
       lang = langData.lang;
@@ -7949,6 +8002,23 @@ let promo = { active: false, trigger_ids: [] };
 var topOffers = [];          // var: switchPage() may read it before this line runs
 const TOP_SEEN_KEY = 'ks_top_offer_seen';
 
+// Egasi, 2026-12-17: "steviya chegirmasi har safar chiqmasin — har mijozga 3 kirishda bir marta".
+// Kirishlar shu qurilmada sanaladi (bir sessiya — bir kirish); 1-, 4-, 7-… kirishda
+// banner ham, popup ham chiqadi, qolganlarida ikkalasi ham yo'q.
+const TOP_VISITS_KEY = 'ks_top_offer_visits', TOP_EVERY = 3;
+const topOfferTurn = (() => {
+  let n = 0;
+  try {
+    n = parseInt(localStorage.getItem(TOP_VISITS_KEY) || '0', 10) || 0;
+    if (sessionStorage.getItem(TOP_VISITS_KEY) !== '1') {
+      n += 1;
+      localStorage.setItem(TOP_VISITS_KEY, String(n));
+      sessionStorage.setItem(TOP_VISITS_KEY, '1');
+    }
+  } catch (e) { n = 1; }
+  return n % TOP_EVERY === 1;
+})();
+
 function topOfferDay() { return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); }
 
 async function loadTopOffers() {
@@ -7962,11 +8032,12 @@ async function loadTopOffers() {
     p.name + (p.discount_percent ? ' −' + p.discount_percent + '%' : '')).join(' · ');
   let seen = '';
   try { seen = localStorage.getItem(TOP_SEEN_KEY) || ''; } catch (e) {}
-  if (seen !== topOfferDay()) topOfferPopup(0);
+  if (topOfferTurn && seen !== topOfferDay()) topOfferPopup(0);
 }
 
 // Not while paying (checkout, cheque, the order's own page) and not inside a game.
 function topOfferAllowed() {
+  if (!topOfferTurn) return false;
   if (['checkout', 'cheque', 'order-success'].includes(activePage)) return false;
   return !(activePage === 'games' && document.getElementById('page-games').classList.contains('playing'));
 }
@@ -8378,7 +8449,8 @@ const Assistant = (() => {
   function sync() {
     const fab = $('asst-fab');
     if (!fab || !started) return;
-    const hide = !SHOW_ON.includes(activePage) || _isModalOpen('asst-modal');
+    const hide = !SHOW_ON.includes(activePage) || _isModalOpen('asst-modal')
+      || (typeof cartHasItems === 'function' && cartHasItems());
     fab.classList.toggle('hidden', hide);
     if (hide) hideIntro();
   }
@@ -8513,7 +8585,7 @@ const Assistant = (() => {
     if (thisVisit) return;
     try { sessionStorage.setItem('ketoshop_asst_intro', '1'); } catch (_) {}
     if (firstVisit) setTimeout(playIntro, INTRO_FIRST);
-    else setTimeout(nudge, NUDGE_AFTER);
+    // 2026-12-17: qaytgan mijozlarga tebranish ham yo'q — xalaqit bermasin.
   }
 
   const NUDGE_AFTER = 2500, NUDGE_MS = 53000;
@@ -9348,7 +9420,7 @@ async function quickAddToCart(p, btn, src) {
     trk(() => Trk.ev('cart_add', p.is_set ? 'set' : 'product', p.id, src || Trk.from()));
     await loadCart();
     try { tg.HapticFeedback.impactOccurred('light'); } catch (_) {}
-    showToast(res && res.partial ? t.addedPartly.replace('{n}', res.added) : t.addedToCart);
+    showToast(res && res.partial ? t.addedPartly.replace('{n}', res.added) : (t.addedNotOrder || t.addedToCart), false, 4200);
     btn.textContent = t.quickAdded;
     btn.classList.add('done');
     setTimeout(() => {
@@ -10387,7 +10459,7 @@ async function addToCart() {
     await loadCart();
     if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
     // Savat broni: only what no other buyer holds goes in — say if it was less.
-    showToast(res && res.partial ? t.addedPartly.replace('{n}', res.added) : t.addedToCart);
+    showToast(res && res.partial ? t.addedPartly.replace('{n}', res.added) : (t.addedNotOrder || t.addedToCart), false, 4200);
   } catch(e) {
     console.error('Add to cart error:', e);
     showToast(cartErrorText(e), true, 4000);
@@ -10413,9 +10485,34 @@ async function loadCart() {
   }
 }
 
+// 🛒 Savat ≠ buyurtma: eslatma savat sahifasida va boshqa sahifalarda tab-bar ustida.
+const CART_PILL_OFF = ['cart', 'checkout', 'cheque', 'order-success', 'games'];
+function cartHasItems() {
+  try { return cartData.items.length > 0; } catch (_) { return false; }
+}
+function syncCartReminder() {
+  let n = 0;
+  try { n = (cartData.items || []).length; } catch (_) { return; }   // cartData hali e'lon qilinmagan
+  const pill = document.getElementById('cart-pill');
+  if (pill) {
+    pill.hidden = !n || CART_PILL_OFF.includes(activePage);
+    if (!pill.hidden) {
+      document.getElementById('cart-pill-text').innerHTML = (t.cartPill || '').replace('{n}', n);
+      document.getElementById('cart-pill-go').textContent = t.cartPillGo || '›';
+    }
+  }
+  const banner = document.getElementById('cart-not-order');
+  if (banner) {
+    banner.style.display = n ? 'block' : 'none';
+    banner.innerHTML = t.cartNotOrder || '';
+  }
+  try { Assistant.sync(); } catch (_) {}
+}
+
 function updateCartBadge() {
   const badge = document.getElementById('cart-badge');
   const count = cartData.items.reduce((sum, i) => sum + i.quantity, 0);
+  syncCartReminder();
   if (count > 0) {
     badge.classList.add('visible');
     badge.textContent = count % 1 === 0 ? count : count.toFixed(1);

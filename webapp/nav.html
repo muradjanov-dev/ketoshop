@@ -81,7 +81,13 @@
   var BOT='{{BOT_USERNAME}}';
   if(!/^[A-Za-z0-9_]{3,64}$/.test(BOT))BOT='ketoshopbot';
   $('back').href='tg://resolve?domain='+BOT;
-  if($('back').addEventListener)$('back').addEventListener('click',function(){
+  // 2026-12-17 (egasi): ortga — botga emas, kuryer panelining o'ziga. Panel o'z manzilini
+  // back= bilan beradi (/admin#courier yoki /kuryer?k=…); faqat shu saytning yo'li qabul qilinadi.
+  var back=q.get('back')||'';
+  if(/^\/(admin|kuryer)(\b|[?#\/])/.test(back)&&back.indexOf('//')<0){
+    $('back').href=location.origin+back;
+    $('backHint').textContent='Buyurtmalar doskasiga qaytasiz';
+  }else if($('back').addEventListener)$('back').addEventListener('click',function(){
     // No Telegram app handled tg:// (page still here) → the same chat via t.me.
     setTimeout(function(){if(!document.hidden)location.href='https://t.me/'+BOT;},1500);
   });
@@ -100,7 +106,7 @@
     +(from?'&lat_from='+from[0].toFixed(6)+'&lon_from='+from[1].toFixed(6):'');
   var webUrl='https://yandex.uz/maps/?rtext='+rtext+'&rtt=auto';
   function self(s){return location.origin+location.pathname+'?p='+pts.map(f).join('~')
-    +(from?'&from='+f(from):'')+'&s='+s;}
+    +(from?'&from='+f(from):'')+(back?'&back='+encodeURIComponent(back):'')+'&s='+s;}
   function intent(url,pkg,fallback){
     var m=/^([a-z]+):\/\/(.*)$/.exec(url);
     return 'intent://'+m[2]+'#Intent;scheme='+m[1]+';package='+pkg

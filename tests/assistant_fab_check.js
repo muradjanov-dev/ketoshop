@@ -75,3 +75,11 @@ scrollTo(0);
 assert.equal(hidden(), true, 'never shown in games');
 
 console.log('assistant_fab_check: ok');
+
+// 2026-12-17: savatda mahsulot bo'lsa tugma ko'rinmaydi (o'rnida savat eslatmasi).
+ctx.cartHasItems = () => true;
+go('catalog');
+assert.equal(hidden(), true, 'hidden while the cart has items');
+ctx.cartHasItems = () => false;
+go('catalog');
+assert.equal(hidden(), false, 'back when the cart is empty');

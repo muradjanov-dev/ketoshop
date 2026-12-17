@@ -228,6 +228,16 @@ TEXTS = {
         "uz": "😊 Savatdagi mahsulotlar {hours} soat siz uchun saqlanadi, keyin sotuvga qaytadi.",
         "ru": "😊 Товары в корзине закреплены за вами на {hours} ч, потом вернутся в продажу.",
     },
+    # Egasi, 2026-12-17: "savatga qo'shishni buyurtma deb o'ylashyapti — doim ogohlantir,
+    # nima bosish kerakligini ayt" (handlers/cart.hold_note — savat va har qo'shishda).
+    "cart_not_order": {
+        "uz": "⚠️ <b>Bu hali buyurtma emas!</b> Mahsulotlar faqat savatingizda turibdi. "
+              "Buyurtma berish uchun 🛒 Savat → <b>«✅ Buyurtma berish»</b> tugmasini bosing, "
+              "manzil va to'lovni tanlang. «Buyurtma qabul qilindi» degan xabar kelgandagina buyurtma berilgan bo'ladi.",
+        "ru": "⚠️ <b>Это ещё не заказ!</b> Товары просто лежат в корзине. "
+              "Чтобы заказать, нажмите 🛒 Корзина → <b>«✅ Оформить заказ»</b>, выберите адрес и оплату. "
+              "Заказ оформлен, только когда придёт сообщение «Заказ принят».",
+    },
     "added_to_cart_toast": {
         "uz": "✅ Savatda: {n} ta · {total} so'm",
         "ru": "✅ В корзине: {n} шт · {total} сум",
