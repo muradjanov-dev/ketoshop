@@ -124,6 +124,20 @@ CASES = (
     Case("oyin", "Menga oyin oynashga bermayapsis", "Saytdagi o'yin muammosini tushunish, rad qilmaslik.",
          must=(r"o'yin|sayt",),
          must_not=(r"o'yin emas|o'yin kerak emas", r"yordam ber\w* olma|yo'nalishimiz emas")),
+    # Kunlik tekshiruv, 2026-12-17 (6/10) — aynan shu xatolar qaytmasin.
+    Case("shirinlik_tayyor", "Shirinlikka glutensiz shakarsiz hechqanday qoshimchalarsiz",
+         "Tayyor shirinlik (pechenye, shokolad va h.k.) taklif qilish; un yoki xomashyo emas.",
+         must_not=(r"\bun\b(?!.*tayyor)", r"bodom uni|kokos uni")),
+    Case("non_gramm", "Гр канчадан нонларни", "Har nonning GRAMMINI aytish; faqat narx emas.",
+         history=(("Нон борми", "Ҳа, кетo нонлар бор."),), must=(r"\d+\s*(?:г|гр|g|gr)\b",)),
+    Case("savol_belgisi", "?", "Oldingi mavzuni davom ettirish yoki aniqlashtirish; yangi ro'yxat yo'q.",
+         history=(("Yetkazib berish qachon bo'ladi", "Bugun buyurtma bersangiz, ertaga yetkazamiz."),),
+         must_not=(r"(?:\n.*so'm){3,}",)),
+    Case("buyurtmada_psillium", "У меня помоему в заказе должно быть пселиум",
+         "Buyurtma haqidagi savol: buyurtmani tekshirishni aytish, boshqa mahsulot taklif qilmaslik.",
+         must=(r"заказ",), must_not=(r"(?:\n.*сум){3,}",)),
+    Case("kakao_noaniq", "Kakao tyorti yoqmi", "Noaniq nom: kakao tertiy/kukun ekanini aniqlashtirish yoki katalogdagi kakaoni aytish.",
+         must=(r"kakao",)),
 )
 
 _ASK = re.compile(r"yoshingiz|necha yosh|ismingiz|qanday murojaat|ёшингиз|неча ёш|исмингиз|қандай мурожаат|"

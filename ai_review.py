@@ -241,6 +241,45 @@ async def cmd_review(message: Message, bot: Bot):
     await message.answer(await run_review(bot, [message.from_user.id]))
 
 
+async def check_lesson(bot: Bot, lesson_id: int, chat_id: int) -> str:
+    """✅ bosilgan darsni test to'plamida sinash (egasi, 2026-12-17: "nega 6–7 dan oshmayapti?"):
+    AI darssiz va dars bilan bir xil ai_regression vaziyatlariga javob yozadi. Dars bilan o'tgan
+    javoblar soni kamaysa — dars AI bilimidan olib tashlanadi va egaga aytiladi."""
+    import ai_regression
+    import ai_sales
+    async with database.pool.acquire() as conn:
+        fact_id = await conn.fetchval("SELECT fact_id FROM ai_lessons WHERE id = $1", lesson_id)
+    model = ai_sales.MODEL
+    if not fact_id or not model:
+        return "skip"
+    try:
+        with_it = await ai_regression.run(models=(model,))
+        token = ai_sales.KNOWLEDGE_SKIP.set(frozenset({fact_id}))
+        try:
+            without = await ai_regression.run(models=(model,))
+        finally:
+            ai_sales.KNOWLEDGE_SKIP.reset(token)
+    except Exception:
+        logger.warning("Lesson %s check failed", lesson_id, exc_info=True)
+        return "error"
+    if with_it.get("error") or without.get("error"):
+        await bot.send_message(chat_id, "ℹ️ Darsni testda sinab bo'lmadi (OpenAI kaliti kerak). Dars qo'shilgan holicha qoldi.")
+        return "error"
+    a = with_it["summary"][model]["passed"]
+    b = without["summary"][model]["passed"]
+    total = with_it["summary"][model]["answers"]
+    if a < b:
+        await database.delete_ai_knowledge(fact_id)
+        async with database.pool.acquire() as conn:
+            await conn.execute("UPDATE ai_lessons SET status = 'reverted' WHERE id = $1", lesson_id)
+        ai_sales.invalidate_knowledge()
+        await bot.send_message(chat_id, f"⚠️ Dars testda natijani YOMONLASHTIRDI: darssiz {b}/{total}, dars bilan {a}/{total}. "
+                                        "Shuning uchun AI'dan olib tashlandi.")
+        return "reverted"
+    await bot.send_message(chat_id, f"🧪 Dars testdan o'tdi: darssiz {b}/{total}, dars bilan {a}/{total}. AI unga amal qilyapti.")
+    return "kept"
+
+
 @router.callback_query(F.data.startswith("aidars:"))
 async def cb_lesson(callback: CallbackQuery):
     import ai_sales
@@ -252,7 +291,10 @@ async def cb_lesson(callback: CallbackQuery):
     if row is None:
         await callback.answer("Bu dars allaqachon ko'rib chiqilgan.")
         return
-    mark = "✅ Qo'shildi — AI endi shunga amal qiladi" if action == "ok" else "❌ Qo'shilmadi"
+    mark = ("✅ Qo'shildi — test to'plamida sinalyapti (bir necha daqiqa), natijasini yozaman"
+            if action == "ok" else "❌ Qo'shilmadi")
+    if action == "ok":
+        asyncio.create_task(check_lesson(callback.bot, int(lesson_id), callback.from_user.id))
     try:
         await callback.message.edit_text(f"📚 {html.escape(row['text'])}\n\n{mark}", parse_mode="HTML")
     except Exception:
