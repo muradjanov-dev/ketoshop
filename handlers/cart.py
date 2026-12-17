@@ -254,6 +254,17 @@ UZBEKISTAN_BOUNDS = {
 }
 
 
+# Naqd faqat shu ikkisida — Ketoshop kuryeriga yoki do'konda qo'lma-qo'l (ai_sales.CASH_OK bilan
+# bir xil). Pochta (UzPost, BTS) va Yandex Taxi — faqat karta oldindan. Egasi, 2026-12-17 (#1471,
+# Olmaliq → BTS, "Naqd — yetkazib berishda to'lanadi"): "pochta orqali qanday qilib yetkazib berishda
+# to'lanadi?" — Olmaliq kuryer zonasida (40 km) bo'lgani uchun naqd tugmasi chiqib qolgan edi.
+CASH_DELIVERY = ("self", "pickup")
+
+
+def cash_allowed(delivery_method: str | None) -> bool:
+    return (delivery_method or "self") in CASH_DELIVERY
+
+
 def _is_tashkent(lat: float, lng: float) -> bool:
     """Ketoshop kuryeri boradigan hudud: Toshkent shahri va chegaradan
     courier_zone.MAX_KM_OUTSIDE km gacha (2026-11-26; ilgari taxminiy to'rtburchak)."""
@@ -692,7 +703,7 @@ async def _quick_order_prefs(user_id: int) -> dict | None:
     if last["delivery_method"] == "pickup":
         return None
 
-    online_only = not _is_tashkent(lat, lng) or last["delivery_method"] == "yandex_taxi"
+    online_only = not _is_tashkent(lat, lng) or not cash_allowed(last["delivery_method"])
     payment_method = "online" if online_only else last["payment_method"]
     return {
         "lang": None,  # filled in by the caller
@@ -1438,13 +1449,37 @@ async def _address_note_accepted(message: Message, state: FSMContext,
     await state.update_data(address_note=note)
     in_tashkent = data.get("in_tashkent", False)
     uzpost_fee = await _uzpost_quote(message.chat.id, data)      # the post is on offer everywhere (2026-12-02)
+    courier_fee, courier_km = await _courier_quote(message.chat.id, data) if in_tashkent else (None, 0)
 
     await state.set_state(CheckoutStates.waiting_delivery_method)
     await message.answer(
         _step(lang, 4) + get_text("choose_delivery", lang),
-        reply_markup=delivery_method_keyboard(lang, in_tashkent=in_tashkent, uzpost_fee=uzpost_fee),
+        reply_markup=delivery_method_keyboard(lang, in_tashkent=in_tashkent, uzpost_fee=uzpost_fee,
+                                              courier_fee=courier_fee, courier_km=courier_km),
         parse_mode="HTML",
     )
+
+
+async def _courier_quote(user_id: int, data: dict) -> tuple[int | None, int]:
+    """Shahar chegarasidan tashqarida (kuryer zonasida) — kuryer narxi avvalgi hisob bilan
+    (delivery_fee_for: tuman asosiy narxi yoki bepul + har km) va km; shahar ichida (None, 0)."""
+    try:
+        import courier_zone
+        lat, lng = data.get("latitude"), data.get("longitude")
+        km = courier_zone.billable_km(lat, lng) if lat is not None and lng is not None else 0
+        if not km:
+            return None, 0
+        subtotal = goods_subtotal([
+            {"price": effective_price(it.get("price") or 0,
+                                      active_discount(it.get("discount_percent"), it.get("discount_until")),
+                                      it.get("discount_until")),
+             "quantity": it.get("cart_quantity")}
+            for it in await get_cart(user_id)])
+        return delivery_fee_for("self", subtotal, lat=lat, lng=lng, address=data.get("address")), km
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("Courier quote failed for %s", user_id)
+        return None, 0
 
 
 async def _uzpost_quote(user_id: int, data: dict) -> int | None:
@@ -1545,11 +1580,11 @@ async def _secondary_phone_accepted(message: Message, state: FSMContext,
     delivery_method = data.get("delivery_method")
     # Yandex Taxi drivers aren't our staff — they can't take cash, so force
     # online when that delivery method is chosen even inside Tashkent.
-    online_only = data.get("online_only", False) or delivery_method == "yandex_taxi"
+    online_only = data.get("online_only", False) or not cash_allowed(delivery_method)
     await state.set_state(CheckoutStates.waiting_payment_method)
-    if delivery_method == "yandex_taxi" and not data.get("online_only", False):
+    if not cash_allowed(delivery_method) and not data.get("online_only", False):
         await message.answer(
-            get_text("yandex_taxi_online_only", lang),
+            get_text("yandex_taxi_online_only" if delivery_method == "yandex_taxi" else "post_online_only", lang),
             parse_mode="HTML",
         )
     await message.answer(
@@ -1579,6 +1614,8 @@ async def process_payment_method(callback: CallbackQuery, state: FSMContext):
     payment_method = callback.data.split(":")[1]
     data = await state.get_data()
     lang = data.get("lang", "uz")
+    if payment_method == "cash" and not cash_allowed(data.get("delivery_method")):
+        payment_method = "online"      # eski tugma yoki qayta yuborilgan xabar — pochtada naqd yo'q
 
     await state.update_data(payment_method=payment_method)
     await update_user_info(callback.from_user.id, payment_method=payment_method)
@@ -2202,6 +2239,11 @@ async def _create_and_process_order(callback: CallbackQuery, state: FSMContext, 
     data = await state.get_data()
     lang = data.get("lang", "uz")
     payment_method = data["payment_method"]
+    if payment_method == "cash" and not cash_allowed(data.get("delivery_method")):
+        # Oxirgi to'siq: pochta/Yandex buyurtmasi hech qachon «naqd» bo'lib tuzilmaydi.
+        payment_method = "online"
+        await state.update_data(payment_method="online")
+        data["payment_method"] = "online"
     address = data["address"]
 
     text, total, items_data, keto_redeem = await _build_order_summary(callback.from_user.id, data, lang)
