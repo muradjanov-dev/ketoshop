@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-17-savat-kuryer-oylik-2"
+RELEASE_KEY = "2026-12-18-savat-kuryer-ai"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -35,7 +35,7 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (17.12)</b>\n"
+    "🆕 <b>Nima yangi (17–18.12)</b>\n"
     "\n"
     "🛒 <b>Savat — bu hali buyurtma emas</b>\n"
     "1. Ba'zi mijozlar savatga qo'shishni buyurtma deb o'ylashardi. Endi saytda savatda mahsulot bo'lsa, pastda doim sariq eslatma turadi: «Savatda N ta mahsulot — buyurtma hali berilmagan · Rasmiylashtirish ›». Savat sahifasida esa nima bosish kerakligi aniq yozilgan.\n"
@@ -55,6 +55,15 @@ NOTES = (
     "7. Kuryerlar (rol orqali berilganlar ham, /addcourier bilan qo'shilganlar ham) botning bosh menyusida endi faqat kuryer tugmalarini ko'radi: Kuryer paneli, Terish paneli, Yangi buyurtmalar, Meniki, Buyurtma qidirish. Web'da avvalgidek faqat doska.\n"
     "\n"
     "8. Yangi kuryer qo'shildi (ID 490549871) — faqat kuryer roli: kuryer paneli, buyurtmalar doskasi va navigatsiya. Dashboard, pul va moliyaviy ma'lumotlar unga ko'rinmaydi.\n"
+    "\n"
+    "📍 <b>Kuryer manzilga yetganda</b>\n"
+    "9. Kuryer panelida turganda joylashuv har 30 soniyada yangilanadi. Faol buyurtma manziliga 300 m dan yaqinlashsa, tepada katta karta chiqadi: «📍 Siz #1471 yonidasiz» — mijoz ismi, 📞 qo'ng'iroq tugmasi, manzil, mijozdan olinadigan summa (yoki «to'langan»), «Kartani ochish».\n"
+    "10. Yandex'ga o'tishdan oldingi va qaytgandagi sahifada endi to'xtash joylari ro'yxati bor: har manzil uchun buyurtma raqami, ism, 📞 telefon, manzil va olinadigan summa.\n"
+    "\n"
+    "🤖 <b>AI sotuvchi</b>\n"
+    "11. Kunlik tekshiruvdagi xatolarning bir qismini kod keltirib chiqargan ekan: mijoz gramm, buyurtma, savat yoki «?» haqida so'rasa ham, AI majburan narxli mahsulot ro'yxati yozardi. Endi bunday qilmaydi — avval savolning o'ziga javob beradi.\n"
+    "12. «?» kabi qisqa xabarda AI oldingi mavzuni davom ettiradi; buyurtma haqidagi savolda avval buyurtmani tekshiradi; gramm so'ralsa — gramm aytadi.\n"
+    "13. Kechki hisobotdagi darsga ✅ bossangiz, dars endi darhol test to'plamida (dars bilan va darssiz) sinaladi. Natija yomonlashsa, dars avtomatik olib tashlanadi va sizga yoziladi.\n"
     "\n"
     "G'alati narsa ko'rsangiz — skrinshot yuboring.\n"
     "\n"

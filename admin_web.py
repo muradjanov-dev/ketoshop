@@ -3201,6 +3201,49 @@ async def api_courier_backlink(request: web.Request):
     return _json({"url": "/kuryer?k=" + courier_link_token(actor)})
 
 
+def _km(a, b) -> float:
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 6371.0 * 2 * math.asin(math.sqrt(h))
+
+
+def stop_info(card: dict) -> dict:
+    """Kuryerga manzilda kerak bo'ladigani: raqam, ism, telefon, manzil, olinadigan summa."""
+    method = card.get("payment_method") or "cash"
+    card_wait = card.get("card_state")                  # 'unpaid' / 'cheque' — karta, hali tasdiqlanmagan
+    cash = method == "cash" and card_wait is None
+    return {"id": card["id"], "name": card.get("customer_name") or "—", "phone": card.get("phone"),
+            "phone2": card.get("secondary_phone"), "address": card.get("address") or "",
+            "note": card.get("address_note") or "", "status": card.get("status"),
+            "collect": int(card.get("total") or 0) if cash else 0,
+            "paid": method != "cash" and not card_wait, "card_wait": card_wait}
+
+
+@require_courier_auth
+async def api_courier_stops(request: web.Request):
+    """/nav sahifasi uchun (egasi, 2026-12-17: "kuryer manzilga keldi, lekin qaysi buyurtma, kim,
+    telefoni — qidirib vaqt yo'qotyapti"): ?p=lat,lon~lat,lon — har nuqtaga eng yaqin faol
+    buyurtma (150 m ichida). Faqat kuryer doskasi huquqi bilan."""
+    pts = []
+    for raw in (request.query.get("p") or "").split("~")[:12]:
+        try:
+            lat, lon = (float(x) for x in raw.split(","))
+            pts.append((lat, lon))
+        except ValueError:
+            continue
+    snap = await courier_board.board_snapshot(24, "active")
+    cards = [c for col in snap.get("columns", []) for c in col.get("cards", [])
+             if c.get("latitude") and c.get("longitude") and c.get("status") not in ("delivered", "cancelled")]
+    stops = []
+    for pt in pts:
+        best = min(cards, key=lambda c: _km(pt, (c["latitude"], c["longitude"])), default=None)
+        if best and _km(pt, (best["latitude"], best["longitude"])) <= 0.15:
+            stops.append(stop_info(best))
+        else:
+            stops.append(None)
+    return _json({"stops": stops})
+
+
 @require_courier_auth
 async def api_courier_order(request: web.Request):
     """One card by order number, whatever its status — the board's 🔎 search
@@ -3412,6 +3455,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/bloggers/{id:[0-9]+}/detail", api_bloggers_detail)
     app.router.add_get("/admin/api/courier/board", api_courier_board)
     app.router.add_get("/admin/api/courier/backlink", api_courier_backlink)
+    app.router.add_get("/admin/api/courier/stops", api_courier_stops)
     app.router.add_get("/admin/api/courier/couriers", api_courier_couriers)
     app.router.add_get("/admin/api/courier/orders/{id:\\d+}", api_courier_order)
     app.router.add_post("/admin/api/courier/orders/{id:\\d+}/move", api_courier_move)
