@@ -397,7 +397,8 @@ def payment_method_keyboard(lang: str, online_only: bool = False) -> InlineKeybo
 
 
 def delivery_method_keyboard(lang: str, in_tashkent: bool,
-                             uzpost_fee: int | None = None) -> InlineKeyboardMarkup:
+                             uzpost_fee: int | None = None,
+                             courier_fee: int | None = None, courier_km: int = 0) -> InlineKeyboardMarkup:
     """In Tashkent: Ketoshop's own courier (cash/online, flat fee) or Yandex Taxi
     (online only). Outside: UzPost «Bir Qadam» first — the one with a price
     we can name up front, shown on the button (uzpost.py, 2026-10-24) — then
@@ -419,6 +420,11 @@ def delivery_method_keyboard(lang: str, in_tashkent: bool,
         if code == "uzpost" and uzpost_fee:
             label = get_text("btn_delivery_uzpost_fee", lang,
                              fee=f"{int(uzpost_fee):,}".replace(",", " "))
+        # Egasi, 2026-12-17: Toshkentdan tashqarida kuryer — avvalgi hisob (asosiy + har km) bilan narxi
+        # tugmada; naqd mumkin. Pochta (BTS/UzPost) — faqat karta.
+        if code == "self" and courier_km and courier_fee is not None:
+            label = get_text("btn_delivery_self_fee", lang, km=courier_km,
+                             fee=f"{int(courier_fee):,}".replace(",", " "))
         buttons.append([InlineKeyboardButton(text=label, callback_data=f"delivery:{code}")])
     buttons.append([InlineKeyboardButton(text=get_text("btn_cancel", lang), callback_data="main_menu")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)

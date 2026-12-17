@@ -1006,6 +1006,10 @@ TEXTS = {
         "uz": "📍 Sizning joylashuvingiz Toshkent tashqarisida. Faqat onlayn to'lov mavjud.",
         "ru": "📍 Ваша локация за пределами Ташкента. Доступна только онлайн-оплата.",
     },
+    "post_online_only": {
+        "uz": "📦 Pochta (UzPost / BTS) orqali yuborishda to'lov <b>faqat karta orqali oldindan</b> — pochtada naqd pul qabul qilinmaydi.",
+        "ru": "📦 При отправке почтой (UzPost / BTS) оплата <b>только картой заранее</b> — почта не принимает наличные.",
+    },
     "yandex_taxi_online_only": {
         "uz": "🚖 Yandex Taxi orqali yetkazib berishda <b>faqat onlayn to'lov</b> qabul qilinadi (haydovchi naqd qabul qilmaydi).",
         "ru": "🚖 При доставке через Yandex Taxi принимается <b>только онлайн-оплата</b> (водитель не принимает наличные).",
@@ -1015,6 +1019,8 @@ TEXTS = {
         "ru": "🚚 Выберите способ доставки:",
     },
     "btn_delivery_self": {"uz": "🚚 Ketoshop kuryer", "ru": "🚚 Курьер Ketoshop"},
+    "btn_delivery_self_fee": {"uz": "🚚 Ketoshop kuryer — shahardan {km} km, ~{fee} so'm",
+                              "ru": "🚚 Курьер Ketoshop — {km} км от города, ~{fee} сум"},
     "btn_delivery_pickup": {"uz": "🏪 Olib ketish", "ru": "🏪 Самовывоз"},
     "btn_delivery_yandex_taxi": {"uz": "🚖 Yandex Taxi", "ru": "🚖 Yandex Taxi"},
     "btn_delivery_yandex_market": {"uz": "📦 Yandex Market", "ru": "📦 Yandex Market"},
