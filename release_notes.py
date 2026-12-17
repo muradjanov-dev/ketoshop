@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-17-keto-savol-savat-bron"
+RELEASE_KEY = "2026-12-17-savat-kuryer-oylik"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -35,17 +35,26 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (17.12, kechqurun)</b>\n"
+    "🆕 <b>Nima yangi (17.12)</b>\n"
     "\n"
-    "🧠 <b>Keto savol yana hammaga boradi</b>\n"
-    "1. 09.12 dan beri Keto savol 0 ta odamga yetayotgan edi: kunlik/haftalik xabar chegarasi kechki 20:00 dagi savolga joy qoldirmas edi. Endi u chegaradan tashqari — har 2 kunda 20:00 da barcha mijozlarga boradi (o'yin seriyasi eslatmasi kabi). Holat: /savol.\n"
-    "2. 18:00 dagi «qiziqish eslatmasi» endi xarid qilmagan mijozlarga ham haftasiga bittagacha yeta oladi (avval umuman yetmas edi). Kuniga 1 ta qoidasi o'zgarmadi.\n"
+    "🛒 <b>Savat — bu hali buyurtma emas</b>\n"
+    "1. Ba'zi mijozlar savatga qo'shishni buyurtma deb o'ylashardi. Endi saytda savatda mahsulot bo'lsa, pastda doim sariq eslatma turadi: «Savatda N ta mahsulot — buyurtma hali berilmagan · Rasmiylashtirish ›». Savat sahifasida esa nima bosish kerakligi aniq yozilgan.\n"
+    "2. Botda ham har qo'shishda va savatda: «⚠️ Bu hali buyurtma emas! Savat → «✅ Buyurtma berish» ni bosing…».\n"
     "\n"
-    "🛒 <b>Savat broni tugaganda</b>\n"
-    "3. Yaqinda buyurtma bergan yoki to'lov haqida yozgan mijozga ham endi xabar boradi: avval «buyurtmangiz o'z joyida, xavotir olmang», keyin bron nega tugagani, keyin «kerak bo'lsa savatga qayta soling, to'lagan bo'lsangiz yozing». Sizga avvalgidek «tekshiring» xabari keladi.\n"
-    "4. Bron tugagani haqidagi har bir xabarda endi <b>«🔄 Savatga qayta solish»</b> tugmasi bor: mijoz bir bosishda o'sha mahsulotlarni savatga qaytaradi (omborda bori qadar) va buyurtma beradi.\n"
+    "🤖 <b>AI yordamchi tugmasi xalaqit bermaydi</b>\n"
+    "3. Tugma kichraydi, endi tebranmaydi va savatda mahsulot bo'lsa umuman ko'rinmaydi (o'rnida savat eslatmasi turadi). Bosh sahifa va katalogdan tashqari joylarda avvaldan yo'q edi.\n"
     "\n"
-    "G'alati narsa ko'rsangiz — buyurtma raqami va skrinshot yuboring.\n"
+    "📦 <b>Oylik savat — katta kartada</b>\n"
+    "4. Endi bosh sahifa, katalog va savatda katta yashil karta: «Oylik savat — har oy o'zi keladi · Savatni tuzish ›».\n"
+    "\n"
+    "⭐ <b>Steviya chegirmasi kamroq</b>\n"
+    "5. TOP/steviya banneri va pop-up'i endi har kirganda emas, har mijozga 3 kirishda bir marta chiqadi.\n"
+    "\n"
+    "🚚 <b>Kuryer paneli</b>\n"
+    "6. Yandex xaritadan «⬅️ Kuryer paneliga qaytish» endi botga emas, to'g'ri buyurtmalar doskasiga qaytaradi (admin saytidan kirganlar — /admin dagi Kuryer bo'limiga; botdagi paneldan kirgan kuryer — brauzerda o'z doskasiga, 24 soat parolsiz).\n"
+    "7. Faqat kuryer roli bor xodim botning bosh menyusida ham faqat kuryer tugmalarini ko'radi: Kuryer paneli, Terish paneli, Yangi buyurtmalar, Meniki, Buyurtma qidirish. Web'da u avvalgidek faqat doskani ko'radi.\n"
+    "\n"
+    "G'alati narsa ko'rsangiz — skrinshot yuboring.\n"
     "\n"
     "Rahmat 🤝"
 )

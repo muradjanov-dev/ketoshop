@@ -158,6 +158,12 @@ def language_keyboard() -> InlineKeyboardMarkup:
 
 
 def main_menu_keyboard(lang: str, is_admin: bool = False) -> InlineKeyboardMarkup:
+    # Egasi, 2026-12-17: faqat kuryer roli bor xodim botda ham faqat kuryer qismini ko'radi.
+    if roles.current.get() == frozenset({"courier"}):
+        from handlers.courier import get_courier_keyboard
+        rows = list(get_courier_keyboard(lang).inline_keyboard)
+        rows.append([InlineKeyboardButton(text=get_text("btn_help", lang), callback_data="help")])
+        return InlineKeyboardMarkup(inline_keyboard=rows)
     buttons = []
     if WEBAPP_URL:
         buttons.append([InlineKeyboardButton(

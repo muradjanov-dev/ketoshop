@@ -445,7 +445,8 @@ def hold_note(lang: str) -> str:
     """"🔒 Savatdagi mahsulotlar 6 soat siz uchun saqlanadi…" — the hold length is told the moment something is
     added, not only when it runs out (owner, 2026-12-04)."""
     from database import RESERVE_HOURS
-    return get_text("cart_hold_note", lang, hours=RESERVE_HOURS)
+    return (get_text("cart_hold_note", lang, hours=RESERVE_HOURS)
+            + "\n\n" + get_text("cart_not_order", lang))
 
 
 async def send_added_to_cart(bot: Bot, user_id: int, name: str, lang: str | None = None) -> None:

@@ -2436,6 +2436,7 @@ async function api(path,opts={}){
   if(window.KURYER_MODE){
     const tg=window.Telegram&&window.Telegram.WebApp;
     if(tg&&tg.initData)headers['Authorization']='tma '+tg.initData;
+    else if(kuryerKey())headers['Authorization']='kuryer '+kuryerKey();
   }
   const r=await fetch(path,{headers,credentials:'same-origin',...opts});
   if(window.KURYER_MODE&&(r.status===401||r.status===403)){showKuryerDenied();throw new Error('unauthorized');}
@@ -5482,7 +5483,8 @@ function kbOpenOut(url){
 const KB_PHONE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
 function kbAppUrl(pins){
   const f=p=>`${(+p[0]).toFixed(6)},${(+p[1]).toFixed(6)}`, me=kbMyPos();
-  return location.origin+'/nav?p='+pins.map(f).join('~')+(me?'&from='+f(me):'');
+  return location.origin+'/nav?p='+pins.map(f).join('~')+(me?'&from='+f(me):'')
+    +((typeof KB_BACK!=='undefined'&&KB_BACK)?'&back='+encodeURIComponent(KB_BACK):'');
 }
 /* A 🧭 tap on a computer: with a fresh position the link already starts from
    it; without one, find it first and then open — so «Откуда» is never left
@@ -6639,6 +6641,22 @@ function showKuryerDenied(msg){
   if(!box){box=document.createElement('div');box.id='kuryerDenied';box.className='kuryer-denied';document.body.appendChild(box);}
   box.textContent='🔒 '+(msg||"Kuryer paneliga ruxsat yo'q. Admin sizni /addcourier buyrug'i bilan kuryer qilib qo'shishi kerak.");
 }
+/* 🔑 /kuryer?k=… — Yandex'dan «⬅️ Kuryer paneliga qaytish» shu yerga olib keladi (brauzerda,
+   Telegram'siz; egasi, 2026-12-17). Kalit shu brauzerda saqlanadi (24 soat amal qiladi). */
+function kuryerKey(){
+  let k='';
+  try{k=new URLSearchParams(location.search).get('k')||'';}catch(e){}
+  try{
+    if(k){localStorage.setItem('ks_kuryer_k',k);history.replaceState(null,'',location.pathname+'#courier');}
+    else k=localStorage.getItem('ks_kuryer_k')||'';
+  }catch(e){}
+  return k;
+}
+/* Where /nav's «⬅️ Kuryer paneliga qaytish» goes: this panel, not the bot. */
+let KB_BACK=window.KURYER_MODE?'':'/admin#courier';
+async function kbLoadBack(){
+  try{const d=await api('/admin/api/courier/backlink');if(d&&d.url)KB_BACK=d.url;}catch(e){}
+}
 function bootKuryer(){
   document.body.classList.add('kuryer-mode');
   document.title='Ketoshop — Kuryer paneli';
@@ -6646,8 +6664,9 @@ function bootKuryer(){
   const sub=$('header.top .sub');if(sub)sub.textContent='Buyurtmalar doskasi';
   const tg=window.Telegram&&window.Telegram.WebApp;
   if(tg){try{tg.ready();tg.expand();if(tg.disableVerticalSwipes)tg.disableVerticalSwipes();}catch(e){}}
-  if(!tg||!tg.initData){showKuryerDenied("Bu sahifa botdagi «🚚 Kuryer paneli» tugmasi orqali ochiladi.");return;}
+  if((!tg||!tg.initData)&&!kuryerKey()){showKuryerDenied("Bu sahifa botdagi «🚚 Kuryer paneli» tugmasi orqali ochiladi.");return;}
   showShell();switchView('courier');
+  kbLoadBack();
   kbLocate();   // asked once up front, so every 🧭 opens from where the courier is
 }
 /* Tavsif 10 000 belgigacha (egasi, 2026-12-08): hisoblagich va o'sib boradigan maydon.
