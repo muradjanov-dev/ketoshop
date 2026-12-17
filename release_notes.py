@@ -31,7 +31,8 @@ SEND_WINDOW = (8, 22)          # never wake admins at night
 # when the owner said "hozir yubor"). Tied to this release's key, so the next
 # release is back to daytime without anyone remembering to switch it off.
 SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
-                           "2026-12-16-qayta-faollashtirish")   # egasi: deploydan keyin darhol
+                           "2026-12-16-qayta-faollashtirish",
+                           "2026-12-18-savat-kuryer-ai")   # egasi: deploydan keyin darhol ("hozir yubor")
 CHECK_EVERY = 300
 
 NOTES = (
