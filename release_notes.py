@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-18-savat-kuryer-ai"
+RELEASE_KEY = "2026-12-18-kuryer-yaqin-bot"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -35,39 +35,14 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (17–18.12)</b>\n"
+    "🆕 <b>Nima yangi (18.12)</b>\n"
     "\n"
-    "🛒 <b>Savat — bu hali buyurtma emas</b>\n"
-    "1. Ba'zi mijozlar savatga qo'shishni buyurtma deb o'ylashardi. Endi saytda savatda mahsulot bo'lsa, pastda doim sariq eslatma turadi: «Savatda N ta mahsulot — buyurtma hali berilmagan · Rasmiylashtirish ›». Savat sahifasida esa nima bosish kerakligi aniq yozilgan.\n"
-    "2. Botda ham har qo'shishda va savatda: «⚠️ Bu hali buyurtma emas! Savat → «✅ Buyurtma berish» ni bosing…».\n"
+    "📍 <b>Kuryer manzilga yaqinlashganda — botdan xabar</b>\n"
+    "1. Kuryer buyurtma manziliga ~300 m yaqinlashganda bot unga yozadi: «📍 Siz #1471 buyurtma manziliga yaqinlashdingiz» — mijoz ismi, telefoni, manzil, izoh, olinadigan summa (yoki «to'langan») va manzil pini. Har buyurtma uchun bir marta.\n"
+    "2. Ishlashi uchun ikki yo'l: a) kuryer paneli ochiq tursa — o'zi ishlaydi; b) panel yopiq bo'lsa ham — kuryer botga 📎 → Lokatsiya → «Jonli lokatsiyani ulashish» (8 soat) yuboradi, bot yo'l davomida kuzatadi.\n"
+    "3. Faqat shu kuryerga biriktirilgan yoki hali hech kimga biriktirilmagan buyurtmalar bo'yicha yoziladi.\n"
     "\n"
-    "🤖 <b>AI yordamchi tugmasi xalaqit bermaydi</b>\n"
-    "3. Tugma kichraydi, endi tebranmaydi va savatda mahsulot bo'lsa umuman ko'rinmaydi (o'rnida savat eslatmasi turadi). Bosh sahifa va katalogdan tashqari joylarda avvaldan yo'q edi.\n"
-    "\n"
-    "📦 <b>Oylik savat — katta kartada</b>\n"
-    "4. Endi bosh sahifa, katalog va savatda katta yashil karta: «Oylik savat — har oy o'zi keladi · Savatni tuzish ›».\n"
-    "\n"
-    "⭐ <b>Steviya chegirmasi kamroq</b>\n"
-    "5. TOP/steviya banneri va pop-up'i endi har kirganda emas, har mijozga 3 kirishda bir marta chiqadi.\n"
-    "\n"
-    "🚚 <b>Kuryer paneli</b>\n"
-    "6. Yandex xaritadan «⬅️ Kuryer paneliga qaytish» endi botga emas, to'g'ri buyurtmalar doskasiga qaytaradi (admin saytidan kirganlar — /admin dagi Kuryer bo'limiga; botdagi paneldan kirgan kuryer — brauzerda o'z doskasiga, 24 soat parolsiz).\n"
-    "7. Kuryerlar (rol orqali berilganlar ham, /addcourier bilan qo'shilganlar ham) botning bosh menyusida endi faqat kuryer tugmalarini ko'radi: Kuryer paneli, Terish paneli, Yangi buyurtmalar, Meniki, Buyurtma qidirish. Web'da avvalgidek faqat doska.\n"
-    "\n"
-    "8. Yangi kuryer qo'shildi (ID 490549871) — faqat kuryer roli: kuryer paneli, buyurtmalar doskasi va navigatsiya. Dashboard, pul va moliyaviy ma'lumotlar unga ko'rinmaydi.\n"
-    "\n"
-    "📍 <b>Kuryer manzilga yetganda</b>\n"
-    "9. Kuryer panelida turganda joylashuv har 30 soniyada yangilanadi. Faol buyurtma manziliga 300 m dan yaqinlashsa, tepada katta karta chiqadi: «📍 Siz #1471 yonidasiz» — mijoz ismi, 📞 qo'ng'iroq tugmasi, manzil, mijozdan olinadigan summa (yoki «to'langan»), «Kartani ochish».\n"
-    "10. Yandex'ga o'tishdan oldingi va qaytgandagi sahifada endi to'xtash joylari ro'yxati bor: har manzil uchun buyurtma raqami, ism, 📞 telefon, manzil va olinadigan summa.\n"
-    "\n"
-    "🤖 <b>AI sotuvchi</b>\n"
-    "11. Kunlik tekshiruvdagi xatolarning bir qismini kod keltirib chiqargan ekan: mijoz gramm, buyurtma, savat yoki «?» haqida so'rasa ham, AI majburan narxli mahsulot ro'yxati yozardi. Endi bunday qilmaydi — avval savolning o'ziga javob beradi.\n"
-    "12. «?» kabi qisqa xabarda AI oldingi mavzuni davom ettiradi; buyurtma haqidagi savolda avval buyurtmani tekshiradi; gramm so'ralsa — gramm aytadi.\n"
-    "13. Kechki hisobotdagi darsga ✅ bossangiz, dars endi darhol test to'plamida (dars bilan va darssiz) sinaladi. Natija yomonlashsa, dars avtomatik olib tashlanadi va sizga yoziladi.\n"
-    "\n"
-    "G'alati narsa ko'rsangiz — skrinshot yuboring.\n"
-    "\n"
-    "Rahmat 🤝"
+    "Kuryerlarga ishni boshlashda jonli lokatsiya yuborishni ayting. Rahmat 🤝"
 )
 
 

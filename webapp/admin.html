@@ -6254,7 +6254,12 @@ function kbNearSync(){
 setInterval(()=>{
   if(!document.querySelector('#view-courier.active')||document.hidden)return;
   KB_MY_POS_AT=0;                         // har safar yangi joylashuv
-  Promise.resolve(kbLocate()).then(kbNearSync,kbNearSync);
+  Promise.resolve(kbLocate()).then(()=>{
+    kbNearSync();
+    // Botdan ham xabar (egasi, 2026-12-17) — server yaqin buyurtmani o'zi topadi, har biri bir marta.
+    const me=kbMyPos();
+    if(me&&window.KURYER_MODE)api('/admin/api/courier/near',{method:'POST',body:JSON.stringify({lat:me[0],lon:me[1]})}).catch(()=>{});
+  },kbNearSync);
 },KB_NEAR_EVERY);
 function kbPollOff(){if(KB_TIMER){clearInterval(KB_TIMER);KB_TIMER=null;}}
 

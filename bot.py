@@ -309,6 +309,9 @@ async def main():
     # while mid-search gets swallowed as a search query instead of a command)
     # Group link guard first — a non-admin's link in a group is deleted
     # before any other handler can react to it (see link_guard.py).
+    # 📍 Kuryerning jonli lokatsiyasi — boshqa lokatsiya handlerlaridan oldin (courier_near.py).
+    import courier_near
+    dp.include_router(courier_near.router)
     dp.include_router(link_guard_router)
     # 💬 «Peshqadam mijozlarimiz fikri» — admin-approved quotes to the channel (mijozlar_fikri.py).
     import mijozlar_fikri
