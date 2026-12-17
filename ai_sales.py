@@ -1075,6 +1075,9 @@ async def _step(state: dict, rules: str, catalog: str, tools, **kwargs):
 
 
 _knowledge_cache: tuple[float, str] | None = None
+# Faqat sinov uchun: shu id lardagi faktlarsiz bilim matni (kesh chetlab o'tiladi).
+from contextvars import ContextVar
+KNOWLEDGE_SKIP: ContextVar[frozenset] = ContextVar("knowledge_skip", default=frozenset())
 
 
 def invalidate_knowledge() -> None:
@@ -1088,13 +1091,16 @@ async def _knowledge_text() -> str:
     xabardan ishlasin."""
     global _knowledge_cache
     now = time.time()
-    if _knowledge_cache and now - _knowledge_cache[0] < CATALOG_TTL:
+    if _knowledge_cache and now - _knowledge_cache[0] < CATALOG_TTL and not KNOWLEDGE_SKIP.get():
         return _knowledge_cache[1]
     try:
         facts = await database.list_ai_facts()
     except Exception:
         logger.warning("AI knowledge could not be loaded", exc_info=True)
         facts = []
+    skip = KNOWLEDGE_SKIP.get()
+    if skip:                       # dars sinovi: o'sha darssiz variant (ai_review.check_lesson)
+        return "\n".join(f"- {f['text']}" for f in facts if f.get("id") not in skip)
     text = "\n".join(f"- {f['text']}" for f in facts)
     _knowledge_cache = (now, text)
     return text
@@ -2397,6 +2403,30 @@ _OFFER_SKIP = {"buyurtma_holati", "buyurtmalar_tarixi", "tizim_haqida", "savatga
                "savatni_korish", "savatdan_ochirish", "buyurtma_kartasi"}
 
 
+# Egasi, 2026-12-17 (kunlik tekshiruv 6/10, "nega yaxshilanmayapti?"): umumiy qoidalar ro'yxatiga yana
+# dars qo'shish o'rniga — faqat shu xabarga tegishli qisqa ko'rsatma. Model shu xabarda nima qilishni
+# aniq biladi, qolgan suhbatlarga ta'sir qilmaydi.
+_ORDER_ASK = re.compile(r"buyurtm|zakaz|заказ|буюртм", re.IGNORECASE)
+_GRAM_ASK = re.compile(r"\bgr\b|\bгр\b|gramm|грам|necha\s*g\b|og'?irlig|вес\b", re.IGNORECASE)
+
+
+def message_focus_hint(text: str | None) -> str:
+    text = (text or "").strip()
+    letters = len(re.findall(r"[^\W\d_]", text))
+    if text and letters < 3:
+        return ("[ESLATMA: mijoz juda qisqa xabar yozdi («" + text[:20] + "»). U oldingi suhbatdagi o'z savoliga "
+                "yoki sening oxirgi javobingga javob kutyapti. Oldingi mavzuni davom ettir yoki bitta qisqa "
+                "aniqlashtiruvchi savol ber. Yangi mahsulot ro'yxati YUBORMA.]")
+    hints = []
+    if _ORDER_ASK.search(text):
+        hints.append("mijoz o'z BUYURTMASI haqida so'rayapti — avval buyurtma_holati (yoki buyurtmalar_tarixi) "
+                     "vositasini chaqirib, aynan o'sha buyurtmadagi mahsulotlarga javob ber; boshqa mahsulot taklif qilma")
+    if _GRAM_ASK.search(text):
+        hints.append("mijoz GRAMM / og'irlik so'rayapti — avval har mahsulotning grammini (qadog'ini) ayt, "
+                     "narx faqat ikkinchi o'rinda")
+    return ("[ESLATMA: " + "; ".join(hints) + ".]") if hints else ""
+
+
 def product_offer_skip(done: set[str]) -> bool:
     return bool(_OFFER_SKIP & set(done))
 
@@ -3587,6 +3617,9 @@ async def _respond(bot: Bot, message: Message, user_text: str, tools=None) -> st
     aside = off_topic.hint(getattr(message, "text", None))
     if aside:
         user_text = f"{aside}\n\n{user_text}"
+    focus = message_focus_hint(getattr(message, "text", None))
+    if focus:
+        user_text = f"{focus}\n\n{user_text}"
     note = session.pop("note", None)   # karta tasdiqlandi / bekor qilindi (checkout_event)
     if note:
         user_text = f"{note}\n\n{user_text}"
