@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-17-savat-kuryer-oylik"
+RELEASE_KEY = "2026-12-17-savat-kuryer-oylik-2"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -52,7 +52,9 @@ NOTES = (
     "\n"
     "🚚 <b>Kuryer paneli</b>\n"
     "6. Yandex xaritadan «⬅️ Kuryer paneliga qaytish» endi botga emas, to'g'ri buyurtmalar doskasiga qaytaradi (admin saytidan kirganlar — /admin dagi Kuryer bo'limiga; botdagi paneldan kirgan kuryer — brauzerda o'z doskasiga, 24 soat parolsiz).\n"
-    "7. Faqat kuryer roli bor xodim botning bosh menyusida ham faqat kuryer tugmalarini ko'radi: Kuryer paneli, Terish paneli, Yangi buyurtmalar, Meniki, Buyurtma qidirish. Web'da u avvalgidek faqat doskani ko'radi.\n"
+    "7. Kuryerlar (rol orqali berilganlar ham, /addcourier bilan qo'shilganlar ham) botning bosh menyusida endi faqat kuryer tugmalarini ko'radi: Kuryer paneli, Terish paneli, Yangi buyurtmalar, Meniki, Buyurtma qidirish. Web'da avvalgidek faqat doska.\n"
+    "\n"
+    "8. Yangi kuryer qo'shildi (ID 490549871) — faqat kuryer roli: kuryer paneli, buyurtmalar doskasi va navigatsiya. Dashboard, pul va moliyaviy ma'lumotlar unga ko'rinmaydi.\n"
     "\n"
     "G'alati narsa ko'rsangiz — skrinshot yuboring.\n"
     "\n"

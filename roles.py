@@ -190,12 +190,18 @@ def _private(event) -> bool:
     return getattr(chat, "type", None) == "private"
 
 
+COURIER_ONLY = frozenset({"courier"})
+
+
 class GrantMiddleware(BaseMiddleware):
     """Opens one action to a staff member whose role covers it."""
 
     async def __call__(self, handler, event, data):
         user = getattr(event, "from_user", None)
         sections = sections_of(user.id) if user else frozenset()
+        if not sections and user and user.id in config.COURIER_TABLE_IDS \
+                and not list.__contains__(ADMIN_IDS, user.id):
+            sections = COURIER_ONLY          # /addcourier kuryeri: faqat kuryer menyusi
         if not sections or not _private(event):
             return await handler(event, data)
         shown = current.set(sections)
@@ -264,6 +270,13 @@ async def load() -> None:
             STAFF_SECTIONS[row["user_id"]] = frozenset(sections)
     if STAFF_SECTIONS:
         logger.info("Loaded %d staff member(s) with roles", len(STAFF_SECTIONS))
+    try:
+        async with database.pool.acquire() as conn:
+            rows = await conn.fetch("SELECT user_id FROM couriers")
+        config.COURIER_TABLE_IDS.clear()
+        config.COURIER_TABLE_IDS.update(int(r["user_id"]) for r in rows)
+    except Exception:
+        logger.warning("Courier list not loaded", exc_info=True)
 
 
 def commands_for(sections) -> list:
@@ -290,7 +303,9 @@ async def drop_state(user_id: int) -> None:
 
 # Egasi so'ragan birinchi kuryer (2026-12-01). Bir marta beriladi: keyin botdan
 # olib tashlansa, restart qaytarmaydi.
-SEED = ((556294378, frozenset({"courier"})),)
+SEED = ((556294378, frozenset({"courier"})),
+        # Yangi kuryer (egasi, 2026-12-17): faqat kuryer paneli, pul/moliya ko'rinmaydi.
+        (490549871, frozenset({"courier"})))
 
 
 async def seed(bot) -> None:

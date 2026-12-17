@@ -204,6 +204,8 @@ async def cmd_add_courier(message: Message):
         
     courier_id = int(parts[1])
     await database.add_courier_db(courier_id, message.from_user.id)
+    import config
+    config.COURIER_TABLE_IDS.add(courier_id)
     await message.answer(f"✅ Kuryer qo'shildi: {courier_id}")
 
 @router.message(Command("rmcourier"), F.chat.type == "private")
@@ -222,6 +224,8 @@ async def cmd_rm_courier(message: Message):
         await message.answer("Bu kuryerga rol orqali ruxsat berilgan: Admin panel → Foydalanuvchilar → Adminlar ro'yxatidan oling.")
         return
     await database.remove_courier_db(courier_id)
+    import config
+    config.COURIER_TABLE_IDS.discard(courier_id)
     await message.answer(f"❌ Kuryer o'chirildi: {courier_id}")
 
 @router.message(Command("courier"), F.chat.type == "private")
