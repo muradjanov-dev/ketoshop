@@ -724,6 +724,12 @@ async def main():
     asyncio.create_task(system_value_loop(bot))
     from keto_gift import scheduler_loop as keto_gift_loop
     asyncio.create_task(keto_gift_loop(bot))
+    # 📨 #1471: BTS + naqd xato bilan qabul qilingan — mijozga uzr va karta orqali to'lov (bir marta).
+    import order_1471_notice
+    asyncio.create_task(order_1471_notice.start(bot))
+    # 🎉 1 500 ta buyurtma (keyin har 500) — kanalga raqamlar bilan bitta e'lon (order_milestone.py).
+    from order_milestone import scheduler_loop as order_milestone_loop
+    asyncio.create_task(order_milestone_loop(bot))
     if stock_kg_migrated:
         asyncio.create_task(stock_units.notify_admins(bot, stock_kg_migrated))
 
