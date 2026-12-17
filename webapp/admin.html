@@ -802,6 +802,9 @@ body.kuryer-mode .view:not(#view-courier):not(#view-terish){display:none!importa
    bo'limiga o'xshab" / "yoki kuryer paneli ichida katta bo'lim bo'lsin"): /admin'da tab,
    kuryer panelida «🚚 Doska | 🧺 Terish» almashtirgich. Ichida /terish?embed=1. */
 .kq-tabs{display:none}
+/* ✖ Bekor qilish — kartaning o'zida; botdan ochiladigan kuryer panelida kartada chiqmaydi (oynada bor) */
+.kb-mini.kb-x{color:var(--red)}
+body.kuryer-mode .kb-mini.kb-x{display:none}
 body.kuryer-mode .kq-tabs{display:flex;gap:6px;background:var(--chip-bg);padding:5px;border-radius:13px;
   margin:0 0 12px;width:max-content;max-width:100%}
 body.kuryer-mode .kq-tabs .tab{padding:8px 18px}
@@ -2187,7 +2190,7 @@ body.kuryer-mode .kb-admin-only{display:none!important}
     <div class="hint" id="kbModalSub"></div>
     <div class="kb-detail" id="kbModalBody" style="margin-top:14px"></div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-danger" id="kbCancelBtn">Bekor qilish</button>
+      <button type="button" class="btn btn-danger" id="kbCancelBtn">❌ Buyurtmani bekor qilish</button>
       <button type="button" class="btn btn-o" data-close>Yopish</button>
     </div>
   </div>
@@ -5837,6 +5840,7 @@ function kbCardHtml(c,col,i){
         ${done&&c.status==='cancelled'?'':
           `<button class="kb-mini" data-act="prev" title="Orqaga: ${pv?esc(KB_LABEL[pv]):''}" ${kbCan(c.status,pv)?'':'disabled'}>◀</button>`}
         ${c.status==='pending'?`<button class="kb-mini" data-act="next" title="Oldinga: ${nx?esc(KB_LABEL[nx]):''}" ${kbCan(c.status,nx)?'':'disabled'}>▶</button>`:''}
+        ${done?'':`<button class="kb-mini kb-x" data-act="cancel" title="Bekor qilish" aria-label="Buyurtmani bekor qilish">✖</button>`}
         <button class="kb-mini" data-act="open" title="Batafsil">⋯</button>
       </div>
     </div>
@@ -5854,6 +5858,10 @@ function kbConfirmMove(id,from,target,fromDrag){
   if(!fromDrag&&!KB_CONFIRM_ALWAYS.has(target))return true;
   const notify=$('#kbNotify')&&$('#kbNotify').checked;
   const card=kbCard(id),label=target==='delivered'&&card?.delivery_method==='pickup'?'Olib ketildi':(KB_LABEL[target]||target);
+  if(target==='cancelled')
+    return confirm(`#${id} buyurtmani BEKOR QILASIZMI?\n\nHozir: «${KB_LABEL[from]||from}». `+
+      `Mahsulotlar omborga qaytariladi.`+(notify?'\n(Mijozga xabar ketadi)':'')+
+      `\n\nXato bo‘lsa, botda «♻️ Qayta faollashtirish» bilan qaytarsa bo‘ladi.`);
   return confirm(`#${id}: «${KB_LABEL[from]||from}» → «${label}»\n\n`+
     `Rostdan o’tkazilsinmi?`+(notify?'\n(Mijozga xabar ketadi)':''));
 }
@@ -6023,6 +6031,7 @@ $('#kanban').addEventListener('click',e=>{
   else if(btn.dataset.act==='ready')kbMove(id,'ready');
   else if(btn.dataset.act==='ship')kbMove(id,'shipped');
   else if(btn.dataset.act==='collect')kbMove(id,'delivered');
+  else if(btn.dataset.act==='cancel')kbMove(id,'cancelled');
   else if(btn.dataset.act==='open')kbOpenDetail(id);
 });
 
@@ -6044,6 +6053,8 @@ function kbRenderDetail(id,opts){
   if(!(opts&&opts.force)&&sig===KB_DETAIL_SIG)return;
   KB_DETAIL_SIG=sig;
   $('#kbModalTitle').textContent='Buyurtma #'+c.id;
+  // Yetkazilgan yoki allaqachon bekor qilingan buyurtmani bekor qilib bo'lmaydi
+  $('#kbCancelBtn').style.display=(c.status==='delivered'||c.status==='cancelled')?'none':'';
   $('#kbModalSub').textContent=`${KB_LABEL[c.status]||c.status} · ${kbTime(c.created_at)||''} · ${kbAgo(c.age_minutes)} oldin`;
 
   const tel=c.phone?`<a href="tel:${esc((c.phone||'').replace(/[^\d+]/g,''))}">${esc(c.phone)}</a>`:'—';
@@ -6167,8 +6178,7 @@ function kbRenderDetail(id,opts){
 }
 $('#kbCancelBtn').addEventListener('click',async()=>{
   if(!KB_DETAIL_ID)return;
-  if(!confirm(`Buyurtma #${KB_DETAIL_ID} bekor qilinsinmi? Mahsulotlar omborga qaytariladi.`))return;
-  const id=KB_DETAIL_ID;
+  const id=KB_DETAIL_ID;   // kbMove o'zi bir marta tasdiq so'raydi
   closeModals();
   await kbMove(id,'cancelled');
   await loadCourier({silent:true});
