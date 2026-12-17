@@ -3234,6 +3234,23 @@ def stop_info(card: dict) -> dict:
 
 
 @require_courier_auth
+async def api_courier_near(request: web.Request):
+    """Kuryer panelidan joylashuv (har 30 s): manzilga yaqin bo'lsa — botdan kuryerga xabar
+    (courier_near.py). Parol bilan kirgan admin sessiyasida Telegram id yo'q — xabar yo'q."""
+    actor = request.get("courier_actor")
+    bot = request.app.get("bot")
+    try:
+        body = await request.json()
+        lat, lon = float(body.get("lat")), float(body.get("lon"))
+    except Exception:
+        return _json({"error": "lat/lon"}, status=400)
+    if actor is None or bot is None:
+        return _json({"sent": []})
+    import courier_near
+    return _json({"sent": await courier_near.check(bot, actor, lat, lon)})
+
+
+@require_courier_auth
 async def api_courier_stops(request: web.Request):
     """/nav sahifasi uchun (egasi, 2026-12-17: "kuryer manzilga keldi, lekin qaysi buyurtma, kim,
     telefoni — qidirib vaqt yo'qotyapti"): ?p=lat,lon~lat,lon — har nuqtaga eng yaqin faol
@@ -3471,6 +3488,7 @@ def setup_admin_routes(app: web.Application):
     app.router.add_get("/admin/api/courier/board", api_courier_board)
     app.router.add_get("/admin/api/courier/backlink", api_courier_backlink)
     app.router.add_get("/admin/api/courier/stops", api_courier_stops)
+    app.router.add_post("/admin/api/courier/near", api_courier_near)
     app.router.add_get("/admin/api/courier/couriers", api_courier_couriers)
     app.router.add_get("/admin/api/courier/orders/{id:\\d+}", api_courier_order)
     app.router.add_post("/admin/api/courier/orders/{id:\\d+}/move", api_courier_move)
