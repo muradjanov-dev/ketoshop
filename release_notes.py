@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-17-webda-bekor-qilish"
+RELEASE_KEY = "2026-12-17-keto-savol-savat-bron"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -35,14 +35,15 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (17.12)</b>\n"
+    "🆕 <b>Nima yangi (17.12, kechqurun)</b>\n"
     "\n"
-    "❌ <b>Buyurtmani admin web paneldan bekor qilish</b>\n"
-    "1. Admin panel → <b>🚚 Kuryer</b> doskasida har bir faol buyurtma kartasida endi qizil <b>✖</b> tugmasi bor. Bossangiz, bot bir marta so'raydi: «#N buyurtmani BEKOR QILASIZMI?» → <b>OK</b>.\n"
-    "2. Buyurtma kartasini ochganda (<b>⋯</b>) pastda <b>«❌ Buyurtmani bekor qilish»</b> tugmasi ham bor. Yetkazilgan yoki allaqachon bekor qilingan buyurtmada bu tugmalar chiqmaydi.\n"
-    "3. Bekor qilinganda mahsulotlar omborga qaytadi, barcha adminlarga xabar boradi. Doska tepasidagi «Mijozga xabar» belgisi yoqilgan bo'lsa — mijozga ham.\n"
-    "4. Xato bilan bekor qilinsa — botda buyurtma kartasidagi <b>♻️ Qayta faollashtirish</b> bilan avvalgi holatiga qaytaring.\n"
-    "5. Botdan ochiladigan «🚚 Kuryer paneli»da kartadagi ✖ chiqmaydi (kuryer tasodifan bosib yubormasligi uchun), buyurtma oynasidagi tugma esa avvalgidek turibdi.\n"
+    "🧠 <b>Keto savol yana hammaga boradi</b>\n"
+    "1. 09.12 dan beri Keto savol 0 ta odamga yetayotgan edi: kunlik/haftalik xabar chegarasi kechki 20:00 dagi savolga joy qoldirmas edi. Endi u chegaradan tashqari — har 2 kunda 20:00 da barcha mijozlarga boradi (o'yin seriyasi eslatmasi kabi). Holat: /savol.\n"
+    "2. 18:00 dagi «qiziqish eslatmasi» endi xarid qilmagan mijozlarga ham haftasiga bittagacha yeta oladi (avval umuman yetmas edi). Kuniga 1 ta qoidasi o'zgarmadi.\n"
+    "\n"
+    "🛒 <b>Savat broni tugaganda</b>\n"
+    "3. Yaqinda buyurtma bergan yoki to'lov haqida yozgan mijozga ham endi xabar boradi: avval «buyurtmangiz o'z joyida, xavotir olmang», keyin bron nega tugagani, keyin «kerak bo'lsa savatga qayta soling, to'lagan bo'lsangiz yozing». Sizga avvalgidek «tekshiring» xabari keladi.\n"
+    "4. Bron tugagani haqidagi har bir xabarda endi <b>«🔄 Savatga qayta solish»</b> tugmasi bor: mijoz bir bosishda o'sha mahsulotlarni savatga qaytaradi (omborda bori qadar) va buyurtma beradi.\n"
     "\n"
     "G'alati narsa ko'rsangiz — buyurtma raqami va skrinshot yuboring.\n"
     "\n"

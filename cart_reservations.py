@@ -112,11 +112,11 @@ def release_text(items: list[dict], lang: str) -> str:
         *lines,
         "",
         _t("Bron tugagani uchun ular sotuvga qaytarildi. "
-           f"Hali kerak bo'lsa, savatga qayta qo'shsangiz bo'ladi — omborda bo'lsa, yana {hours} soat siz uchun "
-           "saqlab qo'yamiz 😊",
+           f"Hali kerak bo'lsa, «🔄 Savatga qayta solish» tugmasi bilan bir bosishda qaytarsangiz bo'ladi — "
+           f"omborda bo'lsa, yana {hours} soat siz uchun saqlab qo'yamiz 😊",
            "Бронь закончилась, поэтому они вернулись в продажу. "
-           f"Если ещё нужны, их можно снова добавить в корзину — если они есть на складе, мы снова закрепим "
-           f"их за вами на {hours} ч 😊", lang),
+           "Если ещё нужны, их можно одним нажатием вернуть кнопкой «🔄 Вернуть в корзину» — если они есть "
+           f"на складе, мы снова закрепим их за вами на {hours} ч 😊", lang),
         "",
         _t("Buyurtma bergan yoki to'lov qilgan bo'lsangiz, xavotir olmang — buyurtmangiz o'z joyida. "
            "Savol bo'lsa, shu yerga yozsangiz bo'ladi 🙏",
@@ -125,9 +125,74 @@ def release_text(items: list[dict], lang: str) -> str:
     ])
 
 
-def release_keyboard(lang: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
-        text=_t("🛍 Mahsulotlarga o'tish", "🛍 К товарам", lang), callback_data="catalog")]])
+def paying_release_text(items: list[dict], lang: str) -> str:
+    """Yaqinda buyurtma bergan / to'lov haqida yozgan mijozga (egasi, 2026-12-17: "savat broni
+    tugagan mijozlarga sababini tushuntirib va istasalar qayta savatga solib buyurtma berishlari
+    mumkin ekanini bildir odob bilan"). 2026-11-27 dagi xato takrorlanmasin: avval xotirjamlik —
+    berilgan buyurtma joyida; keyin sabab; keyin ixtiyoriy qadamlar."""
+    lines = release_text(items, lang).split("\n")
+    goods = [l for l in lines if l.startswith("• ") or l.startswith("… ")]
+    hours = database.RESERVE_HOURS
+    return "\n".join([
+        _t("🌿 <b>Savatingiz haqida qisqa ma'lumot</b>", "🌿 <b>Коротко о вашей корзине</b>", lang),
+        "",
+        _t("Avvalo xotirjam bo'ling: buyurtma bergan bo'lsangiz, u o'z joyida — "
+           "bu xabar unga hech qanday ta'sir qilmaydi 🙏",
+           "Сначала главное: если вы уже оформили заказ, он на месте — "
+           "это сообщение на него никак не влияет 🙏", lang),
+        "",
+        _t(f"Savatda qolgan mahsulotlarni {hours} soat siz uchun band qilib turgan edik. Bron muddati "
+           "tugagani uchun ular boshqa mijozlar ham ola olishi uchun sotuvga qaytdi:",
+           f"Товары, оставшиеся в корзине, мы держали за вами {hours} ч. Срок брони закончился, "
+           "поэтому они вернулись в продажу, чтобы их могли купить и другие:", lang),
+        *goods,
+        "",
+        _t("Agar ular hali kerak bo'lsa, pastdagi tugma bilan bir bosishda savatga qayta solib, buyurtma "
+           "berishingiz mumkin. To'lov qilgan bo'lsangiz-u, buyurtma hali rasmiylashmagan bo'lsa — "
+           "shu yerga yozsangiz, xodimimiz darhol tekshirib beradi. Rahmat! 😊",
+           "Если они ещё нужны, кнопкой ниже их можно одним нажатием вернуть в корзину и оформить заказ. "
+           "Если вы оплатили, а заказ ещё не оформлен — напишите сюда, сотрудник сразу проверит. "
+           "Спасибо! 😊", lang),
+    ])
+
+
+def release_keyboard(lang: str, notice_id: int | None = None) -> InlineKeyboardMarkup:
+    rows = []
+    if notice_id:
+        rows.append([InlineKeyboardButton(text=_t("🔄 Savatga qayta solish", "🔄 Вернуть в корзину", lang),
+                                          callback_data=f"bron_back:{notice_id}")])
+    rows.append([InlineKeyboardButton(text=_t("🛍 Mahsulotlarga o'tish", "🛍 К товарам", lang),
+                                      callback_data="catalog")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _can_put_back(items: list[dict]) -> bool:
+    return any(it.get("product_id") or it.get("set_id") for it in items)
+
+
+async def put_back(user_id: int, items: list[dict]) -> tuple[list[str], list[str]]:
+    """Bron tugagan mahsulotlarni savatga qaytaradi — omborda bo'shi qancha bo'lsa.
+    (to'liq qaytganlar, qisman/umuman qaytmaganlar) nomlari."""
+    full, short = [], []
+    for it in items:
+        sid = it.get("set_id")
+        pid = None if sid else it.get("product_id")
+        if not (pid or sid):
+            continue
+        want = float(it.get("quantity") or 0)
+        name = it.get("name") or "—"
+        try:
+            cart = {(None if c.get("set_id") else c.get("product_id"), c.get("set_id")):
+                    float(c.get("cart_quantity") or 0) for c in await database.get_cart(user_id)}
+            have = cart.get((pid, sid), 0.0)
+            missing = max(0.0, want - have)
+            after = await database.add_to_cart(user_id, product_id=pid, quantity=missing, set_id=sid) \
+                if missing > 0 else have
+        except Exception:
+            logger.warning("put back %s/%s for %s failed", pid, sid, user_id, exc_info=True)
+            after = 0.0
+        (full if float(after or 0) >= want else short).append(name)
+    return full, short
 
 
 async def limit_text(user_id: int, lang: str, product_id: int | None = None,
@@ -230,7 +295,7 @@ async def _tell_admins_paying(bot: Bot, notice: dict) -> None:
         user = await database.get_user(notice["user_id"]) or {}
     except Exception:
         user = {}
-    text = (f"🛒 <b>Savat broni tugadi — mijozga xabar yuborilmadi</b>\n"
+    text = (f"🛒 <b>Savat broni tugadi — mijozga tushuntirish xabari yuborildi</b>\n"
             f"👤 {html.escape(user.get('full_name') or '—')} · <code>{notice['user_id']}</code>\n"
             f"Yaqinda buyurtma bergan yoki to'lov/chek haqida yozgan. Savatda edi: {html.escape(items)}\n"
             "👉 To'lov qilgan bo'lsa — buyurtmasi rasmiylashtirilganini tekshiring.")
@@ -270,12 +335,19 @@ async def run_once(bot: Bot) -> dict:
         # Egasi, 2026-11-27 (Salima opa: "men to'lov qilgan edim-ku, nega savatimdagi mahsulotlar
         # sotuvga qaytarildi?"): yaqinda buyurtma bergan / to'lov haqida yozgan mijozga bu xabar
         # bormaydi — adminlarga "tekshiring" boradi.
+        # 2026-12-17: endi ularga ham — avval xotirjamlik, keyin sabab (paying_release_text).
+        lang = langs.get(n["user_id"], "uz")
+        kb = release_keyboard(lang, n["id"] if _can_put_back(n["items"]) else None)
         if await recently_paying(n["user_id"]):
             stats["held_back"] = stats.get("held_back", 0) + 1
             await _tell_admins_paying(bot, n)
+            if await _send(bot, n["user_id"], paying_release_text(n["items"], lang), kb, silent=night):
+                stats["sent"] += 1
+            else:
+                stats["failed"] += 1
+            await asyncio.sleep(SEND_DELAY)
             continue
-        lang = langs.get(n["user_id"], "uz")
-        if await _send(bot, n["user_id"], release_text(n["items"], lang), release_keyboard(lang), silent=night):
+        if await _send(bot, n["user_id"], release_text(n["items"], lang), kb, silent=night):
             stats["sent"] += 1
         else:
             stats["failed"] += 1
@@ -367,3 +439,42 @@ async def on_shorten(callback: CallbackQuery):
         f"{SHORTEN_TO_HOURS} soatdan keyin sotuvga qaytadi. Mijoz savatiga tegsa, uning broni "
         f"yana {database.RESERVE_HOURS} soatga yangilanadi. Ko'rish: /bron")
     await callback.answer()
+
+
+# ───────────────────────────── «🔄 Savatga qayta solish» ─────────────────────────────
+
+@router.callback_query(F.data.startswith("bron_back:"))
+async def cb_put_back(callback: CallbackQuery):
+    user_id = callback.from_user.id
+    lang = await database.get_user_language(user_id) or "uz"
+    try:
+        notice = await database.get_release_notice(int(callback.data.split(":", 1)[1]))
+    except Exception:
+        notice = None
+    if not notice or int(notice["user_id"]) != user_id:
+        await callback.answer()
+        return
+    await callback.answer("⏳")
+    full, short = await put_back(user_id, notice["items"])
+    lines = []
+    if full:
+        lines.append(_t("✅ Savatingizga qaytdi:", "✅ Вернули в корзину:", lang))
+        lines += [f"• {html.escape(n, quote=False)}" for n in full]
+    if short:
+        if lines:
+            lines.append("")
+        lines.append(_t("😔 Bular hozir omborda yetarli emas (bori qo'shildi):",
+                        "😔 Этого сейчас недостаточно на складе (добавили сколько есть):", lang))
+        lines += [f"• {html.escape(n, quote=False)}" for n in short]
+    if not lines:
+        lines.append(_t("Mahsulotlarni katalogdan tanlashingiz mumkin 🛍", "Товары можно выбрать в каталоге 🛍", lang))
+    lines += ["", _t(f"Ular yana {database.RESERVE_HOURS} soat siz uchun band 😊",
+                     f"Они снова закреплены за вами на {database.RESERVE_HOURS} ч 😊", lang)] if full else []
+    from locales import get_text
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+        text=get_text("btn_view_cart", lang), callback_data="cart")]])
+    try:
+        await callback.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    await callback.message.answer("\n".join(lines), parse_mode=ParseMode.HTML, reply_markup=kb)

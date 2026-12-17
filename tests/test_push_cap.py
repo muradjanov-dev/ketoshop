@@ -33,7 +33,8 @@ class ClaimTest(unittest.TestCase):
         self.assertEqual(push_cap.reserve_for("fikr"), 0)
         self.assertEqual(push_cap.reserve_for("kun_mahsuloti"), 1)
         self.assertEqual(push_cap.reserve_for("tips"), 2)
-        self.assertEqual(push_cap.reserve_for("keto_savol"), 2)
+        # 2026-12-17: qiziqish — o'rta (xarid qilmaganlarga ham haftasiga 1 o'rin qoladi).
+        self.assertEqual(push_cap.reserve_for("qiziqish"), 1)
 
     def test_a_database_error_never_lets_a_message_through(self):
         with patch.object(database, "claim_user_push", AsyncMock(side_effect=RuntimeError("down"))):
@@ -49,7 +50,7 @@ class SendersTest(unittest.TestCase):
 
     def test_every_scheduled_sender_uses_the_gate(self):
         for module in ("broadcast", "personal_recommend", "promotions", "product_of_day", "daily_interest",
-                       "daily_quiz", "retention", "abandoned_cart", "gift_campaign"):
+                       "retention", "abandoned_cart", "gift_campaign"):
             src = (ROOT / f"{module}.py").read_text(encoding="utf-8")
             self.assertIn("push_cap", src, module)
 
@@ -71,23 +72,31 @@ class SendersTest(unittest.TestCase):
         self.assertEqual(sent, [1, 3])
         self.assertEqual(result, (2, 0))
 
-    def test_keto_savol_skips_capped_users_but_not_an_admin_test(self):
+    def test_keto_savol_goes_to_everyone_outside_the_cap(self):
+        # Egasi, 2026-12-17: "nega keto savollar ketmayapti" — chegara uni 0 ga tushirgan edi.
         import daily_quiz
         bot = MagicMock()
         bot.send_message = AsyncMock()
-        with self.gate({2}), \
+        claim = AsyncMock(return_value=False)
+        log = AsyncMock()
+        with patch.object(database, "claim_user_push", claim), \
+                patch.object(database, "log_user_push", log), \
                 patch.object(database, "daily_quiz_sent_keys", AsyncMock(return_value=set())), \
                 patch.object(database, "start_daily_quiz", AsyncMock(return_value=31)), \
                 patch.object(database, "get_all_user_ids", AsyncMock(return_value=[1, 2, 3])), \
                 patch.object(database, "get_user_languages", AsyncMock(return_value={})), \
                 patch.object(database, "finish_daily_quiz", AsyncMock()), \
                 patch.object(daily_quiz, "SEND_DELAY", 0):
-            result = run(daily_quiz.send_round(bot, date(2026, 11, 16)))
-            self.assertEqual([c.args[0] for c in bot.send_message.await_args_list], [2])
-            self.assertEqual(result["sent"], 1)
+            result = run(daily_quiz.send_round(bot, date(2026, 12, 17)))
+            self.assertEqual([c.args[0] for c in bot.send_message.await_args_list], [1, 2, 3])
+            self.assertEqual(result["sent"], 3)
+            claim.assert_not_awaited()
+            self.assertEqual([c.args for c in log.await_args_list], [(1, "keto_savol"), (2, "keto_savol"), (3, "keto_savol")])
             bot.send_message.reset_mock()
-            run(daily_quiz.send_round(bot, None, test_user=1))               # an admin's preview is never capped
+            log.reset_mock()
+            run(daily_quiz.send_round(bot, None, test_user=1))               # admin sinovi hisobga yozilmaydi
             self.assertEqual([c.args[0] for c in bot.send_message.await_args_list], [1])
+            log.assert_not_awaited()
 
     def test_tips_skip_users_over_the_cap(self):
         import broadcast
