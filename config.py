@@ -47,6 +47,9 @@ PERMANENT_ADMIN_IDS = frozenset(_HARDCODED_ADMINS | _env_admins)
 OPERATOR_IDS: list[int] = []
 # Cheklangan xodimlar: {user_id: rollari} — roles.py (egasi, 2026-12-01).
 STAFF_SECTIONS: dict[int, frozenset] = {}
+# /addcourier bilan qo'shilgan kuryerlar (couriers jadvali) — botda faqat kuryer menyusi
+# (egasi, 2026-12-17). roles.load() to'ldiradi, /addcourier va /rmcourier yangilaydi.
+COURIER_TABLE_IDS: set[int] = set()
 
 # Buyurtma kuzatuvchilari (owner, 2026-11-06): these accounts get only the
 # new-order card and every order status card (order_admin_feed.recipients,

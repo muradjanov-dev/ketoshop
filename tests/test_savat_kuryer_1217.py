@@ -112,3 +112,40 @@ class CourierOnlyMenuTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TableCourierMenuTests(unittest.TestCase):
+    """/addcourier bilan qo'shilgan kuryer ham botda faqat kuryer menyusini ko'radi."""
+
+    def _menu_through_middleware(self, uid):
+        import config
+        from aiogram.types import Chat, Message, User
+        from datetime import datetime
+        msg = Message(message_id=1, date=datetime.now(), chat=Chat(id=uid, type="private"),
+                      from_user=User(id=uid, is_bot=False, first_name="K"), text="/start")
+        out = {}
+
+        async def handler(event, data):
+            out["kb"] = keyboards.main_menu_keyboard("uz")
+        asyncio.run(roles.GrantMiddleware()(handler, msg, {}))
+        return [b.callback_data for row in out["kb"].inline_keyboard for b in row]
+
+    def test_table_courier_gets_courier_menu(self):
+        import config
+        config.COURIER_TABLE_IDS.add(990001)
+        try:
+            data = self._menu_through_middleware(990001)
+        finally:
+            config.COURIER_TABLE_IDS.discard(990001)
+        self.assertIn("courier:new_orders", data)
+        self.assertNotIn("catalog", data)
+        self.assertFalse(roles.has(990001, "courier"))   # /rmcourier hali ishlaydi
+
+    def test_buyer_keeps_shop_menu(self):
+        data = self._menu_through_middleware(990002)
+        self.assertIn("catalog", data)
+
+
+class NewCourierSeedTests(unittest.TestCase):
+    def test_490549871_is_courier_only(self):
+        self.assertIn((490549871, frozenset({"courier"})), roles.SEED)
