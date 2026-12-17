@@ -736,6 +736,16 @@
 .kb-pin .n{display:inline-grid;place-items:center;min-width:17px;height:17px;margin-right:5px;border-radius:50%;
            background:#fff;color:#1F1B14;font-size:11px;font-weight:900}
 /* route panel: Yandex button + the courier's own stop order */
+.kb-near{position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:10050;width:min(520px,calc(100% - 20px));
+  background:#fff8e1;color:#3d2e00;border:2px solid #f1b400;border-radius:16px;padding:12px 40px 12px 14px;
+  box-shadow:0 12px 30px -12px rgba(0,0,0,.45);font-size:14px;line-height:1.4}
+.kb-near[hidden]{display:none}
+.kb-near-h{font-size:17px}.kb-near-n{font-weight:800;font-size:16px;margin-top:2px}
+.kb-near-a{font-size:13px;opacity:.85;margin:2px 0 4px}.kb-near-m{margin-bottom:8px}
+.kb-near-tel,.kb-near-open{display:inline-block;margin:0 6px 4px 0;padding:8px 12px;border-radius:10px;border:0;
+  background:#5F8F3A;color:#fff;text-decoration:none;font:inherit;font-weight:800;cursor:pointer}
+.kb-near-open{background:#3b3b3b}
+.kb-near-x{position:absolute;top:6px;right:6px;border:0;background:transparent;font-size:18px;cursor:pointer;color:inherit}
 .kb-route{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:10px 12px;margin:0 0 10px}
 .kb-route[hidden]{display:none}
 .kb-route .hd{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -5594,6 +5604,7 @@ async function loadCourier(opts){
   try{
     const d=await api('/admin/api/courier/board?scope='+KB_SCOPE);
     KB_BOARD=d;KB_LOADED=true;kbCacheWrite(d);
+    try{kbNearSync();}catch(e){}
     if(silent&&kbUserBusy())return;   // painted by the next quiet tick
     renderKanban();
     if(KB_DETAIL_ID&&$('#kbModal').classList.contains('open'))kbRenderDetail(KB_DETAIL_ID);
@@ -6197,6 +6208,54 @@ function kbPollOn(){
     loadCourier({silent:true});
   },KB_POLL_MS);
 }
+/* 📍 «Siz #1471 yonidasiz» (egasi, 2026-12-17: "kuryer manzilga keldi, lekin qaysi buyurtma ekanini,
+   kimligini, telefonini qidirib vaqt yo'qotyapti"). Kuryer panelida turganda joylashuv har 30 s
+   yangilanadi; faol buyurtma manziliga KB_NEAR_M dan yaqin bo'lsa — tepada katta karta: raqam, ism,
+   📞 qo'ng'iroq, manzil, olinadigan summa, «Kartani ochish». ✕ bosilsa shu buyurtma uchun yopiladi. */
+const KB_NEAR_M=300, KB_NEAR_EVERY=30000;
+let KB_NEAR_HIDDEN=new Set();
+function kbDistM(a,b){
+  const r=Math.PI/180, la1=a[0]*r, la2=b[0]*r, dla=(b[0]-a[0])*r, dlo=(b[1]-a[1])*r;
+  const h=Math.sin(dla/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dlo/2)**2;
+  return 6371000*2*Math.asin(Math.sqrt(h));
+}
+function kbNearest(me,board){
+  let best=null;
+  if(!me||!board)return null;
+  for(const col of board.columns||[])for(const c of col.cards||[]){
+    if(['delivered','cancelled','pending'].includes(c.status)||KB_NEAR_HIDDEN.has(c.id))continue;
+    const pin=kbPin(c);if(!pin)continue;
+    const d=kbDistM(me,pin);
+    if(d<=KB_NEAR_M&&(!best||d<best.d))best={c,d};
+  }
+  return best;
+}
+function kbNearSync(){
+  let box=document.getElementById('kbNear');
+  const hit=kbNearest(kbMyPos(),KB_BOARD);
+  const onBoard=!!document.querySelector('#view-courier.active');
+  if(!hit||!onBoard){if(box)box.hidden=true;return;}
+  if(!box){box=document.createElement('div');box.id='kbNear';box.className='kb-near';document.body.appendChild(box);}
+  const c=hit.c, cash=(c.payment_method||'cash')==='cash'&&!c.card_state;
+  const money=cash?`💵 Olinadi: <b>${Math.round(c.total||0).toLocaleString('ru')} so'm</b>`
+    :(c.card_state?'💳 Karta — to‘lov hali tasdiqlanmagan':'✅ To‘langan');
+  const tel=[c.phone,c.secondary_phone].filter(Boolean).map(p=>
+    `<a class="kb-near-tel" href="tel:${esc(String(p).replace(/[^\d+]/g,''))}">📞 ${esc(p)}</a>`).join('');
+  box.innerHTML=`<button class="kb-near-x" type="button" aria-label="Yopish">✕</button>
+    <div class="kb-near-h">📍 Siz <b>#${c.id}</b> yonidasiz · ${Math.round(hit.d)} m</div>
+    <div class="kb-near-n">${esc(c.customer_name||'—')}</div>
+    <div class="kb-near-a">${esc(kbAddr(c)||'')}</div>
+    <div class="kb-near-m">${money}</div>
+    <div>${tel}<button class="kb-near-open" type="button">Kartani ochish</button></div>`;
+  box.querySelector('.kb-near-x').onclick=()=>{KB_NEAR_HIDDEN.add(c.id);box.hidden=true;};
+  box.querySelector('.kb-near-open').onclick=()=>kbOpenDetail(c.id);
+  box.hidden=false;
+}
+setInterval(()=>{
+  if(!document.querySelector('#view-courier.active')||document.hidden)return;
+  KB_MY_POS_AT=0;                         // har safar yangi joylashuv
+  Promise.resolve(kbLocate()).then(kbNearSync,kbNearSync);
+},KB_NEAR_EVERY);
 function kbPollOff(){if(KB_TIMER){clearInterval(KB_TIMER);KB_TIMER=null;}}
 
 $('#kbAutoBtn').addEventListener('click',()=>{

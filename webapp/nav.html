@@ -49,6 +49,14 @@
             background:#5F8F3A;border-color:#5F8F3A;color:#fff;box-shadow:0 6px 18px -8px rgba(60,90,30,.7)}
   .back-hint{margin:-2px 0 4px;font-size:12.5px;color:var(--ink2)}
   [hidden]{display:none!important}
+  /* 📋 To'xtash joylari (egasi, 2026-12-17): manzilda qaysi buyurtma, kim, telefoni — qidirmasdan */
+  .stops{text-align:left;margin:4px 0 12px}
+  .stop{border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin:8px 0;background:var(--card)}
+  .stop .h{font-weight:800;font-size:16px}
+  .stop .a{font-size:13px;color:var(--ink2);margin:3px 0 6px}
+  .stop .m{font-size:13.5px;font-weight:700;margin-bottom:6px}
+  .stop .tel{display:inline-block;margin:0 6px 4px 0;padding:8px 12px;border-radius:10px;background:#5F8F3A;color:#fff;
+             text-decoration:none;font-weight:800;font-size:14px}
 </style>
 </head>
 <body>
@@ -56,6 +64,7 @@
   <div class="ic" id="ic">🧭</div>
   <h1 id="ttl">Yandex Navigator ochilmoqda…</h1>
   <p id="msg">Barcha manzillar bitta marshrutda ochiladi.</p>
+  <div class="stops" id="stops" hidden></div>
   <a class="btn p" id="navi" href="#">🧭 Yandex Navigator'da ochish</a>
   <a class="btn" id="maps" href="#">🗺 Yandex Maps'da ochish</a>
   <a class="btn" id="inst" href="#" hidden>⬇️ Yandex Navigator'ni o'rnatish</a>
@@ -98,6 +107,34 @@
     return;
   }
   function f(p){return p[0].toFixed(6)+','+p[1].toFixed(6);}
+  loadStops();
+  function loadStops(){
+    var km=/[?&]k=([^&#]+)/.exec(back), h={};
+    if(km)h.Authorization='kuryer '+decodeURIComponent(km[1]);
+    if(!window.fetch)return;
+    fetch('/admin/api/courier/stops?p='+pts.map(f).join('~'),{headers:h,credentials:'same-origin'})
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(d){if(d&&d.stops)drawStops(d.stops);})
+      .catch(function(){});
+  }
+  function som(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+" so'm";}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+  function drawStops(stops){
+    var box=$('stops');box.innerHTML='';var any=false;
+    stops.forEach(function(s,i){
+      if(!s)return;any=true;
+      var c=el('div','stop');
+      c.appendChild(el('div','h',(stops.length>1?(i+1)+'. ':'')+'#'+s.id+' · '+s.name));
+      c.appendChild(el('div','a','📍 '+s.address+(s.note?' · '+s.note:'')));
+      c.appendChild(el('div','m',s.collect?'💵 Mijozdan olinadi: '+som(s.collect)
+        :(s.card_wait?'💳 Karta — to\u2019lov hali tasdiqlanmagan, adminga qo\u2019ng\u2019iroq qiling':'✅ To\u2019langan')));
+      [s.phone,s.phone2].forEach(function(ph){
+        if(!ph)return;var a=el('a','tel','📞 '+ph);a.href='tel:'+String(ph).replace(/[^\d+]/g,'');c.appendChild(a);
+      });
+      box.appendChild(c);
+    });
+    box.hidden=!any;
+  }
   var rtext=(from?f(from):'')+'~'+pts.map(f).join('~');
   var mapsUrl='yandexmaps://maps.yandex.ru/?rtext='+rtext+'&rtt=auto';
   var last=pts[pts.length-1], via=pts.slice(0,-1);
