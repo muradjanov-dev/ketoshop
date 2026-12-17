@@ -2196,6 +2196,7 @@ async def release_expired_holds() -> list[dict]:
                                             WHERE created_at > {_NOW_UTC} - INTERVAL '{PENDING_CHECKOUT_HOURS} hours')
                      RETURNING user_id, product_id, set_id, quantity)
                 SELECT g.user_id, g.quantity::float AS quantity, g.set_id IS NOT NULL AS is_set,
+                       g.product_id, g.set_id,
                        COALESCE(p.name, s.name) AS name, COALESCE(p.name_ru, s.name_ru) AS name_ru,
                        COALESCE(p.unit, 'piece') AS unit
                   FROM gone g
@@ -2204,7 +2205,7 @@ async def release_expired_holds() -> list[dict]:
             by_user: dict[int, list[dict]] = {}
             for r in rows:
                 by_user.setdefault(int(r["user_id"]), []).append(
-                    {k: r[k] for k in ("name", "name_ru", "quantity", "unit", "is_set")})
+                    {k: r[k] for k in ("name", "name_ru", "quantity", "unit", "is_set", "product_id", "set_id")})
             notices = []
             for uid, items in by_user.items():
                 nid = await conn.fetchval(
@@ -2222,6 +2223,15 @@ async def pending_release_notices(max_age_hours: int = 48) -> list[dict]:
                  ORDER BY id""", str(int(max_age_hours)))
     return [{"id": r["id"], "user_id": r["user_id"],
              "items": json.loads(r["items"]) if isinstance(r["items"], str) else r["items"]} for r in rows]
+
+
+async def get_release_notice(notice_id: int) -> dict | None:
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT id, user_id, items FROM cart_release_notices WHERE id = $1", notice_id)
+    if not row:
+        return None
+    return {"id": row["id"], "user_id": row["user_id"],
+            "items": json.loads(row["items"]) if isinstance(row["items"], str) else row["items"]}
 
 
 async def mark_release_notice_sent(notice_id: int) -> bool:

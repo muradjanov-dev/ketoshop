@@ -21,7 +21,8 @@ Kun ichida birinchi kelgan yuboradi: 07:30 o'yin seriyasi eslatmasi → 08:00 ma
 10:00 tavsiya → 12:00 aksiya → 13:00 kun mahsuloti → 18:00 qiziqish →
 20:00 Keto savol.
 
-Darvozadan o'tmaydi (hisobga ham kirmaydi): tirik o'yin seriyasi eslatmasi (egasi, 2026-11-30), buyurtma va to'lov xabarlari, odam
+Darvozadan o'tmaydi (hisobga ham kirmaydi): tirik o'yin seriyasi eslatmasi (egasi, 2026-11-30),
+Keto savol (egasi, 2026-12-17 — chegarada 0 ta yetkazilayotgan edi), buyurtma va to'lov xabarlari, odam
 o'zi so'ragani («Kelganda xabar bering», AI suhbat), yangi a'zoning birinchi
 kungi tanishuvi (til, video, 100 Keto, YANGI5), admin qo'lda yuborgan xabar.
 """
@@ -47,7 +48,9 @@ QUIET_AFTER_DAYS = 3
 # sovg'a): haftalik chegaragacha. O'rta (kun mahsuloti, o'yin seriyasi) — 1 o'rin
 # yuqorilarga qolsa. Past (umumiy maslahat, qiziqish, Keto savol) — 2 o'rin qolsa.
 HIGH = {"reco", "fikr", "aksiya", "savat", "qayta_sotuv", "sovga", "oylik_savat"}
-LOW = {"tips", "qiziqish", "keto_savol"}
+# 2026-12-17: Keto savol chegaradan tashqari (daily_quiz.py); qiziqish eslatmasi past
+# ustunlikdan o'rtaga — 2 o'rin zaxira qolganda xarid qilmaganlarga hech qachon yetmas edi.
+LOW = {"tips"}
 
 
 def reserve_for(kind: str) -> int:

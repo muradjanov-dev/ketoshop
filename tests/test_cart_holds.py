@@ -74,7 +74,8 @@ class FakeConn:
             gone = [r for r in self.cart if r.get("reserved_until") and r["reserved_until"] <= self.now()]
             self.cart = [r for r in self.cart if r not in gone]
             return [{"user_id": r["user_id"], "quantity": r["quantity"], "is_set": bool(r["set_id"]),
-                     "name": f"P{r['product_id'] or r['set_id']}", "name_ru": None, "unit": "piece"}
+                     "name": f"P{r['product_id'] or r['set_id']}", "name_ru": None, "unit": "piece",
+                     "product_id": r["product_id"], "set_id": r["set_id"]}
                     for r in gone]
         raise AssertionError(f"unexpected fetch: {sql[:80]}")
 
@@ -242,6 +243,7 @@ class ExpiryTest(_Base):
         notices = run(database.release_expired_holds())
         self.assertEqual([n["user_id"] for n in notices], [ALI])
         self.assertEqual(notices[0]["items"][0]["quantity"], 4)
+        self.assertEqual(notices[0]["items"][0]["product_id"], 1)    # «🔄 Savatga qayta solish» uchun
         self.assertFalse([r for r in self.conn.cart if r["user_id"] == ALI])
 
     def test_touching_the_cart_restarts_the_24_hours(self):
@@ -367,11 +369,13 @@ class MessagesTest(unittest.TestCase):
             self.assertIn("bron muddati tugadi", call.args[1])
             self.assertIn("xavotir olmang", call.args[1])
 
-    def test_buyer_who_just_paid_is_not_told_admins_are(self):
-        # Egasi, 2026-11-27: "men to'lov qilgan edim-ku, nega savatimdagi mahsulotlar sotuvga qaytarildi".
+    def test_buyer_who_just_paid_gets_a_calm_explanation(self):
+        # 2026-11-27: "men to'lov qilgan edim-ku, nega … sotuvga qaytarildi" — adminlar tekshiradi;
+        # 2026-12-17: mijozga ham — avval xotirjamlik, keyin sabab va ixtiyoriy qadamlar.
         import cart_reservations as cr
         bot = AsyncMock()
-        notice = {"id": 6, "user_id": ALI, "items": [{"name": "Lasos tushonkasi", "quantity": 2, "unit": "piece"}]}
+        notice = {"id": 6, "user_id": ALI, "items": [{"name": "Lasos tushonkasi", "quantity": 2, "unit": "piece",
+                                                       "product_id": 9, "set_id": None}]}
         with patch.object(database, "release_expired_holds", AsyncMock(return_value=[notice])), \
              patch.object(database, "pending_release_notices", AsyncMock(return_value=[notice])), \
              patch.object(database, "mark_release_notice_sent", AsyncMock(return_value=True)), \
@@ -381,10 +385,42 @@ class MessagesTest(unittest.TestCase):
              patch.object(cr, "ADMIN_IDS", [1]), \
              patch.object(cr, "_quiet", return_value=False), patch.object(cr, "SEND_DELAY", 0):
             stats = run(cr.run_once(bot))
-        self.assertEqual((stats["sent"], stats["held_back"]), (0, 1))
-        chats = [c.args[0] for c in bot.send_message.call_args_list]
-        self.assertEqual(chats, [1])                                   # faqat admin
-        self.assertIn("Lasos tushonkasi", bot.send_message.call_args.args[1])
+        self.assertEqual((stats["sent"], stats["held_back"]), (1, 1))
+        calls = bot.send_message.call_args_list
+        self.assertEqual([c.args[0] for c in calls], [1, ALI])           # admin, keyin mijoz
+        self.assertIn("Lasos tushonkasi", calls[0].args[1])
+        text = calls[1].args[1]
+        self.assertTrue(text.index("xotirjam") < text.index("sotuvga qaytdi"))
+        self.assertIn("Lasos tushonkasi × 2", text)
+        self.assertIn("shu yerga yozsangiz", text)
+        datas = [b.callback_data for row in calls[1].kwargs["reply_markup"].inline_keyboard for b in row]
+        self.assertIn("bron_back:6", datas)
+        for lang in ("ru", "uz_cyr"):
+            self.assertIn("🔄", cr.paying_release_text(notice["items"], lang) + "🔄")
+
+    def test_put_back_fills_what_is_missing(self):
+        import cart_reservations as cr
+        items = [{"name": "A", "quantity": 2, "product_id": 1, "set_id": None},
+                 {"name": "B", "quantity": 3, "product_id": 2, "set_id": None},
+                 {"name": "Set", "quantity": 1, "product_id": None, "set_id": 7},
+                 {"name": "Eski", "quantity": 1}]                    # eski xabar — id yo'q
+        cart = [{"product_id": 1, "set_id": None, "cart_quantity": 1}]
+        added = AsyncMock(side_effect=lambda uid, product_id=None, quantity=1, set_id=None:
+                          {1: 2.0, 2: 1.0}.get(product_id, 1.0))
+        with patch.object(database, "get_cart", AsyncMock(return_value=cart)), \
+             patch.object(database, "add_to_cart", added):
+            full, short = run(cr.put_back(ALI, items))
+        self.assertEqual(full, ["A", "Set"])
+        self.assertEqual(short, ["B"])
+        self.assertEqual(added.await_args_list[0].kwargs["quantity"], 1.0)   # 2 kerak, 1 tasi bor edi
+        self.assertFalse(cr._can_put_back([{"name": "Eski", "quantity": 1}]))
+
+    def test_old_notice_without_ids_has_no_put_back_button(self):
+        import cart_reservations as cr
+        datas = [b.callback_data for row in cr.release_keyboard("uz").inline_keyboard for b in row]
+        self.assertEqual(datas, ["catalog"])
+        datas = [b.callback_data for row in cr.release_keyboard("uz", 5).inline_keyboard for b in row]
+        self.assertEqual(datas, ["bron_back:5", "catalog"])
 
     def test_recent_order_or_pending_checkout_counts_as_paying(self):
         import cart_reservations as cr

@@ -201,13 +201,18 @@ async def send_round(bot: Bot, day=None, test_user: int | None = None) -> dict |
     users = [test_user] if test_user else await database.get_all_user_ids()
     langs = await database.get_user_languages(users)
     sent = failed = 0
-    import push_cap
+    # Egasi, 2026-12-17: "nega keto savollar ketmayapti" → «Chegaradan tashqari». Umumiy chegara
+    # (push_cap) kechki past ustunlikdagi xabarga joy qoldirmas edi — 09.12 dan beri 0 ta yetkazildi.
+    # Endi o'yin seriyasi eslatmasi kabi: hammaga boradi, hisobotlarga yoziladi, kunlik o'rinni olmaydi.
     for uid in users:
-        if not test_user and not await push_cap.claim(uid, "keto_savol"):
-            continue
         text, markup = question_message(item, send_id, langs.get(uid, "uz"))
         if await _send(bot, uid, text, markup):
             sent += 1
+            if not test_user:
+                try:
+                    await database.log_user_push(uid, "keto_savol")
+                except Exception:
+                    logger.debug("keto_savol push log failed for %s", uid, exc_info=True)
         else:
             failed += 1
         if not test_user:
