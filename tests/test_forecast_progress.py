@@ -28,6 +28,20 @@ class CompareTest(unittest.TestCase):
         self.assertEqual((b["first_day"], b["err0"], b["err1"], b["days"]), ("2026-11-01", 0.3, 0.2, 2))
 
 
+class WeeklyTest(unittest.TestCase):
+    def test_one_forecast_per_week_made_before_it(self):
+        rows = [{"target_week": "2026-12-07", "made_on": "2026-12-01", "h": 1, "p50": 50.0, "actual": 100.0},
+                {"target_week": "2026-12-07", "made_on": "2026-12-06", "h": 1, "p50": 90.0, "actual": 100.0},
+                {"target_week": "2026-12-07", "made_on": "2026-12-08", "h": 1, "p50": 10.0, "actual": 100.0},
+                {"target_week": "2026-11-30", "made_on": "2026-11-29", "h": 1, "p50": 80.0, "actual": 100.0}]
+        self.assertEqual(fp.weekly_points(rows), [("2026-11-30", 100.0, 80.0), ("2026-12-07", 100.0, 90.0)])
+
+    def test_bias_direction(self):
+        self.assertAlmostEqual(fp.bias([("a", 100.0, 80.0)]), -0.2)
+        self.assertIn("past", fp._dir(-0.2))
+        self.assertIn("yuqori", fp._dir(0.2))
+
+
 class TextTest(unittest.TestCase):
     def test_report_says_points_and_never_invents(self):
         r = {"weekly": fp.compare([("2026-11-02", 100.0, 70.0), ("2026-12-07", 100.0, 90.0)], 2),
