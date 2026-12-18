@@ -318,6 +318,8 @@ async def main():
     dp.include_router(web_push.router)
     import order_1500_gift
     dp.include_router(order_1500_gift.router)
+    import portret_karta
+    dp.include_router(portret_karta.router)
     dp.include_router(link_guard_router)
     # 💬 «Peshqadam mijozlarimiz fikri» — admin-approved quotes to the channel (mijozlar_fikri.py).
     import mijozlar_fikri
@@ -744,6 +746,9 @@ async def main():
     # 🎁 1 500-buyurtma egasiga 100 000 Keto — admin tanlaydi, keyin mijoz + kanal (order_1500_gift.py).
     import order_1500_gift as _o1500
     asyncio.create_task(_o1500.scheduler_loop(bot))
+    # 🧑‍🤝‍🧑 Yetkazilgandan keyin portret kartasi — faqat tugmalar, 100 Keto (portret_karta.py).
+    import portret_karta as _pk
+    asyncio.create_task(_pk.scheduler_loop(bot))
     # 📦 Oylik savat — kanalda ham progrev, 2 kunda bitta post (oylik_kanal.py).
     from oylik_kanal import scheduler_loop as oylik_kanal_loop
     asyncio.create_task(oylik_kanal_loop(bot))

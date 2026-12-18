@@ -530,6 +530,8 @@ def profile_lines(portrait: dict | None, admin: bool = False) -> list[str]:
         parts.append(f"murojaat ismi «{name}» (o'zi aytgan)")
     if portrait.get("age") is not None:
         parts.append(f"yoshi {portrait['age']} ({portrait.get('age_group') or age_group(portrait['age'])})")
+    elif portrait.get("age_group"):
+        parts.append(f"yosh oralig'i {portrait['age_group']}")
     if portrait.get("goals"):
         parts.append("maqsadi: " + ", ".join(goal_labels(portrait["goals"])))
     if admin and portrait.get("gender") in _GENDER_UZ:
@@ -542,7 +544,7 @@ def profile_lines(portrait: dict | None, admin: bool = False) -> list[str]:
     if name and not admin:
         lines.append(f"Mijozga «{name}» deb murojaat qilsang bo'ladi — ba'zan, tabiiy joyda, har xabarda "
                      "emas. Aka/opa kabi so'z qo'shma (o'zi shunday yozgan bo'lmasa).")
-    if (portrait.get("age") is not None or portrait.get("goals")) and not admin:
+    if (portrait.get("age") is not None or portrait.get("age_group") or portrait.get("goals")) and not admin:
         lines.append("Tavsiyani yoshi va maqsadiga moslashtir; buni har safar tilga olma.")
     return lines
 
@@ -587,6 +589,9 @@ def my_data_text(portrait: dict | None, notes: list[dict] | None, lang: str) -> 
         group = portrait.get("age_group") or age_group(portrait["age"])
         lines.append(_t("🎂 Yosh: ", "🎂 Возраст: ", lang) + f"{portrait['age']} ({esc(group or '')})")
         rows += 1
+    elif portrait.get("age_group"):
+        lines.append(_t("🎂 Yosh: ", "🎂 Возраст: ", lang) + esc(portrait["age_group"]))
+        rows += 1
     if portrait.get("gender") in ("m", "f"):
         source = (_t("ismingizdan taxmin", "предположение по имени", lang)
                   if portrait.get("gender_source") == "name"
@@ -624,7 +629,7 @@ def my_data_keyboard(portrait: dict | None, notes: list[dict] | None, lang: str)
     if portrait.get("opted_out_at"):
         return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
             text=_t("↩️ Yig'ishni qayta yoqish", "↩️ Снова разрешить", lang), callback_data="mydata:on")]])
-    has_data = (portrait.get("display_name") or portrait.get("age") is not None
+    has_data = (portrait.get("display_name") or portrait.get("age") is not None or portrait.get("age_group")
                 or portrait.get("gender") in ("m", "f") or portrait.get("goals")
                 or any(n.get("kind") in _SHOWN_NOTE_KINDS for n in notes or []))
     if not has_data:
@@ -745,10 +750,10 @@ _STATS_SQL = """
                                          goals_collected_at) + INTERVAL '5 hours')::date = $1) AS people_today,
         COUNT(*) FILTER (WHERE (asked_name_at + INTERVAL '5 hours')::date = $1) AS asked_name_today,
         COUNT(*) FILTER (WHERE (asked_age_at + INTERVAL '5 hours')::date = $1) AS asked_age_today,
-        COUNT(*) FILTER (WHERE display_name IS NOT NULL OR age IS NOT NULL
+        COUNT(*) FILTER (WHERE display_name IS NOT NULL OR age IS NOT NULL OR age_group IS NOT NULL
                            OR gender <> 'unknown' OR cardinality(goals) > 0) AS portraits,
         COUNT(*) FILTER (WHERE display_name IS NOT NULL) AS with_name,
-        COUNT(*) FILTER (WHERE age IS NOT NULL) AS with_age,
+        COUNT(*) FILTER (WHERE age IS NOT NULL OR age_group IS NOT NULL) AS with_age,
         COUNT(*) FILTER (WHERE gender = 'f') AS female,
         COUNT(*) FILTER (WHERE gender = 'm') AS male,
         COUNT(*) FILTER (WHERE cardinality(goals) > 0) AS with_goals,
@@ -765,13 +770,13 @@ _GOALS_SQL = """
 """
 
 _EXAMPLES_SQL = """
-    SELECT display_name, age, gender, gender_source, goals
+    SELECT display_name, age, age_group, gender, gender_source, goals
     FROM customer_portrait
     WHERE user_id <> ALL($2::bigint[]) AND opted_out_at IS NULL
       AND (GREATEST(name_collected_at, age_collected_at, gender_collected_at, goals_collected_at)
            + INTERVAL '5 hours')::date = $1
-      AND (display_name IS NOT NULL OR age IS NOT NULL OR cardinality(goals) > 0)
-    ORDER BY (display_name IS NOT NULL)::int + (age IS NOT NULL)::int
+      AND (display_name IS NOT NULL OR age IS NOT NULL OR age_group IS NOT NULL OR cardinality(goals) > 0)
+    ORDER BY (display_name IS NOT NULL)::int + (age IS NOT NULL OR age_group IS NOT NULL)::int
              + (cardinality(goals) > 0)::int + (gender <> 'unknown')::int DESC,
              updated_at DESC
     LIMIT $3
@@ -783,6 +788,12 @@ async def collect(day: date) -> tuple[dict, list[dict], list[dict]]:
     async with database.pool.acquire() as conn:
         await _ensure(conn)
         stats = dict(await conn.fetchrow(_STATS_SQL, day, excluded))
+        stats["cards_today"] = int(await conn.fetchval(
+            "SELECT COUNT(*) FROM release_notes_sent WHERE key LIKE 'portret-karta:%' "
+            "AND (sent_at + INTERVAL '5 hours')::date = $1", day) or 0)
+        stats["cards_paid_today"] = int(await conn.fetchval(
+            "SELECT COUNT(*) FROM release_notes_sent WHERE key LIKE 'portret-karta-keto:%' "
+            "AND (sent_at + INTERVAL '5 hours')::date = $1", day) or 0)
         goals = [dict(r) for r in await conn.fetch(_GOALS_SQL, excluded)]
         examples = [dict(r) for r in await conn.fetch(_EXAMPLES_SQL, day, excluded, EXAMPLES)]
     return stats, goals, examples
@@ -798,6 +809,8 @@ def example_line(row: dict) -> str:
     parts = [html.escape(name_gender.first_word(row.get("display_name"))) or "ismi aytilmagan"]
     if row.get("age") is not None:
         parts.append(f"{int(row['age'])} yosh")
+    elif row.get("age_group"):
+        parts.append(f"{row['age_group']} yosh")
     if row.get("gender") in _GENDER_UZ:
         parts.append(f"{_GENDER_UZ[row['gender']]} ({_SOURCE_UZ.get(row.get('gender_source'), '?')})")
     if row.get("goals"):
@@ -820,7 +833,7 @@ def report_text(day: date, stats: dict, goals: list[dict], examples: list[dict])
         f"🚻 Jins (ismdan) — {gender_today}",
         f"🎯 Maqsad — {s['goals_today']}",
         f"Bugun portreti to'ldirilgan mijozlar: <b>{s['people_today']}</b>",
-        f"AI bugun so'radi: ism — {s['asked_name_today']}, yosh — {s['asked_age_today']}",
+        f"🃏 Portret kartasi: {s.get('cards_today', 0)} ta yuborildi, {s.get('cards_paid_today', 0)} tasi javob berdi",
         "",
         f"<b>Jami:</b> {total} ta mijozning portreti bor",
     ]
