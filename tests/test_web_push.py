@@ -115,3 +115,35 @@ class RouteTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OneTapLinkTest(unittest.TestCase):
+    def test_sign_verify_roundtrip(self):
+        import web_push
+        t = web_push.sign_user(42, now=1000)
+        self.assertEqual(web_push.verify_user(t, now=1000), 42)
+
+    def test_tampered_and_expired_rejected(self):
+        import web_push
+        t = web_push.sign_user(42, now=1000)
+        uid, exp, sig = t.split(".")
+        self.assertIsNone(web_push.verify_user(f"43.{exp}.{sig}", now=1000))
+        self.assertIsNone(web_push.verify_user(t, now=1000 + 31 * 86400))
+        self.assertIsNone(web_push.verify_user("garbage", now=1000))
+        self.assertIsNone(web_push.verify_user(None, now=1000))
+
+    def test_page_link_carries_token(self):
+        import web_push
+        from unittest import mock
+        with mock.patch("config.WEBAPP_URL", "https://x.uz/"):
+            url = web_push.page_link("ru", 7)
+        self.assertTrue(url.startswith("https://x.uz/bildirishnoma?lang=ru&t=7."))
+
+    def test_sim_steps(self):
+        import web_push
+        for lang in ("uz", "ru", "uz_cyr"):
+            steps = web_push.sim_steps(lang)
+            self.assertEqual(len(steps), 10)
+            for text, title, body in steps:
+                self.assertTrue(text and title and body)
+            self.assertIn("9999", steps[0][1])

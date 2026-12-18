@@ -84,7 +84,7 @@ async def keyboard_for(uid: int, lang: str) -> InlineKeyboardMarkup:
     try:
         import web_push
         if not await web_push.has_subscription(uid):
-            btn = web_push.page_button(lang)
+            btn = web_push.page_button(lang, uid)
             if btn:
                 kb.inline_keyboard.insert(0, [btn])
     except Exception:

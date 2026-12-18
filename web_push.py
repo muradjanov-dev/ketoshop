@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -334,6 +336,15 @@ async def subscribe_route(request: web.Request) -> web.Response:
     res = await subscribe(body.get("subscription") if isinstance(body, dict) else None)
     if not res:
         return web.json_response({"error": "bad_subscription"}, status=400)
+    uid = verify_user(body.get("t")) if isinstance(body, dict) else None
+    if uid:  # bot havolasidan — raqamsiz, darrov bog'laymiz
+        lang = await database.get_user_language(uid) or "uz"
+        if await link(res["id"], uid, res["code"], lang):
+            try:
+                await deliver(uid, tx("test_title", lang), tx("test_body", lang), bot_url())
+            except Exception:
+                logger.info("web push test to %s failed", uid, exc_info=True)
+            return web.json_response({"id": res["id"], "linked": True})
     from config import BOT_USERNAME
     return web.json_response({**res, "link": f"https://t.me/{BOT_USERNAME}?start=wpush_{res['id']}"})
 
@@ -401,16 +412,61 @@ def tx(key: str, lang: str) -> str:
     return text
 
 
-def page_link(lang: str) -> str | None:
+TOKEN_DAYS = 30
+
+
+def _token_key() -> bytes:
+    from config import BOT_TOKEN
+    return hashlib.sha256(b"web-push-link:" + (BOT_TOKEN or "").encode()).digest()
+
+
+def sign_user(user_id: int, now: float | None = None) -> str:
+    """Bot xabaridagi havola uchun: «shu odam» — raqam tasdig'isiz bir bosishda bog'lash
+    (egasi, 2026-12-18: "bir tugma bilan"). Havola faqat o'sha odamning shaxsiy chatiga boradi."""
+    exp = int((now or time.time()) + TOKEN_DAYS * 86400)
+    msg = f"{int(user_id)}.{exp}"
+    sig = b64u(hmac.new(_token_key(), msg.encode(), hashlib.sha256).digest()[:16])
+    return f"{msg}.{sig}"
+
+
+def verify_user(token: str, now: float | None = None) -> int | None:
+    try:
+        uid, exp, sig = str(token or "").split(".")
+        msg = f"{int(uid)}.{int(exp)}"
+    except (ValueError, TypeError):
+        return None
+    good = b64u(hmac.new(_token_key(), msg.encode(), hashlib.sha256).digest()[:16])
+    if not hmac.compare_digest(good, sig) or int(exp) < (now or time.time()):
+        return None
+    return int(uid)
+
+
+def page_link(lang: str, user_id: int | None = None) -> str | None:
     from config import WEBAPP_URL
     if not WEBAPP_URL:
         return None
-    return WEBAPP_URL.rstrip("/") + "/bildirishnoma" + ("?lang=ru" if lang == "ru" else "")
+    q = []
+    if lang == "ru":
+        q.append("lang=ru")
+    if user_id:
+        q.append("t=" + sign_user(user_id))
+    return WEBAPP_URL.rstrip("/") + "/bildirishnoma" + ("?" + "&".join(q) if q else "")
 
 
-def page_button(lang: str) -> InlineKeyboardButton | None:
-    url = page_link(lang)
+def page_button(lang: str, user_id: int | None = None) -> InlineKeyboardButton | None:
+    url = page_link(lang, user_id)
     return InlineKeyboardButton(text=tx("btn", lang), url=url) if url else None
+
+
+async def offer_keyboard(user_id: int, lang: str) -> InlineKeyboardMarkup | None:
+    """Buyurtma xabari ostiga: brauzer bildirishnomasi hali yoqilmagan bo'lsa — bitta tugma."""
+    try:
+        if await has_subscription(user_id):
+            return None
+        btn = page_button(lang, user_id)
+        return InlineKeyboardMarkup(inline_keyboard=[[btn]]) if btn else None
+    except Exception:
+        return None
 
 
 def code_choices(code: str, rng=None) -> list[str]:
@@ -461,6 +517,88 @@ async def cmd_page(message: Message):
     if message.chat.type != "private":
         return
     lang = await database.get_user_language(message.from_user.id) or "uz"
-    btn = page_button(lang)
+    btn = page_button(lang, message.from_user.id)
     await message.answer(tx("cmd", lang), parse_mode="HTML",
                          reply_markup=InlineKeyboardMarkup(inline_keyboard=[[btn]]) if btn else None)
+
+
+# ─────────────────────────────── 🧪 sinov: buyurtma yo'li ───────────────────
+
+SIM_OID = 9999
+SIM_KM = (10, 7, 5, 3, 2, 1, "near")
+
+
+def sim_steps(lang: str) -> list[tuple[str, str, str]]:
+    """(bot matni, push sarlavha, push matn) — haqiqiy xabarlar bilan bir xil matnlar."""
+    import phone_push
+    import yolda_km
+    lg = "ru" if lang == "ru" else "uz"
+    out = []
+    for st in ("confirmed", "shipped"):
+        t, b = phone_push.STATUS[st]
+        title = t[lg].format(oid=SIM_OID)
+        out.append((f"<b>{title}</b>\n{b[lg]}", title, b[lg]))
+    for km in SIM_KM:
+        text = yolda_km.pick(SIM_OID, km, lang)
+        lead, _, tail = text.partition("\n\n")
+        out.append((text, phone_push.plain(lead), phone_push.plain(tail)))
+    t, b = phone_push.STATUS["delivered"]
+    title = t[lg].format(oid=SIM_OID)
+    out.append((f"<b>{title}</b>\n{b[lg]}", title, b[lg]))
+    return out
+
+
+async def run_sim(bot, user_id: int, lang: str, delay: float = 6) -> tuple[int, int]:
+    """Admin o'ziga: buyurtma yo'lini bot xabari + telefon bildirishnomasi bilan ko'rsatadi."""
+    import push
+    app_ok, web_n = 0, 0
+    for i, (text, title, body) in enumerate(sim_steps(lang)):
+        if i:
+            await asyncio.sleep(delay)
+        try:
+            await bot.send_message(user_id, "🧪 " + text, parse_mode="HTML")
+        except Exception:
+            logger.info("sim bot msg failed", exc_info=True)
+        t, b = push._alphabet(title, lang), push._alphabet(body, lang)
+        try:
+            app_ok += bool(await push.deliver(user_id, "buyurtma", push.Texts({"uz": t, "ru": t}, {"uz": b, "ru": b}), "/"))
+        except Exception:
+            logger.info("sim app push failed", exc_info=True)
+        try:
+            web_n += await deliver(user_id, "🧪 " + t, b, bot_url(), tag=f"order-{SIM_OID}")
+        except Exception:
+            logger.info("sim web push failed", exc_info=True)
+    return app_ok, web_n
+
+
+SIM_TEXTS = {
+    "start": ("🧪 <b>Sinov boshlandi</b> — #{oid} soxta buyurtma yo'li: qabul qilindi → yo'lda → 10, 7, 5, 3, 2, 1 km → "
+              "yaqinda → yetkazildi. Har {d} soniyada bitta xabar (~{t} soniya).\n\nTelegram'ni yopib qo'ying — "
+              "telefon bildirishnomalarini ko'rasiz."),
+    "done": ("🧪 <b>Sinov tugadi</b>\n\n📱 Android ilova: {app} ta yetdi\n🌐 Brauzer: {web} ta yetdi\n\n"
+             "{hint}"),
+    "hint_none": "Telefonga hech narsa bormadi — pastdagi tugma bilan brauzer bildirishnomasini yoqing va qayta /push_sinov yuboring.",
+    "hint_ok": "Hammasi ishlayapti ✅",
+}
+
+
+@router.message(Command("push_sinov"))
+async def cmd_sim(message: Message):
+    from handlers.admin import is_admin
+    if message.chat.type != "private" or not is_admin(message.from_user.id):
+        return
+    lang = await database.get_user_language(message.from_user.id) or "uz"
+    arg = (message.text or "").split()[1:]
+    delay = max(2, min(60, int(arg[0]))) if arg and arg[0].isdigit() else 6
+    steps = len(sim_steps(lang))
+    await message.answer(SIM_TEXTS["start"].format(oid=SIM_OID, d=delay, t=delay * (steps - 1)), parse_mode="HTML")
+    bot, uid = message.bot, message.from_user.id
+
+    async def go():
+        app_ok, web_n = await run_sim(bot, uid, lang, delay)
+        hint = SIM_TEXTS["hint_ok"] if (app_ok or web_n) else SIM_TEXTS["hint_none"]
+        kb = await offer_keyboard(uid, lang)
+        await bot.send_message(uid, SIM_TEXTS["done"].format(app=app_ok, web=web_n, hint=hint),
+                               parse_mode="HTML", reply_markup=kb)
+    task = asyncio.get_running_loop().create_task(go())
+    task.add_done_callback(lambda t: t.cancelled() or t.exception())

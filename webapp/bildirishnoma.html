@@ -46,6 +46,11 @@
     <div class="card" data-t="ios"></div>
   </section>
 
+  <section id="s-webview" hidden>
+    <div class="card" data-t="webview"></div>
+    <a class="btn" id="chrome" href="#" data-t="openChrome"></a>
+  </section>
+
   <section id="s-unsupported" hidden>
     <div class="card" data-t="unsupported"></div>
   </section>
@@ -75,6 +80,8 @@ const T = {
     list: "<li>✅ Buyurtma qabul qilindi, yo'lga chiqdi, yetkazildi</li><li>🚚 «Kuryer yaqin — 3 km qoldi»</li><li>📦 Oylik savat eslatmasi</li>",
     enable: "🔔 Bildirishnomalarni yoqish",
     ios: "📱 <b>iPhone'da:</b> pastdagi <b>«Ulashish»</b> (⬆️) tugmasini bosing → <b>«Bosh ekranga qo'shish»</b>. Keyin bosh ekrandagi Keto Shop belgisini ochib, shu yerda «Yoqish» ni bosing. (iOS 16.4 va undan yangi.)",
+    webview: "📱 Bu sahifa <b>Telegram ichida</b> ochildi — Telegram bildirishnomaga ruxsat bermaydi.<br><br>Pastdagi tugmani bosing yoki yuqoridagi <b>⋮</b> → «<b>Brauzerda ochish</b>» ni tanlang. Chrome'da ochilgach «Yoqish» ni bosing.",
+    openChrome: "🌐 Chrome'da ochish",
     unsupported: "😔 Bu brauzer bildirishnomalarni qo'llamaydi. Sahifani <b>Chrome</b> (Android) yoki <b>Safari</b> (iPhone) da oching.",
     denied: "🔕 Bildirishnomaga ruxsat berilmagan. Brauzer sozlamalarida shu sayt uchun «Bildirishnomalar» ni yoqing va sahifani yangilang.",
     confirm1: "Deyarli tayyor! Endi Telegram botda tasdiqlang. Botda shu raqamni bosing:",
@@ -90,6 +97,8 @@ const T = {
     list: "<li>✅ Заказ принят, в пути, доставлен</li><li>🚚 «Курьер рядом — осталось 3 км»</li><li>📦 Напоминание о ежемесячной корзине</li>",
     enable: "🔔 Включить уведомления",
     ios: "📱 <b>На iPhone:</b> нажмите внизу <b>«Поделиться»</b> (⬆️) → <b>«На экран Домой»</b>. Затем откройте значок Keto Shop на главном экране и нажмите здесь «Включить». (iOS 16.4 и новее.)",
+    webview: "📱 Страница открыта <b>внутри Telegram</b> — Telegram не разрешает уведомления.<br><br>Нажмите кнопку ниже или вверху <b>⋮</b> → «<b>Открыть в браузере</b>». В Chrome нажмите «Включить».",
+    openChrome: "🌐 Открыть в Chrome",
     unsupported: "😔 Этот браузер не поддерживает уведомления. Откройте страницу в <b>Chrome</b> (Android) или <b>Safari</b> (iPhone).",
     denied: "🔕 Уведомления запрещены. Разрешите их для этого сайта в настройках браузера и обновите страницу.",
     confirm1: "Почти готово! Подтвердите в Telegram-боте. В боте нажмите это число:",
@@ -109,10 +118,16 @@ function paint() {
 }
 $('#lang').onclick = () => { lang = lang === 'ru' ? 'uz' : 'ru'; localStorage.setItem('ks_lang', lang); paint(); };
 function show(id) {
-  ['s-start', 's-ios', 's-unsupported', 's-denied', 's-confirm', 's-done'].forEach(s => { $('#' + s).hidden = s !== id; });
+  ['s-start', 's-ios', 's-webview', 's-unsupported', 's-denied', 's-confirm', 's-done'].forEach(s => { $('#' + s).hidden = s !== id; });
 }
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
 const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isAndroid = /Android/i.test(navigator.userAgent);
+// Telegram (va boshqa ilovalar) ichidagi brauzer — Android WebView: «; wv)» yoki Telegram belgisi.
+const inApp = isAndroid && (/; wv\)/.test(navigator.userAgent) || /Telegram/i.test(navigator.userAgent)
+  || typeof window.TelegramWebviewProxy !== 'undefined');
+$('#chrome').href = 'intent://' + location.host + location.pathname + location.search
+  + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end';
 const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 function keyBytes(b64) {
@@ -148,17 +163,22 @@ async function enable() {
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
     const res = await fetch('/wpush/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subscription: sub.toJSON() }) }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+      body: JSON.stringify({ subscription: sub.toJSON(), t: new URLSearchParams(location.search).get('t') || '' }) })
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    if (res.linked) { localStorage.removeItem('ks_wpush'); localStorage.setItem('ks_wpush_done', '1'); show('s-done'); return; }
     localStorage.setItem('ks_wpush', JSON.stringify(res));
     showConfirm(res);
   } catch (e) {
-    err.textContent = T[lang].errGeneric;
+    // Android'da push xizmati yo'q brauzer (ichki brauzer) — Chrome'ga yo'naltiramiz.
+    if (isAndroid && inApp) { show('s-webview'); return; }
+    err.textContent = T[lang].errGeneric + ' (' + ((e && (e.name || e.message)) || 'err') + ')';
   } finally { btn.disabled = false; }
 }
 $('#enable').onclick = enable;
 
 paint();
-if (!supported) show(isIOS && !standalone ? 's-ios' : 's-unsupported');
+if (inApp) show('s-webview');
+else if (!supported) show(isIOS && !standalone ? 's-ios' : 's-unsupported');
 else if (Notification.permission === 'denied') show('s-denied');
 else {
   let saved = null;

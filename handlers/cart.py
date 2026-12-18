@@ -202,8 +202,9 @@ async def send_order_thanks(bot: Bot, user_id: int, order_id: int,
     """Best-effort: the order already exists, a blocked chat must not fail it."""
     try:
         lang = await get_user_language(user_id)
+        import web_push   # 🔔 bir bosishda telefonga bildirishnoma (hali yoqilmagan bo'lsa)
         await bot.send_message(user_id, order_thanks_text(order_id, delivery_method, lang),
-                               parse_mode="HTML")
+                               parse_mode="HTML", reply_markup=await web_push.offer_keyboard(user_id, lang))
     except Exception as exc:
         import logging
         logging.getLogger(__name__).warning("Order #%s thank-you to buyer %s failed: %s", order_id, user_id, exc)
