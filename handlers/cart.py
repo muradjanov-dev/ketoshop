@@ -2859,19 +2859,21 @@ async def _notify_sellers(bot: Bot, order_id: int, items: list, data: dict, lang
     import logging
     from keyboards import seller_order_keyboard
     logger = logging.getLogger(__name__)
+    import order_groups
+    await order_groups.refresh()
 
     async def _push_one(admin_id: int, buttons: bool = True) -> None:
         admin_lang = await get_user_language(admin_id)
-        items_text = ""
         saved_total = 0
         import promotions
-        for item in items:
+
+        def row_of(item: dict) -> str:
+            nonlocal saved_total
             if item.get("is_bonus"):
                 # Free aksiya line — no price to show, and it has to stand out
                 # so whoever packs the order actually puts the gift in the box.
-                items_text += (f"🎁 <b>BONUS:</b> {promotions.bonus_label(item, admin_lang)} — "
-                               f"{promotions.bonus_price_html(item, admin_lang)}\n")
-                continue
+                return (f"🎁 <b>BONUS:</b> {promotions.bonus_label(item, admin_lang)} — "
+                        f"{promotions.bonus_price_html(item, admin_lang)}")
             unit = get_display_unit(item['unit'], admin_lang)
             new_p = f"{int(item['price']):,}".replace(",", " ")
             op = item.get("original_price")
@@ -2883,8 +2885,11 @@ async def _notify_sellers(bot: Bot, order_id: int, items: list, data: dict, lang
                 saved_total += (op - item["price"]) * item["quantity"]
             else:
                 price_part = new_p
-            items_text += (f"• {_escape_html(item['name'])} — {_fmt_qty(item['quantity'])} "
-                           f"{unit} × {price_part}\n")
+            return (f"{_escape_html(item['name'])} — {_fmt_qty(item['quantity'])} "
+                    f"{unit} × {price_part}")
+        # Raqamlangan, kategoriyaga ajratilgan (egasi, 2026-12-18) — order_groups.py.
+        import order_groups
+        items_text = "".join(line + "\n" for line in order_groups.render(items, admin_lang, row_of))
         saved_block = ""
         if saved_total > 0:
             saved_block = get_text("new_order_discount_total", admin_lang,
