@@ -399,21 +399,56 @@ def prepay_date(sub: dict, today: date) -> date:
     return when
 
 
-async def place_order(bot, user_id: int, prepay: bool = False) -> dict:
+def shortages(items: list[dict], products: dict[int, dict]) -> list[dict]:
+    """Omborda yetmaydiganlar: [{product_id, name, want, have}] (have — butun dona, 0 — tugagan)."""
+    out = []
+    for it in items:
+        p = products.get(it["product_id"]) or {}
+        if not p.get("is_active"):
+            continue
+        have = max(0, int(float(p.get("quantity") or 0)))
+        if have < it["quantity"]:
+            out.append({"product_id": int(it["product_id"]), "name": p.get("name") or str(it["product_id"]),
+                        "want": it["quantity"], "have": have})
+    return out
+
+
+def trim_to_stock(items: list[dict], products: dict[int, dict]) -> list[dict]:
+    """Faqat bori: har mahsulot ombordagicha, tugaganlari chiqariladi (obunaning o'ziga tegilmaydi)."""
+    short = {s["product_id"]: s["have"] for s in shortages(items, products)}
+    out = []
+    for it in items:
+        q = min(it["quantity"], short.get(it["product_id"], it["quantity"]))
+        if q > 0:
+            out.append({**it, "quantity": q})
+    return out
+
+
+async def place_order(bot, user_id: int, prepay: bool = False, available_only: bool = False) -> dict:
     """Obunadagi savatdan buyurtma: chegirmali narx, oddiy buyurtma kabi.
     prepay=True — kelajakdagi (keyingi) oy savati, hozir kartaga to'lanadi
     (egasi, 2026-12-16: "kelajakdagi buyurtmalar uchun oldindan to'lov qilsalar
     ham bo'ladi"). Buyurtma hozir tuziladi, izohda yetkazish sanasi va
     "To'lov: KARTA (chek kutilmoqda)" — chek chatga kelsa ai_sales uni shu
     buyurtmaga bog'laydi, admin «✅ To'lov tasdiqlandi» ni bosadi. Sovg'a ham qo'shiladi.
-    {order_id, total[, deliver_on]} yoki {error: 'stock', name, available} / NotReady."""
+    available_only=True — omborda yetmaganlarini chiqarib/kamaytirib, borini buyurtma qiladi
+    (faqat shu buyurtma uchun; obunadagi savat o'zgarmaydi).
+    {order_id, total[, deliver_on]} yoki {error: 'stock', short: [...]} /
+    {error: 'too_small', total, min_sum} / NotReady."""
     sub = await get(user_id)
     if not sub or sub.get("status") != "active":
         raise NotReady("no subscription")
     items = clean_items(sub["items"])
     products = await products_for(items)
     delivery = clean_delivery(sub.get("delivery"))
+    short = shortages(items, products)
+    if short and not available_only:
+        return {"error": "stock", "short": short}
+    if short:
+        items = trim_to_stock(items, products)
     quote = price(items, products, delivery)
+    if short and quote["lines"] and not quote["ready"]:
+        return {"error": "too_small", "total": quote["shelf_total"], "min_sum": MIN_SUM}
     if not quote["ready"] or not quote["lines"]:
         raise NotReady("too few")
     if not delivery["phone"] or (delivery["method"] != "pickup" and not delivery["address"]):
@@ -430,6 +465,8 @@ async def place_order(bot, user_id: int, prepay: bool = False) -> dict:
         office = await uzpost.office_for(delivery["lat"], delivery["lng"], address)
         post_office = uzpost.office_line(office) or uzpost.index_in_text(address)
     note = f"📦 Oylik savat (obuna) · {quote['pieces']} dona · −{quote['percent']}%"
+    if short:
+        note += " · omborda yo'qlari chiqarildi: " + ", ".join(f"{x['name']} ({x['want']}→{x['have']})" for x in short)
     deliver_on = prepay_date(sub, datetime.now(TZ).date()) if prepay else None
     if deliver_on:
         note = (f"📅 OLDINDAN — {deliver_on.strftime('%d.%m.%Y')} da yetkaziladi · "
@@ -445,10 +482,11 @@ async def place_order(bot, user_id: int, prepay: bool = False) -> dict:
             address=address, items=order_items, total=quote["total"], payment_method="cash",
             latitude=delivery["lat"], longitude=delivery["lng"], delivery_method=delivery["method"],
             address_note=note, post_office=post_office, clear_cart=False, **pickup)
-    except database.InsufficientStockError as exc:
+    except database.InsufficientStockError as exc:     # oraliqda boshqa xaridor olib qo'ydi
         p = products.get(int(exc.product_id)) or {}
-        return {"error": "stock", "name": p.get("name") or str(exc.product_id),
-                "available": float(exc.available or 0)}
+        want = next((it["quantity"] for it in items if it["product_id"] == int(exc.product_id)), 0)
+        return {"error": "stock", "short": [{"product_id": int(exc.product_id), "name": p.get("name") or str(exc.product_id),
+                                             "want": want, "have": max(0, int(float(exc.available or 0)))}]}
     await mark(user_id, done=month_key(deliver_on or datetime.now(TZ).date()), order_id=order_id)
     from handlers.cart import _notify_sellers, notify_low_stock, send_order_thanks
     if low_stock:
@@ -622,7 +660,20 @@ TEXTS = {
         "skipped": "⏭ Bu oy olib bormaymiz. Keyingi oy yana eslatamiz.",
         "paused_ok": "⏸ Obuna to'xtatildi. Xohlagan payt «▶️ Qayta yoqish» ni bosing.",
         "resumed": "▶️ Obuna yana yoqildi.",
-        "stock": "⚠️ «{name}» yetarli emas (bor: {available}). Savatni o'zgartirib qayta bosing.",
+        "stock_head": "😔 <b>Savatingizdagi ba'zi mahsulotlar hozir omborda yetarli emas</b>",
+        "stock_none": "• {name} — {want} ta kerak, <b>hozir tugagan</b>",
+        "stock_few": "• {name} — {want} ta kerak, omborda <b>{have} ta</b> bor",
+        "stock_body": ("Buyurtma hali berilmadi, hech narsa yechilmadi.\n\n"
+                       "<b>Nima qilish mumkin:</b>\n"
+                       "1️⃣ <b>«✅ Roziman — yo'qlarisiz olib keling»</b> — faqat siz rozi bo'lsangiz: yetmaganini chiqarib (yoki bor sonini olib), "
+                       "qolganini hozir yetkazamiz. Narx, chegirma va yetkazish yangi summaga qarab qayta "
+                       "hisoblanadi. Keyingi oylar uchun savatingiz o'zgarmaydi.\n"
+                       "2️⃣ <b>«✏️ Savatni o'zgartirish»</b> — o'rniga boshqa mahsulot tanlang.\n"
+                       "3️⃣ Biroz kutish — 🔔 mahsulot omborga qaytishi bilan sizga shu yerda xabar beramiz, "
+                       "keyin «✅ Olib keling» ni qayta bosasiz."),
+        "btn_avail": "✅ Roziman — yo'qlarisiz olib keling",
+        "too_small": ("⚠️ Yetmagan mahsulotlarsiz savat {total} so'm bo'lib qoladi — oylik savat kamida "
+                      "{min} so'mdan. «✏️ Savatni o'zgartirish» orqali o'rniga boshqa mahsulot qo'shing."),
         "not_ready": "⚠️ Savat kamida 300 000 so'm bo'lishi, telefon va manzil yozilishi kerak — «✏️ O'zgartirish».",
         "no_webapp": "Sayt manzili sozlanmagan (WEBAPP_URL).",
         "test_note": "🧪 Sinov: hozircha faqat adminlar ko'radi.",
@@ -659,7 +710,20 @@ TEXTS = {
         "skipped": "⏭ В этом месяце не привезём. Напомним в следующем.",
         "paused_ok": "⏸ Подписка остановлена. Нажмите «▶️ Включить снова», когда захотите.",
         "resumed": "▶️ Подписка снова включена.",
-        "stock": "⚠️ «{name}» недостаточно (есть: {available}). Измените корзину и нажмите снова.",
+        "stock_head": "😔 <b>Некоторых товаров из вашей корзины сейчас не хватает на складе</b>",
+        "stock_none": "• {name} — нужно {want} шт, <b>сейчас закончился</b>",
+        "stock_few": "• {name} — нужно {want} шт, на складе <b>{have} шт</b>",
+        "stock_body": ("Заказ ещё не оформлен, ничего не списано.\n\n"
+                       "<b>Что можно сделать:</b>\n"
+                       "1️⃣ <b>«✅ Согласен — привезите без них»</b> — только с вашего согласия: уберём недостающее (или возьмём сколько есть), "
+                       "остальное привезём сейчас. Цена, скидка и доставка пересчитаются по новой сумме. "
+                       "Корзина на следующие месяцы не меняется.\n"
+                       "2️⃣ <b>«✏️ Изменить корзину»</b> — выберите другой товар взамен.\n"
+                       "3️⃣ Немного подождать — 🔔 как только товар вернётся на склад, напишем вам здесь, "
+                       "и вы снова нажмёте «✅ Привезите»."),
+        "btn_avail": "✅ Согласен — привезите без них",
+        "too_small": ("⚠️ Без недостающих товаров корзина будет {total} сум — а ежемесячная корзина от "
+                      "{min} сум. Через «✏️ Изменить» добавьте другой товар взамен."),
         "not_ready": "⚠️ Корзина должна быть от 300 000 сум, нужны телефон и адрес — «✏️ Изменить».",
         "no_webapp": "Адрес сайта не настроен (WEBAPP_URL).",
         "test_note": "🧪 Тест: пока видят только админы.",
@@ -774,11 +838,47 @@ async def cmd_oylik_savat(message: Message):
     await send_card(message.bot, message.from_user.id, lang)
 
 
-async def _reply(cb: CallbackQuery, text: str) -> None:
+async def _reply(cb: CallbackQuery, text: str, kb: InlineKeyboardMarkup | None = None) -> None:
     try:
-        await cb.message.answer(text, parse_mode="HTML")
+        await cb.message.answer(text, parse_mode="HTML", reply_markup=kb)
     except Exception:
         pass
+
+
+def _edit_kb(lang: str) -> InlineKeyboardMarkup | None:
+    url = page_url()
+    if not url:
+        return None
+    label = "✏️ Изменить корзину" if lang == "ru" else "✏️ Savatni o'zgartirish"
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, web_app=WebAppInfo(url=url))]])
+
+
+def stock_text(short: list[dict], lang: str) -> str:
+    lines = [t("stock_head", lang), ""]
+    for x in short:
+        key = "stock_few" if x["have"] > 0 else "stock_none"
+        lines.append(t(key, lang, name=html.escape(str(x["name"])), want=x["want"], have=x["have"]))
+    lines += ["", t("stock_body", lang)]
+    return "\n".join(lines)
+
+
+def stock_keyboard(action: str, lang: str) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text=t("btn_avail", lang), callback_data=f"osav:{action}:avail")]]
+    edit = _edit_kb(lang)
+    if edit:
+        rows += edit.inline_keyboard
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _stock_reply(cb: CallbackQuery, user_id: int, lang: str, action: str, short: list[dict]) -> None:
+    """Nima yetmayotganini batafsil aytadi; yetmaganlarini «kelganda xabar ber» ro'yxatiga qo'yadi."""
+    try:
+        import restock_notify
+        for x in short:
+            await restock_notify.subscribe(user_id, x["product_id"], lang, "oylik_savat")
+    except Exception:
+        logger.warning("Oylik savat: restock wait failed", exc_info=True)
+    await _reply(cb, stock_text(short, lang), stock_keyboard(action, lang))
 
 
 @router.callback_query(F.data.startswith("osav:"))
@@ -788,7 +888,9 @@ async def cb_oylik_savat(cb: CallbackQuery):
         await cb.answer()
         return
     lang = await database.get_user_language(user_id) or "uz"
-    action = cb.data.split(":", 1)[1]
+    parts = cb.data.split(":")
+    action = parts[1] if len(parts) > 1 else ""
+    avail = len(parts) > 2 and parts[2] == "avail"
     month = month_key(datetime.now(TZ).date())
     if action in ("order", "prepay"):
         if user_id in _placing:          # ikki marta bosilsa ikkita buyurtma bo'lmasin
@@ -797,15 +899,18 @@ async def cb_oylik_savat(cb: CallbackQuery):
         _placing.add(user_id)
         await cb.answer("⏳")
         try:
-            result = await place_order(cb.bot, user_id, prepay=action == "prepay")
+            result = await place_order(cb.bot, user_id, prepay=action == "prepay", available_only=avail)
         except NotReady:
             await _reply(cb, t("not_ready", lang))
             return
         finally:
             _placing.discard(user_id)
         if result.get("error") == "stock":
-            await _reply(cb, t("stock", lang, name=html.escape(result["name"]),
-                               available=f"{result['available']:g}"))
+            await _stock_reply(cb, user_id, lang, action, result["short"])
+            return
+        if result.get("error") == "too_small":
+            await _reply(cb, t("too_small", lang, total=_som(result["total"]), min=_som(result["min_sum"])),
+                         _edit_kb(lang))
             return
         if result.get("deliver_on"):
             from config import PAYMENT_CARD_NUMBER, PAYMENT_RECIPIENT_NAME

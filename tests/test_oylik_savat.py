@@ -15,16 +15,16 @@ import oylik_savat as o
 P = {
     # a plain product with a healthy margin: takes the subscription discount
     1: {"id": 1, "name": "Psillium 150gr", "price": 100000, "cost_price": 40000, "discount_percent": 0,
-        "discount_until": None, "is_active": 1, "unit": "dona"},
+        "discount_until": None, "is_active": 1, "unit": "dona", "quantity": 50},
     # already discounted: keeps its shelf price
     2: {"id": 2, "name": "Steviya 2 kg", "price": 300000, "cost_price": 60000, "discount_percent": 50,
-        "discount_until": None, "is_active": 1, "unit": "dona"},
+        "discount_until": None, "is_active": 1, "unit": "dona", "quantity": 50},
     3: {"id": 3, "name": "Yashirin", "price": 500000, "cost_price": 100000, "discount_percent": 0, "is_active": 0},
     # 17% margin: keeps its shelf price
     4: {"id": 4, "name": "Bodom uni 500gr", "price": 100000, "cost_price": 83000, "discount_percent": 0,
-        "discount_until": None, "is_active": 1, "unit": "dona"},
+        "discount_until": None, "is_active": 1, "unit": "dona", "quantity": 50},
     # no cost written: keeps its shelf price
-    5: {"id": 5, "name": "Dos bros", "price": 100000, "cost_price": 0, "discount_percent": 0, "is_active": 1},
+    5: {"id": 5, "name": "Dos bros", "price": 100000, "cost_price": 0, "discount_percent": 0, "is_active": 1, "quantity": 50},
 }
 CITY = {"method": "self", "lat": 41.311, "lng": 69.279}
 
@@ -176,6 +176,61 @@ class GiftTest(unittest.TestCase):
         text = o.summary_text(sub, basket((1, 10)), "uz", date(2026, 12, 18), gift="🎁 Eritritol")
         self.assertIn("Eritritol", text)
         self.assertIn("bepul", text)
+
+
+class StockTest(unittest.TestCase):
+    """Omborda yetmasa: batafsil tushuntirish, buyurtma faqat mijoz roziligi bilan (egasi, 2026-12-18)."""
+
+    SUB = {"items": [{"product_id": 1, "quantity": 4}, {"product_id": 4, "quantity": 2}], "status": "active",
+           "delivery": {"method": "self", "name": "A", "phone": "+998901234567", "address": "X", "lat": 41.311, "lng": 69.279}}
+
+    def _run(self, products, avail):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+        import database
+        import gift_campaign
+        create = AsyncMock(return_value=(80, []))
+        with patch.object(o, "get", AsyncMock(return_value=dict(self.SUB))), \
+                patch.object(o, "products_for", AsyncMock(return_value=products)), \
+                patch.object(o, "mark", AsyncMock()), patch.object(database, "create_order", create), \
+                patch.object(gift_campaign, "gift_lines", AsyncMock(return_value=[])), \
+                patch("handlers.cart._notify_sellers", AsyncMock()), patch("handlers.cart.send_order_thanks", AsyncMock()):
+            out = asyncio.run(o.place_order(MagicMock(), 42, available_only=avail))
+        return out, create
+
+    def test_no_order_without_consent(self):
+        prods = {**P, 4: dict(P[4], quantity=0)}
+        out, create = self._run(prods, False)
+        create.assert_not_awaited()
+        self.assertEqual(out["short"], [{"product_id": 4, "name": "Bodom uni 500gr", "want": 2, "have": 0}])
+
+    def test_with_consent_orders_the_rest(self):
+        prods = {**P, 4: dict(P[4], quantity=0)}
+        out, create = self._run(prods, True)
+        items = create.await_args.kwargs["items"]
+        self.assertEqual([(i["product_id"], i["quantity"]) for i in items], [(1, 4)])
+        self.assertIn("omborda yo'qlari chiqarildi", create.await_args.kwargs["address_note"])
+        self.assertEqual(out["order_id"], 80)
+
+    def test_partial_and_too_small(self):
+        prods = {**P, 1: dict(P[1], quantity=1), 4: dict(P[4], quantity=1)}
+        out, create = self._run(prods, True)              # 100 000 + 100 000 < 300 000
+        create.assert_not_awaited()
+        self.assertEqual(out["error"], "too_small")
+
+    def test_text_explains_and_asks(self):
+        short = [{"product_id": 9, "name": "Oq zig'ir uni 500gr", "want": 2, "have": 0},
+                 {"product_id": 8, "name": "Kokos uni", "want": 3, "have": 1}]
+        for lang in ("uz", "ru", "uz_cyr"):
+            text = o.stock_text(short, lang)
+            self.assertNotIn("{", text)
+        uz = o.stock_text(short, "uz")
+        self.assertIn("hozir tugagan", uz)
+        self.assertIn("1 ta", uz)
+        self.assertIn("hech narsa yechilmadi", uz)
+        kb = o.stock_keyboard("order", "uz")
+        self.assertEqual(kb.inline_keyboard[0][0].callback_data, "osav:order:avail")
+        self.assertIn("Roziman", kb.inline_keyboard[0][0].text)
 
 
 class PrepayTest(unittest.TestCase):
