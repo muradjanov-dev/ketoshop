@@ -427,6 +427,9 @@ async def _notify_buyer(bot, order: dict, new_status: str) -> None:
         reply_markup=reply_markup,
         parse_mode="HTML",
     )
+    # 📲 Telefonga ham — Android ilova va brauzer (phone_push.py).
+    import phone_push
+    phone_push.order_status(order, new_status)
 
 
 async def _after_delivered(bot, order: dict) -> None:
