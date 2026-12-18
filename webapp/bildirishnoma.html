@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Keto Shop — bildirishnomalar</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="theme-color" content="#2E7D32">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  :root { --bg:#FFF8EC; --text:#2B2116; --hint:#7A6A55; --btn:#2E7D32; --line:#E5DAC6; --card:#fff; --berry:#B3261E; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px;
+         background:var(--bg); color:var(--text); font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  .box { max-width:420px; width:100%; text-align:center; }
+  .ico { font-size:60px; line-height:1; margin-bottom:10px; }
+  h1 { font-size:23px; margin:0 0 8px; }
+  p { margin:0 0 14px; color:var(--hint); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin:14px 0; text-align:left; }
+  .card li { margin:4px 0; }
+  button, .btn { display:block; width:100%; border:0; border-radius:14px; padding:15px; font-size:17px; font-weight:800;
+                 background:var(--btn); color:#fff; cursor:pointer; text-decoration:none; text-align:center; }
+  button[disabled] { opacity:.5; }
+  .code { font-size:44px; font-weight:900; letter-spacing:6px; margin:6px 0 2px; color:var(--btn); }
+  .err { color:var(--berry); min-height:22px; margin-top:10px; font-size:14px; }
+  .lang { position:fixed; top:12px; right:12px; background:transparent; color:var(--hint); border:1px solid var(--line);
+          width:auto; padding:6px 10px; font-size:13px; font-weight:600; border-radius:10px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<button class="lang" id="lang" type="button">Рус</button>
+<div class="box">
+  <div class="ico">🔔</div>
+  <h1 data-t="title"></h1>
+  <p data-t="lead"></p>
+  <div class="card"><ul style="margin:0;padding-left:20px" data-t="list"></ul></div>
+
+  <section id="s-start">
+    <button id="enable" type="button" data-t="enable"></button>
+  </section>
+
+  <section id="s-ios" hidden>
+    <div class="card" data-t="ios"></div>
+  </section>
+
+  <section id="s-unsupported" hidden>
+    <div class="card" data-t="unsupported"></div>
+  </section>
+
+  <section id="s-denied" hidden>
+    <div class="card" data-t="denied"></div>
+  </section>
+
+  <section id="s-confirm" hidden>
+    <p data-t="confirm1"></p>
+    <div class="code" id="code"></div>
+    <p data-t="confirm2"></p>
+    <a class="btn" id="bot" href="#" target="_blank" rel="noopener" data-t="openBot"></a>
+  </section>
+
+  <section id="s-done" hidden>
+    <div class="card" style="text-align:center" data-t="done"></div>
+  </section>
+
+  <div class="err" id="err"></div>
+</div>
+<script>
+const T = {
+  uz: {
+    title: "Telefoningizga bildirishnoma",
+    lead: "Buyurtmangiz qayerdaligini telefoningizning o'zi aytib turadi — Telegram ochiq bo'lmasa ham.",
+    list: "<li>✅ Buyurtma qabul qilindi, yo'lga chiqdi, yetkazildi</li><li>🚚 «Kuryer yaqin — 3 km qoldi»</li><li>📦 Oylik savat eslatmasi</li>",
+    enable: "🔔 Bildirishnomalarni yoqish",
+    ios: "📱 <b>iPhone'da:</b> pastdagi <b>«Ulashish»</b> (⬆️) tugmasini bosing → <b>«Bosh ekranga qo'shish»</b>. Keyin bosh ekrandagi Keto Shop belgisini ochib, shu yerda «Yoqish» ni bosing. (iOS 16.4 va undan yangi.)",
+    unsupported: "😔 Bu brauzer bildirishnomalarni qo'llamaydi. Sahifani <b>Chrome</b> (Android) yoki <b>Safari</b> (iPhone) da oching.",
+    denied: "🔕 Bildirishnomaga ruxsat berilmagan. Brauzer sozlamalarida shu sayt uchun «Bildirishnomalar» ni yoqing va sahifani yangilang.",
+    confirm1: "Deyarli tayyor! Endi Telegram botda tasdiqlang. Botda shu raqamni bosing:",
+    confirm2: "Bu sizning akkauntingiz ekanini tasdiqlash uchun — boshqa hech narsa kerak emas.",
+    openBot: "✈️ Botda tasdiqlash",
+    done: "🎉 <b>Tayyor!</b> Endi buyurtma xabarlari telefoningizga keladi. Bu sahifani yopsangiz bo'ladi.",
+    errGeneric: "Xatolik bo'ldi. Iltimos, qayta urinib ko'ring.",
+    lang: "Рус",
+  },
+  ru: {
+    title: "Уведомления на телефон",
+    lead: "Телефон сам подскажет, где ваш заказ — даже когда Telegram закрыт.",
+    list: "<li>✅ Заказ принят, в пути, доставлен</li><li>🚚 «Курьер рядом — осталось 3 км»</li><li>📦 Напоминание о ежемесячной корзине</li>",
+    enable: "🔔 Включить уведомления",
+    ios: "📱 <b>На iPhone:</b> нажмите внизу <b>«Поделиться»</b> (⬆️) → <b>«На экран Домой»</b>. Затем откройте значок Keto Shop на главном экране и нажмите здесь «Включить». (iOS 16.4 и новее.)",
+    unsupported: "😔 Этот браузер не поддерживает уведомления. Откройте страницу в <b>Chrome</b> (Android) или <b>Safari</b> (iPhone).",
+    denied: "🔕 Уведомления запрещены. Разрешите их для этого сайта в настройках браузера и обновите страницу.",
+    confirm1: "Почти готово! Подтвердите в Telegram-боте. В боте нажмите это число:",
+    confirm2: "Это нужно, чтобы подтвердить, что это ваш аккаунт — больше ничего не требуется.",
+    openBot: "✈️ Подтвердить в боте",
+    done: "🎉 <b>Готово!</b> Теперь уведомления о заказах будут приходить на телефон. Страницу можно закрыть.",
+    errGeneric: "Произошла ошибка. Попробуйте ещё раз.",
+    lang: "O'zb",
+  },
+};
+let lang = (new URLSearchParams(location.search).get('lang') || localStorage.getItem('ks_lang') || (navigator.language || '').slice(0, 2)) === 'ru' ? 'ru' : 'uz';
+const $ = s => document.querySelector(s);
+function paint() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-t]').forEach(el => { el.innerHTML = T[lang][el.dataset.t]; });
+  $('#lang').textContent = T[lang].lang;
+}
+$('#lang').onclick = () => { lang = lang === 'ru' ? 'uz' : 'ru'; localStorage.setItem('ks_lang', lang); paint(); };
+function show(id) {
+  ['s-start', 's-ios', 's-unsupported', 's-denied', 's-confirm', 's-done'].forEach(s => { $('#' + s).hidden = s !== id; });
+}
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+function keyBytes(b64) {
+  const s = (b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+let pollTimer = null;
+function waitLinked(id) {
+  clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const r = await fetch('/wpush/status?id=' + encodeURIComponent(id)).then(r => r.json());
+      if (r.linked) { clearInterval(pollTimer); localStorage.removeItem('ks_wpush'); localStorage.setItem('ks_wpush_done', '1'); show('s-done'); }
+      else if (!r.exists) { clearInterval(pollTimer); localStorage.removeItem('ks_wpush'); show('s-start'); }
+    } catch (_) {}
+  }, 3000);
+}
+function showConfirm(res) {
+  $('#code').textContent = res.code;
+  $('#bot').href = res.link;
+  show('s-confirm');
+  waitLinked(res.id);
+}
+async function enable() {
+  const btn = $('#enable'); const err = $('#err');
+  err.textContent = ''; btn.disabled = true;
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { show('s-denied'); return; }
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    await navigator.serviceWorker.ready;
+    const { key } = await fetch('/wpush/key').then(r => r.json());
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+    const res = await fetch('/wpush/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: sub.toJSON() }) }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    localStorage.setItem('ks_wpush', JSON.stringify(res));
+    showConfirm(res);
+  } catch (e) {
+    err.textContent = T[lang].errGeneric;
+  } finally { btn.disabled = false; }
+}
+$('#enable').onclick = enable;
+
+paint();
+if (!supported) show(isIOS && !standalone ? 's-ios' : 's-unsupported');
+else if (Notification.permission === 'denied') show('s-denied');
+else {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('ks_wpush') || 'null'); } catch (_) {}
+  if (saved && saved.id) showConfirm(saved);
+  else if (localStorage.getItem('ks_wpush_done') && Notification.permission === 'granted') show('s-done');
+  else show('s-start');
+}
+</script>
+</body>
+</html>

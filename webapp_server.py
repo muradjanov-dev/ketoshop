@@ -2459,6 +2459,9 @@ def create_webapp(bot: Bot, storage=None) -> web.Application:
     import push
     push.add_routes(app)
     app_release.add_routes(app)
+    # 🔔 Brauzer bildirishnomasi: /bildirishnoma, /sw.js, /wpush/* (web_push.py).
+    import web_push
+    web_push.add_routes(app)
     # 📞 Call Centre CRM: /callcentre + /cc/api/* (o'z initData tekshiruvi).
     import call_centre
     call_centre.add_routes(app)

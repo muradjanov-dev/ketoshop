@@ -1900,6 +1900,8 @@ async def handle_order_action(callback: CallbackQuery, bot: Bot):
                     reply_markup=reply_markup,
                     parse_mode="HTML",
                 )
+                import phone_push          # 📲 telefonga ham (Android ilova va brauzer)
+                phone_push.order_status(order, new_status)
             else:
                 await bot.send_message(
                     chat_id=order["user_id"],

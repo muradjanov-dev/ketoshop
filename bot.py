@@ -314,6 +314,8 @@ async def main():
     dp.include_router(courier_near.router)
     import yolda_km
     dp.include_router(yolda_km.router)
+    import web_push
+    dp.include_router(web_push.router)
     dp.include_router(link_guard_router)
     # 💬 «Peshqadam mijozlarimiz fikri» — admin-approved quotes to the channel (mijozlar_fikri.py).
     import mijozlar_fikri

@@ -65,7 +65,8 @@ class NotifyTest(unittest.TestCase):
         self.patches = [patch.object(database, "claim_release_notes", side_effect=claim),
                         patch.object(database, "release_release_notes", side_effect=release),
                         patch.object(database, "get_user_language", AsyncMock(return_value="uz")),
-                        patch.object(y, "_quiet_now", return_value=False)]
+                        patch.object(y, "_quiet_now", return_value=False),
+                        patch("phone_push.fire"), patch.object(y, "keyboard_for", AsyncMock(return_value=None))]
         for p in self.patches:
             p.start()
         self.bot = MagicMock()

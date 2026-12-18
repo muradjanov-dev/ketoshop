@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-18-yolda-km"
+RELEASE_KEY = "2026-12-18-telefon-bildirishnoma"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -36,17 +36,16 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (18.12)</b>\n"
+    "🆕 <b>Nima yangi (18.12, kechki)</b>\n"
     "\n"
-    "🚚 <b>Mijozga «buyurtmangiz yo'lda — N km qoldi» xabarlari</b>\n"
-    "1. Buyurtma «Yo'lda» bo'lgach, kuryer yaqinlashgan sari mijozga botdan har 1 km da xabar boradi: 10 km dan boshlab … 2 km, 1 km va ~300 m da «kuryer eshik oldida». Har xabarda iliq, ruhlantiruvchi jumla bor (har holatga 200+ xil, bir buyurtmada takrorlanmaydi).\n"
-    "2. Ishlashi uchun: buyurtma <b>kuryerga biriktirilgan</b> bo'lishi, kuryerning paneli ochiq yoki botga <b>jonli lokatsiya</b> ulashgan bo'lishi, mijoz manzil pinini yuborgan bo'lishi kerak.\n"
-    "3. Mijoz «🔕 Km xabarlari kerak emas» ni bossa, unga boshqa yuborilmaydi. Kechasi (22:00–08:00) yuborilmaydi.\n"
+    "🔔 <b>Telefonga bildirishnoma — Telegram yopiq bo'lsa ham</b>\n"
+    "1. <b>Brauzer orqali:</b> mijoz /bildirishnoma buyrug'ini yuboradi (yoki «yo'lda» xabaridagi «🔔 Bildirishnomalarni yoqish» tugmasini bosadi) → sahifa telefon brauzerida ochiladi → «Yoqish» → telefon ruxsat so'raydi → botda sahifadagi raqamni bosib tasdiqlaydi. Android Chrome'da darhol ishlaydi; iPhone'da avval «Bosh ekranga qo'shish» kerak (iOS 16.4+).\n"
+    "2. <b>Android ilovamizda:</b> endi buyurtma holatlari ham push bo'lib keladi (avval faqat aksiyalar edi). Firebase kaliti admin panelda yuklangan bo'lishi kerak.\n"
+    "3. Nima keladi: buyurtma qabul qilindi / tayyorlanmoqda / yo'lda / yetkazildi / bekor qilindi, «🚚 yo'lda — N km qoldi» xabarlari va Oylik savat eslatmasi. Bot xabari ham avvalgidek keladi.\n"
     "\n"
-    "📦 Oylik savat: omborda yetmagan mahsulot bo'lsa bot batafsil tushuntiradi va mijoz roziligi bilan ularsiz buyurtma beradi.\n"
-    "🤖 AI: mijoz ismi doim «opa»/«aka» bilan.\n"
+    "🚚 «Yo'lda» xabarlaridagi iboralar endi holatga qarab: uzoqda — sog'lik va «tanangiz rahmat aytadi», 1 km da — tana va oshxona, eshik oldida — mazali taomlar, oila, mehmonlar.\n"
     "\n"
-    "Rahmat 🤝"
+    "Mijozlarga /bildirishnoma ni tavsiya qilishingiz mumkin. Rahmat 🤝"
 )
 
 

@@ -78,6 +78,20 @@ def keyboard(lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, callback_data="ykm:off")]])
 
 
+async def keyboard_for(uid: int, lang: str) -> InlineKeyboardMarkup:
+    """🔕 tugmasi; brauzer bildirishnomasi yoqilmagan bo'lsa — «🔔 Telefonga bildirishnoma» ham."""
+    kb = keyboard(lang)
+    try:
+        import web_push
+        if not await web_push.has_subscription(uid):
+            btn = web_push.page_button(lang)
+            if btn:
+                kb.inline_keyboard.insert(0, [btn])
+    except Exception:
+        pass
+    return kb
+
+
 def eligible(card: dict, courier_id: int) -> bool:
     return (card.get("status") == STATUS and card.get("courier_id") == courier_id
             and (card.get("delivery_method") or "self") == "self"
@@ -114,9 +128,13 @@ async def notify(bot, card: dict, d_m: float) -> bool:
     for k in upper:
         await database.claim_release_notes(f"yolda-km:{oid}:{k}")
     lang = await database.get_user_language(uid) or "uz"
+    text = pick(oid, b, lang)
     try:
-        await bot.send_message(uid, pick(oid, b, lang), parse_mode="HTML", reply_markup=keyboard(lang),
+        await bot.send_message(uid, text, parse_mode="HTML", reply_markup=await keyboard_for(uid, lang),
                                disable_notification=b not in ("near", 1))
+        import phone_push            # 📲 telefonga ham (Android ilova va brauzer)
+        lead, _, tail = text.partition("\n\n")
+        phone_push.fire(uid, "buyurtma", {"uz": lead, "ru": lead}, {"uz": tail, "ru": tail}, tag=f"order-{oid}")
         return True
     except Exception:
         logger.info("Yolda km notice #%s to %s failed", oid, uid, exc_info=True)

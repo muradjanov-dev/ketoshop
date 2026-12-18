@@ -970,6 +970,11 @@ async def tick(bot) -> int:
         try:
             await send_card(bot, uid, lang, head=t("reminder", lang, date=sub["_when"].strftime("%d.%m")))
             sent += 1
+            import phone_push
+            d = sub["_when"].strftime("%d.%m")
+            phone_push.fire(uid, "eslatma", {"uz": "📦 Oylik savat", "ru": "📦 Ежемесячная корзина"},
+                            {"uz": f"{d} kuni olib boramiz. Botda «✅ Olib keling» ni bosing.",
+                             "ru": f"Привезём {d}. Нажмите в боте «✅ Привезите»."}, tag="oylik-savat")
         except Exception:
             logger.warning("Oylik savat reminder to %s failed", uid, exc_info=True)
         await mark(uid, reminded=sub["_key"])

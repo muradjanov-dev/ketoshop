@@ -172,6 +172,11 @@ async def cmd_start_deep_link(message: Message, command: CommandObject, state: F
     # papkalari bog'lanadi (person_folder.py), keyin oddiy START.
     # ?start=oylik_savat — kanaldagi Oylik savat posti tugmasi (oylik_kanal.py): oddiy START,
     # keyin oylik savat kartasi.
+    # ?start=wpush_<id> — brauzerdagi bildirishnoma sahifasidan tasdiqlash (web_push.py).
+    if (command.args or "").startswith("wpush_") and _is_private_chat(message):
+        import web_push
+        await web_push.start_link(message, command.args[len("wpush_"):][:40])
+        return
     if command.args == "oylik_savat":
         await _handle_start(message, None, None, None)
         if _is_private_chat(message):
