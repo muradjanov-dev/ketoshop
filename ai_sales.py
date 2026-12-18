@@ -518,10 +518,6 @@ def strip_name_address(text: str, names, allowed: str | None = None) -> str:
     (customer_portrait, egasi 2026-11-15): u qoladi, faqat yonidagi aka/opa olinadi."""
     allowed_words = {w.casefold() for w in (allowed or "").split()}
     names = [n for n in names or () if n.casefold() not in allowed_words]
-    if allowed_words and not allowed_words & _GENDERED_WORDS:
-        for word in (allowed or "").split():
-            text = re.sub(rf"\b({re.escape(word)})\s+(?:aka|opa|ака|опа)(?:jon|жон)?\b", r"\1", text,
-                          flags=re.IGNORECASE)
     for name in sorted(names or (), key=len, reverse=True):
         # "Bobur aka" / "Dilnoza opa" ham — egasi: "ism ishlatma" (aka/opa ham emas).
         n = re.escape(name) + r"(?:\s+(?:aka|opa|ака|опа))?"
@@ -550,6 +546,31 @@ def drop_gendered_address(text: str, used=()) -> str:
                   text or "", flags=re.IGNORECASE)
 
 
+def address_gender(name: str | None, stored: str | None = None) -> str:
+    """'m' / 'f' / 'unknown': portretdagi jins, bo'lmasa ismdan (name_gender, ishonch ≥ 0.8)."""
+    if stored in ("m", "f"):
+        return stored
+    import name_gender
+    gender, confidence = name_gender.infer(name)
+    return gender if gender in ("m", "f") and confidence >= 0.8 else "unknown"
+
+
+def honor_name(text: str, name: str | None, gender: str) -> str:
+    """Egasi, 2026-12-18: "opa yoki aka deb qo'shgin, ismni o'zini aytma". Javobdagi murojaat
+    ismi yonida opa/aka bo'lmasa qo'shiladi ("Nargiza" → "Nargiza opa"); jinsi noma'lum
+    bo'lsa ism umuman olinadi (yalang'och ism ham, noto'g'ri opa/aka ham yo'q)."""
+    words = (name or "").split()
+    if not words or {w.casefold() for w in words} & _GENDERED_WORDS:
+        return text
+    first = words[0]
+    if gender not in ("m", "f"):
+        return strip_name_address(text, [first])
+    cyr = bool(re.search(r"[\u0400-\u04FF]", first))
+    word = ("опа" if cyr else "opa") if gender == "f" else ("ака" if cyr else "aka")
+    return re.sub(rf"\b({re.escape(first)})\b(?!\s+(?:aka|opa|ака|опа|akajon|opajon|акажон|опажон)\b)",
+                  rf"\1 {word}", text, flags=re.IGNORECASE)
+
+
 def finish_address(reply: str, user, customer_text: str, session: dict) -> str:
     """Model javobidagi murojaat: Telegram ismi bilan emas, o'zi aytgan ism qoladi,
     aka/opa faqat mijoz o'zi ishlatgan bo'lsa (bot ham, sayt ham)."""
@@ -558,7 +579,10 @@ def finish_address(reply: str, user, customer_text: str, session: dict) -> str:
     used = session.setdefault("gendered_used", set())
     used.update(w.casefold() for w in re.findall(r"\w+", customer_text or "")
                 if w.casefold() in _GENDERED_WORDS)
-    reply = strip_name_address(reply, names, allowed=session.get("address_name"))
+    allowed = session.get("address_name")
+    reply = strip_name_address(reply, names, allowed=allowed)
+    if allowed:
+        reply = honor_name(reply, allowed, address_gender(allowed, session.get("address_gender")))
     return drop_gendered_address(reply, used)
 
 
@@ -1480,7 +1504,9 @@ def _sales_rules() -> str:
         "Savoli ham bo'lsa — savoliga javob ber.\n"
         "- TELEGRAM ISMI BILAN MUROJAAT QILMA ('Rahmat, Bobur', 'Hurmatli Dilnoza' — yo'q; "
         "egasi, 2026-10-14). Faqat mijoz o'zi aytgan murojaat ismi bilan (PORTRET da yoki "
-        "suhbatda 'menga X deb murojaat qiling' desa) — ba'zan, tabiiy joyda (egasi, 2026-11-15).\n"
+        "suhbatda 'menga X deb murojaat qiling' desa) — ba'zan, tabiiy joyda (egasi, 2026-11-15). "
+        "Ismni hech qachon yolg'iz yozma — doim 'Nargiza opa' / 'Bobur aka' (egasi, 2026-12-18: "
+        "\"opa yoki aka deb qo'shgin ismni o'zini aytma\"); jinsi aniq bo'lmasa ismsiz murojaat qil.\n"
         "- 'aka', 'opa', 'uka', 'singlim', 'brat' kabi jinsga bog'liq murojaat ishlatma — mijoz "
         "o'zi shunday yozmagan bo'lsa.\n"
         "- OHANG — MAKSIMAL ODOB: muloyim va g'amxo'r sotuvchi. Mijozga doim 'siz' deb "
@@ -3557,6 +3583,7 @@ async def _opening_context(user_id: int) -> str:
     portrait = await _portrait(user_id)
     if portrait and portrait.get("display_name") and not portrait.get("opted_out_at"):
         _session(user_id)["address_name"] = portrait["display_name"]
+        _session(user_id)["address_gender"] = portrait.get("gender")
     try:
         parts.append(await ai_memory.build_profile(user_id, await _lang(user_id),
                                                    portrait=portrait or {}))

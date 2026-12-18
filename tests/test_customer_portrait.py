@@ -536,9 +536,35 @@ class AddressTest(unittest.TestCase):
         user = NS(first_name="Dilnoza", full_name="Dilnoza Karimova")
         reply = ai_sales.finish_address("Rahmat, Dilnoza opa 😊 Karimova, buyurtmangiz tayyor.",
                                         user, "bodom uni bormi", session)
-        self.assertIn("Dilnoza", reply)
-        self.assertNotIn("opa", reply)
+        self.assertIn("Dilnoza opa", reply)                 # egasi, 2026-12-18: ism doim opa/aka bilan
+        self.assertEqual(reply.count("opa"), 1)
         self.assertNotIn("Karimova,", reply)
+
+    def test_bare_chosen_name_gets_opa_or_aka(self):
+        # Egasi, 2026-12-18: "opa yoki aka deb qo'shgin ismni o'zini aytma".
+        user = NS(first_name="Гиза🦋", full_name="Гиза🦋")
+        reply = ai_sales.finish_address("Assalomu alaykum, Nargiza 😊\n\nQora solod…", user, "Qora solod",
+                                        {"address_name": "Nargiza"})
+        self.assertIn("Nargiza opa", reply)
+        reply = ai_sales.finish_address("Assalomu alaykum, Bobur 😊", NS(first_name="B", full_name="B"), "salom",
+                                        {"address_name": "Bobur"})
+        self.assertIn("Bobur aka", reply)
+        reply = ai_sales.finish_address("Здравствуйте, Наргиза 😊", NS(first_name="B", full_name="B"), "салом",
+                                        {"address_name": "Наргиза"})
+        self.assertIn("Наргиза опа", reply)
+        reply = ai_sales.finish_address("Rahmat, Bobur aka 😊", NS(first_name="B", full_name="B"), "salom",
+                                        {"address_name": "Bobur"})
+        self.assertEqual(reply.count("aka"), 1)               # never twice
+
+    def test_unknown_gender_drops_the_name(self):
+        reply = ai_sales.finish_address("Rahmat, Zzqx 😊", NS(first_name="B", full_name="B"), "salom",
+                                        {"address_name": "Zzqx"})
+        self.assertNotIn("Zzqx", reply)
+
+    def test_stored_gender_wins(self):
+        reply = ai_sales.finish_address("Rahmat, Zzqx 😊", NS(first_name="B", full_name="B"), "salom",
+                                        {"address_name": "Zzqx", "address_gender": "f"})
+        self.assertIn("Zzqx opa", reply)
 
     def test_without_a_chosen_name_old_rule_applies(self):
         user = NS(first_name="Bobur", full_name="Bobur")
