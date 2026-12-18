@@ -29,8 +29,10 @@ class AnglesTest(unittest.TestCase):
 
     def test_numbers_match_the_real_terms(self):
         money = p.message_for([k for k, _ in p.ANGLES].index("pul"), "uz")[0]
-        self.assertIn("800 000", money)
+        self.assertIn("400 000", money)
         self.assertIn("1 000 000", money)
+        self.assertIn("Toshkent", money)
+        self.assertNotIn("800 000", money)
         self.assertIn(f"−{oylik_savat.TIERS[0][1]}%", money)
         pick = p.message_for([k for k, _ in p.ANGLES].index("tanlash"), "uz")[0]
         self.assertIn("300 000", pick)

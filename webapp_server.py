@@ -1076,7 +1076,8 @@ async def api_savat(request: web.Request):
     sub = await oylik_savat.get(uid)
     return _json({
         "allowed": True, "lang": lang, "tiers": [{"sum": s, "percent": d} for s, d in oylik_savat.TIERS],
-        "min_sum": oylik_savat.MIN_SUM, "free_courier_sum": __import__("delivery_prices").free_from(),
+        "min_sum": oylik_savat.MIN_SUM, "free_courier_sum": oylik_savat.FREE_COURIER_SUM,
+        "gift_from": oylik_savat.GIFT_FROM,
         "gift": await oylik_savat.gift_text(uid, lang),
         "catalog": await oylik_savat.catalog(lang),
         "subscription": {"items": sub["items"], "day": sub["day"], "delivery": sub["delivery"],

@@ -40,9 +40,9 @@ class TierTest(unittest.TestCase):
         self.assertEqual([o.tier_percent(s) for s in sums], [0, 0, 0, 0, 0, 0, 0, 0, 5, 5])
         self.assertEqual(o.MIN_SUM, 300_000)
 
-    def test_free_courier_is_the_shops_own_threshold(self):
-        from config import FREE_DELIVERY_FROM
-        self.assertEqual(o.FREE_COURIER_SUM, FREE_DELIVERY_FROM)
+    def test_owner_terms_2026_12_18(self):
+        # Egasi: "400.000 dan yuqoriga sovg'a, 1.000.000 dan yuqori toshkent ichida bo'lsa bepul".
+        self.assertEqual((o.GIFT_FROM, o.FREE_COURIER_SUM), (400_000, 1_000_000))
 
     def test_next_tier_hint(self):
         self.assertEqual(o.next_tier(120_000), {"need": 880_000, "percent": 5, "free_courier": True})
@@ -81,9 +81,24 @@ class PriceTest(unittest.TestCase):
         r = basket((1, 10))                                            # 1 000 000 → −5% = 950 000
         self.assertEqual((r["percent"], r["subtotal"], r["delivery_fee"], r["free_courier"]), (5, 950000, 0, True))
         self.assertEqual(r["savings"], 50000)                          # the shop gives the courier to everyone here
-        r = basket((1, 8))                                             # 800 000: free courier, no discount
-        self.assertEqual((r["percent"], r["subtotal"], r["delivery_fee"], r["free_courier"]), (0, 800000, 0, True))
+        r = basket((1, 8))                                             # 800 000: no longer free (1 000 000 dan)
+        self.assertEqual((r["percent"], r["subtotal"], r["delivery_fee"], r["free_courier"]), (0, 800000, 35000, False))
         self.assertEqual(r["savings"], 0)
+        r = basket((1, 9), (4, 1))                                     # 1 000 000 exactly — free in the city
+        self.assertEqual((r["delivery_fee"], r["free_courier"], r["in_city"]), (0, True, True))
+
+    def test_free_only_inside_tashkent(self):
+        import courier_zone
+        far = {"method": "self", "lat": 41.469, "lng": 69.582}
+        r = basket((1, 12), delivery=far)                              # 1 200 000 outside the city — not free
+        self.assertFalse(r["free_courier"])
+        self.assertFalse(r["in_city"])
+        self.assertEqual(r["delivery_fee"], courier_zone.extra_fee(41.469, 69.582))   # the shop's own rule: km
+        self.assertGreater(r["delivery_fee"], 0)
+
+    def test_gift_from_400k(self):
+        self.assertEqual((basket((1, 3))["gift"], basket((1, 3))["gift_need"]), (False, 100000))
+        self.assertEqual((basket((1, 4))["gift"], basket((1, 4))["gift_need"]), (True, 0))
 
     def test_outside_city_km_still_paid_with_free_courier(self):
         import courier_zone
@@ -136,6 +151,33 @@ class GiftTest(unittest.TestCase):
         self.assertEqual(notify.await_args.args[2][-1], gift)
 
 
+    def test_small_basket_has_no_gift(self):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+        import database
+        import gift_campaign
+        create = AsyncMock(return_value=(79, []))
+        sub = {"items": [{"product_id": 1, "quantity": 3}], "status": "active",
+               "delivery": {"method": "self", "name": "A", "phone": "+998901234567", "address": "X", "lat": 41.311, "lng": 69.279}}
+        with patch.object(o, "get", AsyncMock(return_value=sub)), patch.object(o, "products_for", AsyncMock(return_value=P)), \
+                patch.object(o, "mark", AsyncMock()), patch.object(database, "create_order", create), \
+                patch.object(gift_campaign, "gift_lines", AsyncMock(return_value=[{"is_gift": True}])) as gl, \
+                patch("handlers.cart._notify_sellers", AsyncMock()), patch("handlers.cart.send_order_thanks", AsyncMock()):
+            asyncio.run(o.place_order(MagicMock(), 42))                 # 300 000 < 400 000
+        gl.assert_not_awaited()
+        self.assertFalse(any(i.get("is_gift") for i in create.await_args.kwargs["items"]))
+
+    def test_summary_tells_the_terms(self):
+        sub = {"day": 5, "status": "active", "delivery": {"method": "self"}}
+        text = o.summary_text(sub, basket((1, 3)), "uz", date(2026, 12, 18), gift="🎁 Eritritol")
+        self.assertIn("400 000", text)
+        self.assertIn("1 000 000", text)
+        self.assertNotIn("Eritritol", text)
+        text = o.summary_text(sub, basket((1, 10)), "uz", date(2026, 12, 18), gift="🎁 Eritritol")
+        self.assertIn("Eritritol", text)
+        self.assertIn("bepul", text)
+
+
 class PrepayTest(unittest.TestCase):
     """Egasi, 2026-12-16: keyingi oy savatini oldindan rasmiylashtirib to'lash."""
 
@@ -186,7 +228,7 @@ class PrepayTest(unittest.TestCase):
         datas = [b.callback_data for row in kb.inline_keyboard for b in row]
         self.assertIn("osav:prepay", datas)
         for lang in ("uz", "ru"):
-            text = o.t("prepaid", lang, order_id=1, total="1", date="03.01.2027", card="9860", recipient="R")
+            text = o.t("prepaid", lang, order_id=1, total="1", date="03.01.2027", card="9860", recipient="R", gift="")
             self.assertIn("9860", text)
 
 

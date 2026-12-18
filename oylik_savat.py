@@ -12,9 +12,9 @@ zarar chiqardi); egasi: "mahsulot soniga emas balki summaga", "A variantni qil" 
 Qanday ishlaydi
   * Saytda (webapp/savat.html): mijoz mahsulotlarni rasm bilan savatga
     tashlaydi. Chegirma savatning do'kon narxidagi SUMMASIGA qarab (TIERS,
-    kamida MIN_SUM). FREE_COURIER_SUM dan kuryerning asosiy 25 000 i olinmaydi
-    (do'kondagi qoida bilan bir xil), shahardan tashqaridagi km haqi
-    (courier_zone) odatdagidek. Obuna chegirmasi allaqachon chegirmadagi va
+    kamida MIN_SUM). GIFT_FROM dan sovg'a qo'shiladi; FREE_COURIER_SUM dan
+    Toshkent shahri ichida yetkazish bepul (shahardan tashqarida — do'kondagi
+    odatdagi narx va km haqi, courier_zone). Obuna chegirmasi allaqachon chegirmadagi va
     foydasi MIN_MARGIN dan kam mahsulotlarga qo'shilmaydi (takes_discount).
     Oyning qaysi kuni kelishini tanlaydi (1–28), qayerga yetkazishni tasdiqlaydi.
   * Botda: /oylik_savat — o'z savatining animatsiyasi (GIF: rasmlar birma-bir
@@ -23,8 +23,8 @@ Qanday ishlaydi
     xabarni o'zi yuboradi (REMIND_DAYS_BEFORE). Buyurtma faqat mijoz
     «Olib keling» ni bosganda tuziladi, o'zi tuzilmaydi.
   * Buyurtma oddiy buyurtma kabi: ombordan ayriladi, adminlarga kartochka
-    keladi (izohda «📦 Oylik savat»), sovg'a aksiyasi ham qo'shiladi
-    (gift_campaign). Mijozning oddiy savatiga tegilmaydi.
+    keladi (izohda «📦 Oylik savat»), savat GIFT_FROM dan bo'lsa sovg'a
+    aksiyasi ham qo'shiladi (gift_campaign). Mijozning oddiy savatiga tegilmaydi.
 
 2026-12-16 dan hamma uchun ochiq (PUBLIC). Progrev xabarlari — oylik_progrev.py.
 
@@ -41,7 +41,6 @@ import os
 from datetime import date, datetime, timedelta, timezone
 
 import database
-from config import FREE_DELIVERY_FROM
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +56,12 @@ PUBLIC = os.getenv("OYLIK_SAVAT_PUBLIC", "1").strip().lower() != "off"
 TIERS = ((1_000_000, 5),)
 # Obuna shu summadan (chegirmasiz ham) — pog'onalardan alohida, o'zgarmadi.
 MIN_SUM = 300_000
-FREE_COURIER_SUM = FREE_DELIVERY_FROM
+# Egasi, 2026-12-18: "oylik savatda 400.000 dan yuqoriga sovg'a, 1.000.000 dan yuqori
+# toshkent ichida bo'lsa bepul qilgin va buni yozib qo'y". Summa — do'kon narxida
+# (chegirmagacha), MIN_SUM va TIERS bilan bir xil. Bepul yetkazish faqat Toshkent shahri
+# ichida (courier_zone.inside_city); tashqarida — do'kondagi odatdagi narx (asosiy + km).
+GIFT_FROM = 400_000
+FREE_COURIER_SUM = 1_000_000
 MIN_MARGIN = 0.20
 MAX_LINES = 40
 MAX_QTY = 20
@@ -179,13 +183,18 @@ def price(items: list[dict], products: dict[int, dict], delivery: dict | None = 
     import delivery_prices
     from handlers.cart import delivery_fee_for
     fee, free = 0, False
-    free_sum = delivery_prices.free_from()      # do'konning amaldagi chegarasi (admin o'zgartiradi)
+    in_city = method == "self" and in_tashkent(lat, lng)
     if method == "self":
-        # The shop's own threshold, on the same (undiscounted) sum — so our
-        # discount never pushes a basket back under it.
-        free = shelf_total >= free_sum
-        fee = delivery_fee_for("self", max(shelf_total, free_sum) if free else subtotal, lat=lat, lng=lng,
-                               address=delivery.get("address"))
+        # Oylik savatning o'z qoidasi: Toshkent ichida FREE_COURIER_SUM dan — butunlay bepul
+        # (do'kon narxidagi summa, chegirma uni chegaradan pastga tushirmaydi). Qolgan hollarda
+        # do'kondagi odatdagi narx: shahar ichida asosiy narx, tashqarida do'kon qoidasi + km.
+        free = in_city and shelf_total >= FREE_COURIER_SUM
+        if free:
+            fee = 0
+        elif in_city:
+            fee = delivery_prices.courier_base(lat, lng, delivery.get("address"))
+        else:
+            fee = delivery_fee_for("self", subtotal, lat=lat, lng=lng, address=delivery.get("address"))
     elif method == "uzpost":
         import regions
         import uzpost
@@ -200,12 +209,24 @@ def price(items: list[dict], products: dict[int, dict], delivery: dict | None = 
         "delivery_fee": int(fee), "free_courier": free,
         "total": round(subtotal + fee), "savings": savings, "savings_year": savings * 12,
         "ready": shelf_total >= MIN_SUM, "min_sum": MIN_SUM,
+        "gift": shelf_total >= GIFT_FROM, "gift_from": GIFT_FROM, "gift_need": max(0, round(GIFT_FROM - shelf_total)),
+        "in_city": in_city, "free_courier_sum": FREE_COURIER_SUM,
         "self_fee": delivery_prices.courier_base(lat, lng, delivery.get("address")),
     }
 
 
+def in_tashkent(lat, lng) -> bool:
+    """Toshkent shahri ichidami. Lokatsiya yo'q — shahar ichida deb olinadi (kuryer narxi ham
+    shunday: km haqi faqat pin bilan hisoblanadi); admin buyurtmani baribir tekshiradi."""
+    import courier_zone
+    if lat is None or lng is None:
+        return True
+    return courier_zone.inside_city(lat, lng)
+
+
 async def gift_text(user_id: int, lang: str) -> str:
-    """The gift campaign's line — only for someone whose order really gets it."""
+    """The gift campaign's line — only for someone whose order really gets it
+    (savat GIFT_FROM dan bo'lsa; buni chaqiruvchi tekshiradi)."""
     try:
         import gift_campaign
         return await gift_campaign.card_line(lang) if gift_campaign.is_eligible_user(user_id) else ""
@@ -415,7 +436,9 @@ async def place_order(bot, user_id: int, prepay: bool = False) -> dict:
                 f"To'lov: KARTA (chek kutilmoqda) · {note}")
     # The gift every bot order gets (100 gr Eritritol) — at 0 so'm, so the total stays.
     import gift_campaign
-    order_items = quote["lines"] + await gift_campaign.gift_lines(user_id, quote["lines"])
+    # Oylik savatda sovg'a faqat GIFT_FROM dan (egasi, 2026-12-18).
+    gifts = await gift_campaign.gift_lines(user_id, quote["lines"]) if quote.get("gift") else []
+    order_items = quote["lines"] + gifts
     try:
         order_id, low_stock = await database.create_order(
             user_id=user_id, customer_name=delivery["name"] or "—", phone=delivery["phone"],
@@ -438,7 +461,7 @@ async def place_order(bot, user_id: int, prepay: bool = False) -> dict:
         "post_office_line": post_office, **pickup,
     }, "uz")
     if deliver_on:
-        return {"order_id": order_id, "total": quote["total"], "deliver_on": deliver_on}
+        return {"order_id": order_id, "total": quote["total"], "deliver_on": deliver_on, "gift": bool(gifts)}
     await send_order_thanks(bot, user_id, order_id, delivery["method"])
     return {"order_id": order_id, "total": quote["total"]}
 
@@ -575,20 +598,22 @@ TEXTS = {
         "total": "💰 Har oy: <b>{total} so'm</b>",
         "shelf": "Do'konda: <s>{shelf} so'm</s>",
         "savings": "💚 Siz har oy <b>{savings} so'm</b> tejaysiz (yiliga {year} so'm)",
-        "free": "🚚 Yetkazish bepul",
+        "free": "🚚 Yetkazish bepul (Toshkent ichida, 1 000 000 so'mdan)",
+        "free_need": "🚚 Toshkent ichida {sum} so'mdan yetkazish bepul",
+        "gift_need": "🎁 {sum} so'mdan sovg'a — yana {need} so'm qo'shing",
         "when": "📅 Har oy {day}-sanada · keyingisi: {next}",
         "paused": "⏸ Hozir to'xtatilgan",
         "none": ("📦 <b>Oylik savat</b>\n\nKerakli mahsulotlarni bir marta yig'ing, har oy o'zi uyingizga "
                  "keladi:\n"
-                 "• 300 000 so'mdan — obuna\n• 800 000 so'mdan — bepul yetkazish\n"
-                 "• 1 000 000 so'mdan — −5% chegirma va bepul yetkazish"),
+                 "• 300 000 so'mdan — obuna\n• 400 000 so'mdan — 🎁 sovg'a\n"
+                 "• 1 000 000 so'mdan — −5% chegirma va Toshkent ichida bepul yetkazish"),
         "btn_build": "📦 Savatni yig'ish",
         "btn_order": "✅ Olib keling",
         "btn_edit": "✏️ O'zgartirish",
         "btn_prepay": "💳 Keyingisini oldindan to'lash",
         "prepaid": ("✅ Buyurtma #{order_id} rasmiylashtirildi — <b>{date}</b> kuni olib boramiz.\n\n"
                     "💳 <b>{total} so'm</b> ni kartaga o'tkazing:\n<code>{card}</code> — {recipient}\n\n"
-                    "Chek rasmini shu chatga yuboring. 🎁 Sovg'a ham savatga qo'shilgan."),
+                    "Chek rasmini shu chatga yuboring.{gift}"),
         "btn_skip": "⏭ Bu oy kerak emas",
         "btn_pause": "⏸ To'xtatish",
         "btn_resume": "▶️ Qayta yoqish",
@@ -610,20 +635,22 @@ TEXTS = {
         "total": "💰 Каждый месяц: <b>{total} сум</b>",
         "shelf": "В магазине: <s>{shelf} сум</s>",
         "savings": "💚 Вы экономите <b>{savings} сум</b> в месяц ({year} сум в год)",
-        "free": "🚚 Доставка бесплатно",
+        "free": "🚚 Доставка бесплатно (по Ташкенту, от 1 000 000 сум)",
+        "free_need": "🚚 По Ташкенту от {sum} сум доставка бесплатно",
+        "gift_need": "🎁 От {sum} сум — подарок: добавьте ещё {need} сум",
         "when": "📅 Каждый месяц {day}-го · следующая: {next}",
         "paused": "⏸ Сейчас на паузе",
         "none": ("📦 <b>Ежемесячная корзина</b>\n\nСоберите нужные продукты один раз — каждый месяц они "
                  "сами приедут к вам:\n"
-                 "• от 300 000 сум — подписка\n• от 800 000 сум — бесплатная доставка\n"
-                 "• от 1 000 000 сум — скидка −5% и бесплатная доставка"),
+                 "• от 300 000 сум — подписка\n• от 400 000 сум — 🎁 подарок\n"
+                 "• от 1 000 000 сум — скидка −5% и бесплатная доставка по Ташкенту"),
         "btn_build": "📦 Собрать корзину",
         "btn_order": "✅ Привезите",
         "btn_edit": "✏️ Изменить",
         "btn_prepay": "💳 Оплатить следующую заранее",
         "prepaid": ("✅ Заказ #{order_id} оформлен — привезём <b>{date}</b>.\n\n"
                     "💳 Переведите <b>{total} сум</b> на карту:\n<code>{card}</code> — {recipient}\n\n"
-                    "Отправьте фото чека в этот чат. 🎁 Подарок тоже добавлен в корзину."),
+                    "Отправьте фото чека в этот чат.{gift}"),
         "btn_skip": "⏭ В этом месяце не нужно",
         "btn_pause": "⏸ Остановить",
         "btn_resume": "▶️ Включить снова",
@@ -660,8 +687,12 @@ def summary_text(sub: dict, quote: dict, lang: str, today: date, gift: str = "")
         lines.append(t("savings", lang, savings=_som(quote["savings"]), year=_som(quote["savings_year"])))
     if quote["free_courier"]:
         lines.append(t("free", lang))
-    if gift:
+    elif sub.get("delivery", {}).get("method", "self") == "self" and quote.get("in_city", True):
+        lines.append(t("free_need", lang, sum=_som(FREE_COURIER_SUM)))
+    if gift and quote.get("gift", True):
         lines.append(gift)
+    elif gift:
+        lines.append(t("gift_need", lang, sum=_som(GIFT_FROM), need=_som(quote.get("gift_need") or 0)))
     if quote["percent"] and quote["fixed"]:
         lines.append(t("fixed", lang))
     lines.append(t("when", lang, day=sub["day"], next=next_date(int(sub["day"]), today).strftime("%d.%m")))
@@ -780,7 +811,9 @@ async def cb_oylik_savat(cb: CallbackQuery):
             from config import PAYMENT_CARD_NUMBER, PAYMENT_RECIPIENT_NAME
             await _reply(cb, t("prepaid", lang, order_id=result["order_id"], total=_som(result["total"]),
                                date=result["deliver_on"].strftime("%d.%m.%Y"),
-                               card=PAYMENT_CARD_NUMBER, recipient=html.escape(PAYMENT_RECIPIENT_NAME or "")))
+                               card=PAYMENT_CARD_NUMBER, recipient=html.escape(PAYMENT_RECIPIENT_NAME or ""),
+                               gift=(" 🎁 Подарок тоже добавлен в корзину." if lang == "ru" else
+                                     " 🎁 Sovg'a ham savatga qo'shilgan.") if result.get("gift") else ""))
             return
         await _reply(cb, t("ordered", lang, order_id=result["order_id"], total=_som(result["total"])))
         return
