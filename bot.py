@@ -312,6 +312,8 @@ async def main():
     # 📍 Kuryerning jonli lokatsiyasi — boshqa lokatsiya handlerlaridan oldin (courier_near.py).
     import courier_near
     dp.include_router(courier_near.router)
+    import yolda_km
+    dp.include_router(yolda_km.router)
     dp.include_router(link_guard_router)
     # 💬 «Peshqadam mijozlarimiz fikri» — admin-approved quotes to the channel (mijozlar_fikri.py).
     import mijozlar_fikri

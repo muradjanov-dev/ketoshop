@@ -70,6 +70,11 @@ async def check(bot: Bot, courier_id: int, lat: float, lon: float) -> list[int]:
     """Yaqin buyurtmalar bo'yicha kuryerga xabar; yuborilgan buyurtma raqamlari."""
     snap = await courier_board.board_snapshot(24, "active")
     cards = [c for col in snap.get("columns", []) for c in col.get("cards", [])]
+    try:  # 🚚 mijozga «yo'lda — N km qoldi» (yolda_km.py)
+        import yolda_km
+        await yolda_km.on_position(bot, courier_id, (lat, lon), cards)
+    except Exception:
+        logger.warning("yolda_km failed for courier %s", courier_id, exc_info=True)
     sent = []
     for card, d in near_cards(cards, courier_id, (lat, lon)):
         key = f"courier-near:{courier_id}:{card['id']}"
