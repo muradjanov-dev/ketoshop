@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-18-oylik-shartlar-kanal"
+RELEASE_KEY = "2026-12-18-yolda-km"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -36,19 +36,15 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (18.12, kechki)</b>\n"
+    "🆕 <b>Nima yangi (18.12)</b>\n"
     "\n"
-    "📦 <b>Oylik savat — yangi shartlar</b>\n"
-    "1. 300 000 so'mdan — oylik savat (o'zgarmadi).\n"
-    "2. 🎁 <b>400 000 so'mdan — sovg'a</b> qo'shiladi. Undan kichik savatga sovg'a qo'shilmaydi.\n"
-    "3. 🚚 <b>1 000 000 so'mdan — Toshkent shahri ichida yetkazish bepul</b> (+ −5% chegirma). Shahardan tashqarida bepul emas: odatdagi narx va km haqi.\n"
-    "4. 1 000 000 dan kichik savatda shahar ichida kuryer narxi odatdagidek olinadi.\n"
-    "Bu shartlar savat sahifasida, botdagi savat kartasida, saytdagi Oylik savat kartasida, progrev xabarlarida va AI yordamchida yozildi.\n"
+    "🚚 <b>Mijozga «buyurtmangiz yo'lda — N km qoldi» xabarlari</b>\n"
+    "1. Buyurtma «Yo'lda» bo'lgach, kuryer yaqinlashgan sari mijozga botdan har 1 km da xabar boradi: 10 km dan boshlab … 2 km, 1 km va ~300 m da «kuryer eshik oldida». Har xabarda iliq, ruhlantiruvchi jumla bor (har holatga 200+ xil, bir buyurtmada takrorlanmaydi).\n"
+    "2. Ishlashi uchun: buyurtma <b>kuryerga biriktirilgan</b> bo'lishi, kuryerning paneli ochiq yoki botga <b>jonli lokatsiya</b> ulashgan bo'lishi, mijoz manzil pinini yuborgan bo'lishi kerak.\n"
+    "3. Mijoz «🔕 Km xabarlari kerak emas» ni bossa, unga boshqa yuborilmaydi. Kechasi (22:00–08:00) yuborilmaydi.\n"
     "\n"
-    "📣 <b>Oylik savat — endi kanalda ham progrev</b>\n"
-    "Bugundan har 2 kunda kanalga bitta post (12:00–20:00): avval barcha shartlar bilan e'lon, keyin turli rakurslar (zaxira tugashi, vaqt, pul, «obuna»dan qo'rqish, muntazamlik, tanlash, sovg'a, oldindan to'lash). Tugma botga olib boradi va mijozga savat kartasini ochadi. Kanaldagi kunlik postlar chegarasi buzilmaydi. Holat: /progrev\n"
-    "\n"
-    "🔮 <b>Prognoz aniqligi</b> — /prognoz_aniqlik: prognozlar birinchi kunlarga nisbatan qanchaga aniqlashganini ko'rsatadi (haftalik, 3 kunlik va backtest).\n"
+    "📦 Oylik savat: omborda yetmagan mahsulot bo'lsa bot batafsil tushuntiradi va mijoz roziligi bilan ularsiz buyurtma beradi.\n"
+    "🤖 AI: mijoz ismi doim «opa»/«aka» bilan.\n"
     "\n"
     "Rahmat 🤝"
 )
