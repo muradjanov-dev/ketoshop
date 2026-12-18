@@ -311,8 +311,8 @@ def uncovered_report() -> str:
     if not LAST_UNCOVERED:
         return ""
     names = sorted(LAST_UNCOVERED)
-    shown = "\n".join(f"• {html.escape(n)}" for n in names[:15])
-    more = f"\n… va yana {len(names) - 15} ta" if len(names) > 15 else ""
+    shown = "\n".join(f"• {html.escape(n)}" for n in names[:40])
+    more = f"\n… va yana {len(names) - 40} ta" if len(names) > 40 else ""
     return ("\n\n⚠️ <b>Maxsus retsept profili yo'q mahsulotlar</b> "
             "(kategoriyasi bo'yicha retsept oldi — aniqroq bo'lishi uchun reco_content.py ga profil qo'shsa bo'ladi):\n"
             + shown + more)
