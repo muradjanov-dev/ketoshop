@@ -3,10 +3,11 @@
 Egasi, 2026-12-18: "har 1km da xabardor qilib tura olamizmi? masalan buyurtmangiz yo'lda 6km qoldi,
 keyin 5km qoldi va ruhlantiruvchi so'zlardan aytib tursak har statusda menga 200 xil shunday jumlalar
 tuzib ber". Har xabar = holat jumlasi (LEADS[holat]) + ruhlantiruvchi jumla (TAILS):
-o'zbekchada har holatga 20 × 40 = 800, ruschada 10 × 30 = 300 xil. Bitta buyurtma ichida
+o'zbekchada har holatga 20 × 60 = 1200, ruschada 10 × 40 = 400 xil. Bitta buyurtma ichida
 ruhlantiruvchi jumla takrorlanmaydi (yolda_km.pick).
 
 Holatlar: "km" — 2 km dan uzoq ({km} bilan), "one" — 1 km qoldi, "near" — ~300 m, eshik oldida.
+Ruhlantiruvchi jumla holatga mos mavzudan (STATUS_GROUPS).
 Bosim, va'da va aniq vaqt yo'q: masofa to'g'ri chiziq bo'yicha, shuning uchun «taxminan».
 """
 from __future__ import annotations
@@ -164,6 +165,27 @@ TAILS = {
         "🍯 Shirin, lekin zararsiz — endi buni o'zingiz pishira olasiz.",
         "🌿 Natural taomlar — oilangiz sog'lig'iga eng chiroyli sovg'a.",
         "🥘 Qozoningiz to'lsin, dasturxoningiz fayzli bo'lsin!",
+        # Egasi, 2026-12-18: "endi tanangiz, oshqozoningiz, aqlingiz ... sizga rahmat aytadi chunki ...".
+        "💚 Endi tanangiz sizga rahmat aytadi — chunki unga shakar emas, tabiiy quvvat berasiz.",
+        "🫶 Oshqozoningiz sizga rahmat aytadi — chunki og'irlik emas, yengillik his qiladi.",
+        "🧠 Aqlingiz sizga rahmat aytadi — chunki shakarsiz ovqat fikrni tiniq qiladi.",
+        "❤️ Yuragingiz sizga rahmat aytadi — chunki uni zararli yog' va shakardan asrayapsiz.",
+        "✨ Teringiz sizga rahmat aytadi — chunki tabiiy ovqat ichdan go'zallik beradi.",
+        "😴 Uyqungiz ham rahmat aytadi — chunki kechki shakarsiz dasturxon tinch uyqu beradi.",
+        "⚡ Tanangiz rahmat aytadi — chunki kun bo'yi quvvat bir tekis bo'ladi, charchoq kamayadi.",
+        "🦵 Bo'g'imlaringiz rahmat aytadi — chunki ortiqcha vazn yuki asta-sekin yengillashadi.",
+        "🫁 Butun organizmingiz rahmat aytadi — chunki unga kerakli narsani berayapsiz.",
+        "🙂 Kayfiyatingiz rahmat aytadi — chunki shakar sakrashlarisiz kun ham xotirjam o'tadi.",
+        "🩺 Qondagi shakar rahmat aytadi — chunki keto uni barqaror ushlab turadi.",
+        "💪 Mushaklaringiz rahmat aytadi — chunki sifatli oqsil va foydali yog' olasiz.",
+        "🧘 Asablaringiz rahmat aytadi — chunki to'g'ri ovqat xotirjamlik beradi.",
+        "🌿 Ichaklaringiz rahmat aytadi — chunki tolali tabiiy mahsulotlar ularga yoqadi.",
+        "👀 Ko'zlaringiz ham quvonadi — chunki dasturxoningiz chiroyli va sog'lom bo'ladi.",
+        "🧬 Har bir hujayrangiz rahmat aytadi — chunki unga toza, tabiiy oziq berasiz.",
+        "🏃 Oyoqlaringiz rahmat aytadi — chunki yengil tana bilan yurish ham oson.",
+        "🧠 Xotirangiz rahmat aytadi — chunki foydali yog'lar miya uchun eng yaxshi yoqilg'i.",
+        "💚 Kelajakdagi o'zingiz bugungi o'zingizga rahmat aytadi — chunki bugun to'g'ri tanladingiz.",
+        "🫶 Tanangiz, oshqozoningiz va aqlingiz — hammasi birga rahmat aytadi!",
     ),
     "ru": (
         "💚 Спасибо за здоровый выбор — сегодня вы снова позаботились о себе.",
@@ -196,11 +218,47 @@ TAILS = {
         "🧁 Дети полюбят и сладости без сахара — вот увидите!",
         "🥗 Гости спросят «как вы это приготовили?» — а вы просто улыбнётесь 😊",
         "❤️ Каждое полезное блюдо для семьи — знак вашей заботы.",
+        "💚 Ваше тело скажет спасибо — ведь вы даёте ему натуральную энергию, а не сахар.",
+        "🫶 Желудок скажет спасибо — вместо тяжести придёт лёгкость.",
+        "🧠 Ваш ум скажет спасибо — еда без сахара делает мысли ясными.",
+        "❤️ Сердце скажет спасибо — вы бережёте его от сахара и вредных жиров.",
+        "✨ Кожа скажет спасибо — натуральная еда дарит красоту изнутри.",
+        "⚡ Тело скажет спасибо — энергия весь день ровная, усталости меньше.",
+        "🙂 Настроение скажет спасибо — без сахарных скачков день спокойнее.",
+        "🌿 Кишечник скажет спасибо — ему нравятся натуральные продукты с клетчаткой.",
+        "💚 Вы будущий скажете спасибо себе сегодняшнему — за правильный выбор.",
+        "🫶 Тело, желудок и ум — все вместе говорят вам спасибо!",
     ),
 }
 
 
-def all_variants(lang: str, status: str) -> list[str]:
-    """Holatning barcha jumla variantlari (ko'rib chiqish uchun) — LEADS × TAILS."""
+
+
+# Mavzular (TAILS dagi tartib bo'yicha): umumiy ruhlantirish, oshxona/oila/mehmon/qo'shnilar,
+# «tanangiz rahmat aytadi». Holat sari hikoya: uzoqda — sog'lik va tana; 1 km da — tana va
+# oshxona; eshik oldida — mazali taomlar, oila, mehmonlar (egasi, 2026-12-18).
+GROUP_SIZES = {"uz": {"umumiy": 20, "oshxona": 20, "tana": 20}, "ru": {"umumiy": 20, "oshxona": 10, "tana": 10}}
+GROUP_NAMES = {"umumiy": "Umumiy ruhlantirish", "oshxona": "Mazali taomlar, oila, mehmonlar, qo'shnilar",
+               "tana": "«Tanangiz rahmat aytadi, chunki …»"}
+STATUS_GROUPS = {"km": ("umumiy", "tana"), "one": ("tana", "oshxona"), "near": ("oshxona", "umumiy")}
+STATUS_NAMES = {"km": "Yo'lda: 10 km … 2 km qoldi (har km da)", "one": "1 km qoldi",
+                "near": "Eshik oldida (~300 m)"}
+
+
+def groups(lang: str) -> dict[str, tuple[str, ...]]:
     lg = "ru" if lang == "ru" else "uz"
-    return [f"{lead}\n\n{tail}" for lead in LEADS[lg][status] for tail in TAILS[lg]]
+    out, i = {}, 0
+    for name, n in GROUP_SIZES[lg].items():
+        out[name] = TAILS[lg][i:i + n]
+        i += n
+    return out
+
+
+def tails_for(lang: str, status: str) -> list[str]:
+    g = groups(lang)
+    return [t for name in STATUS_GROUPS[status] for t in g[name]]
+
+
+def all_variants(lang: str, status: str) -> list[str]:
+    lg = "ru" if lang == "ru" else "uz"
+    return [f"{lead}\n\n{tail}" for lead in LEADS[lg][status] for tail in tails_for(lg, status)]

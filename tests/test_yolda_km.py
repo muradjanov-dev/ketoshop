@@ -22,6 +22,16 @@ class TextTest(unittest.TestCase):
                 v = T.all_variants(lang, st)
                 self.assertGreaterEqual(len(set(v)), 200, (lang, st))
 
+    def test_status_themes(self):
+        g = T.groups("uz")
+        self.assertTrue(all(len(v) == 20 for v in g.values()))
+        self.assertTrue(set(T.tails_for("uz", "near")) >= set(g["oshxona"]))
+        self.assertFalse(set(T.tails_for("uz", "km")) & set(g["oshxona"]))   # uzoqda — sog'lik va tana
+        self.assertIn("pishir", " ".join(g["oshxona"]))
+        self.assertIn("rahmat aytadi", " ".join(g["tana"]))
+        near = y.pick(1500, "near", "uz").split("\n\n")[1]
+        self.assertIn(near, T.tails_for("uz", "near"))
+
     def test_buckets(self):
         self.assertEqual([y.bucket(d) for d in (250, 301, 999, 1000, 1001, 5600)], ["near", 1, 1, 1, 2, 6])
         self.assertEqual([y.status_of(b) for b in ("near", 1, 4)], ["near", "one", "km"])
