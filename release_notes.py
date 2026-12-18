@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-18-telefon-bildirishnoma"
+RELEASE_KEY = "2026-12-19-portret-karta-1500"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -36,16 +36,19 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (18.12, kechki)</b>\n"
+    "🆕 <b>Nima yangi (19.12)</b>\n"
     "\n"
-    "🔔 <b>Telefonga bildirishnoma — Telegram yopiq bo'lsa ham</b>\n"
-    "1. <b>Brauzer orqali:</b> mijoz /bildirishnoma buyrug'ini yuboradi (yoki «yo'lda» xabaridagi «🔔 Bildirishnomalarni yoqish» tugmasini bosadi) → sahifa telefon brauzerida ochiladi → «Yoqish» → telefon ruxsat so'raydi → botda sahifadagi raqamni bosib tasdiqlaydi. Android Chrome'da darhol ishlaydi; iPhone'da avval «Bosh ekranga qo'shish» kerak (iOS 16.4+).\n"
-    "2. <b>Android ilovamizda:</b> endi buyurtma holatlari ham push bo'lib keladi (avval faqat aksiyalar edi). Firebase kaliti admin panelda yuklangan bo'lishi kerak.\n"
-    "3. Nima keladi: buyurtma qabul qilindi / tayyorlanmoqda / yo'lda / yetkazildi / bekor qilindi, «🚚 yo'lda — N km qoldi» xabarlari va Oylik savat eslatmasi. Bot xabari ham avvalgidek keladi.\n"
+    "🔔 <b>Bildirishnoma — bir bosishda</b>\n"
+    "Har buyurtmadan keyingi «rahmat» xabari ostida «🔔 Bildirishnomalarni yoqish» tugmasi bor: bosadi → «Yoqish» → «Ruxsat berish». Raqam tasdiqlash olib tashlandi. Telegram ichida ochilsa — «🌐 Chrome'da ochish» tugmasi chiqadi.\n"
+    "🧪 /push_sinov — o'zingizga buyurtma yo'lini (qabul → yo'lda → 10…1 km → yetkazildi) bot va telefon bildirishnomasi bilan ko'rasiz.\n"
     "\n"
-    "🚚 «Yo'lda» xabarlaridagi iboralar endi holatga qarab: uzoqda — sog'lik va «tanangiz rahmat aytadi», 1 km da — tana va oshxona, eshik oldida — mazali taomlar, oila, mehmonlar.\n"
+    "🎁 <b>1 500-buyurtmaga 100 000 Keto</b>\n"
+    "Bot sizga nomzodlar kartasini yuboradi — bittasini bosing: Keto hisobga tushadi, mijozga tantanali xabar va kanalga e'lon chiqadi.\n"
     "\n"
-    "Mijozlarga /bildirishnoma ni tavsiya qilishingiz mumkin. Rahmat 🤝"
+    "🧑‍🤝‍🧑 <b>Portret kartasi</b>\n"
+    "Yetkazilgandan 2 soat keyin mijozga bir marta 3 ta tugmali savol: murojaat («Nargiza opa»), yosh oralig'i, maqsad. Javob berganga 100 Keto. AI suhbatda so'ramaydi. Sinash: /portret_karta\n"
+    "\n"
+    "Rahmat 🤝"
 )
 
 

@@ -176,7 +176,8 @@ def person(row: dict, topics: list[dict] | None = None) -> dict:
     out.update(
         display_name=row.get("display_name") or None,
         age=int(age) if age is not None else None,
-        age_group=(row.get("age_group") or customer_portrait.age_group(int(age))) if age is not None else None,
+        age_group=(row.get("age_group") or customer_portrait.age_group(int(age))) if age is not None
+        else (row.get("age_group") or None),
         gender=row.get("gender") or "unknown",
         gender_source=row.get("gender_source"),
         gender_confidence=round(float(confidence), 2) if confidence is not None else None,
