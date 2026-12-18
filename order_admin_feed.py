@@ -281,10 +281,10 @@ def build_card(order: dict, lang: str, *, title: str, by: str,
     if items:
         lines.append("")
         lines.append(_t("items", lang))
-        for it in items[:ITEMS_SHOWN]:
+        def row_of(it: dict) -> str:
             name = esc(str(it.get("name") or "—"))
             unit = esc(line_unit(it, lang))
-            row = f"• {name} × {_qty(it.get('quantity'))}"
+            row = f"{name} × {_qty(it.get('quantity'))}"
             if unit:
                 row += f" {unit}"
             if it.get("is_bonus"):
@@ -294,7 +294,10 @@ def build_card(order: dict, lang: str, *, title: str, by: str,
                     row += f" — {_som(float(it['price']) * float(it.get('quantity') or 0))}"
                 except (TypeError, ValueError):
                     pass
-            lines.append(row)
+            return row
+        # Raqamlangan, kategoriyaga ajratilgan (egasi, 2026-12-18) — order_groups.py.
+        import order_groups
+        lines.extend(order_groups.render(items, lang, row_of, limit=ITEMS_SHOWN))
         if len(items) > ITEMS_SHOWN:
             lines.append(_t("more", lang, n=len(items) - ITEMS_SHOWN))
 
@@ -373,6 +376,8 @@ async def _send_card(bot: Bot, chat_id: int, order: dict, contact: str, *,
     lang = await database.get_user_language(chat_id)
     history = ("" if is_typed_by_admin(order)
                else await order_history_block(order.get("user_id"), order["id"], lang))
+    import order_groups
+    await order_groups.refresh()
     text = build_card(order, lang, history=history, contact=contact, **card_kw)
     markup = _markup(order, lang, chat_id, username) if buttons else None
     if message_id:
