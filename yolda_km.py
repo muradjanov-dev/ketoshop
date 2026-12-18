@@ -43,19 +43,27 @@ def status_of(b) -> str:
     return "near" if b == "near" else "one" if b == 1 else "km"
 
 
-def pick(oid: int, b, lang: str) -> str:
-    """Holat jumlasi + ruhlantiruvchi jumla. Bir buyurtmada tail takrorlanmaydi: buyurtmaga
-    xos aralashtirilgan tartibdan har bosqich keyingisini oladi."""
+def _tail_plan(oid: int, lang: str) -> dict:
+    """Shu buyurtmaning har bosqichi uchun ruhlantiruvchi jumla: holat mavzusidan, buyurtma
+    ichida takrorlanmaydi (buyurtmaga xos tartib, oldingi bosqichlarda ishlatilgani o'tkaziladi)."""
     lg = "ru" if lang == "ru" else "uz"
-    st = status_of(b)
-    step = 0 if b == "near" else int(b)
-    rng = random.Random(f"{oid}")
-    tails = list(T.TAILS[lg])
-    rng.shuffle(tails)
-    tail = tails[(START_KM + 1 - step) % len(tails)] if step else tails[(START_KM + 1) % len(tails)]
-    leads = T.LEADS[lg][st]
+    order = list(T.TAILS[lg])
+    random.Random(f"{oid}").shuffle(order)
+    used, plan = set(), {}
+    for b in list(range(START_KM, 0, -1)) + ["near"]:
+        pool = set(T.tails_for(lg, status_of(b)))
+        tail = next(t for t in order if t in pool and t not in used)
+        used.add(tail)
+        plan[b] = tail
+    return plan
+
+
+def pick(oid: int, b, lang: str) -> str:
+    """Holat jumlasi + shu holat mavzusidagi ruhlantiruvchi jumla."""
+    lg = "ru" if lang == "ru" else "uz"
+    leads = T.LEADS[lg][status_of(b)]
     lead = leads[random.Random(f"{oid}:{b}").randrange(len(leads))]
-    text = lead.format(oid=oid, km=b if b != "near" else "") + "\n\n" + tail
+    text = lead.format(oid=oid, km=b if b != "near" else "") + "\n\n" + _tail_plan(oid, lg)[b]
     if lang == "uz_cyr":
         from translit import lat_to_cyr
         text = lat_to_cyr(text)
