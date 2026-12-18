@@ -36,6 +36,110 @@ Every entry carries uz + ru. Cyrillic Uzbek is transliterated from the Latin
 source at render time, same as the rest of the bot.
 """
 
+# Egasi, 2026-12-18: «Maxsus retsept profili yo'q mahsulotlar» ro'yxatidagilarga ham shaxsiy tavsiya.
+PASTA = {
+    "key": "pasta",
+    "emoji": "🍝",
+    "match": ["makaron", "макарон", "spagett", "spaghett", "спагет", "vermishel", "vermişel", "вермиш",
+              "lapsha", "лапша", "funchoz", "фунчоз", "rojki", "рожки", "ragushk", "barilla", "makfa",
+              "noodle", "shirataki", "ширатаки", "soba ", "udon"],
+    "name": {"uz": "Parhez makaronlar", "ru": "Диетическая паста"},
+    "shop": "makaron",
+    "benefits": [
+        {"uz": "Glyutensiz makaron (guruch, makkajo'xori, grechka unidan) — glyutenni ko'tara olmaydiganlar uchun odatdagi makaronning o'rnini bosadi. Sotib olishda qadoqdagi «glyutensiz» yozuviga qarang: ismaloqli va ko'p donli makaronlar odatda bug'doydan bo'ladi.",
+         "ru": "Безглютеновая паста (из рисовой, кукурузной, гречневой муки) заменяет обычные макароны тем, кто не переносит глютен. Смотрите на надпись «без глютена» на упаковке: шпинатная и мультизерновая паста обычно из пшеницы."},
+        {"uz": "Makaronni «al dente» — biroz qattiqroq pishiring (qadoqdagi vaqtdan 1–2 daqiqa kam): shunda u sekinroq hazm bo'ladi va qonda shakar keskin ko'tarilmaydi. Bir porsiya — 70–80 g quruq makaron, yoniga ko'p sabzavot va oqsil qo'shing.",
+         "ru": "Варите пасту «аль денте» — на 1–2 минуты меньше времени на упаковке: так она медленнее усваивается и не даёт резкого скачка сахара. Порция — 70–80 г сухой пасты, рядом побольше овощей и белка."},
+    ],
+    "recipes": [
+        {"uz": "<b>Tovuq va ismaloqli makaron</b>\n⏱ 25 daqiqa · 🍽 3 kishilik\n\n🧾 <b>Masalliqlar:</b>\n• 220 g makaron yoki spagetti\n• 300 g tovuq filesi\n• 2 hovuch ismaloq yoki boshqa ko'kat\n• 2 bo'lak sarimsoq\n• 2 osh qoshiq zaytun yog'i\n• 100 ml qaymoq yoki 3 osh qoshiq qatiq\n• Tuz va qora murch — bir chimdimdan\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Katta qozonda suvni qaynating, tuzlang va makaronni qadoqdagidan 1 daqiqa kam pishiring.\n2. Bu orada tovuqni mayda bo'laklarga kesib, tuz va murch seping.\n3. Tovada zaytun yog'ini qizdirib, tovuqni 6–7 daqiqa har tomonini qizartiring.\n4. Maydalangan sarimsoqni qo'shib 30 soniya qovuring.\n5. Ismaloqni solib, so'liguncha 1–2 daqiqa aralashtiring.\n6. Qaymoqni quying, 1 daqiqa qaynatib oling.\n7. Suzilgan makaronni tovaga solib, yaxshilab aralashtiring va darhol torting.\n\n💡 Makaron suvidan yarim stakan qoldiring — sous quyuq bo'lib qolsa, shundan qo'shasiz.",
+         "ru": "<b>Паста с курицей и шпинатом</b>\n⏱ 25 минут · 🍽 3 порции\n\n🧾 <b>Ингредиенты:</b>\n• 220 г макарон или спагетти\n• 300 г куриного филе\n• 2 горсти шпината или другой зелени\n• 2 зубчика чеснока\n• 2 ст. ложки оливкового масла\n• 100 мл сливок или 3 ст. ложки йогурта\n• Соль и чёрный перец — по щепотке\n\n👩‍🍳 <b>Приготовление:</b>\n1. Вскипятите воду в большой кастрюле, посолите и варите пасту на 1 минуту меньше, чем на упаковке.\n2. Тем временем нарежьте курицу небольшими кусочками, посолите и поперчите.\n3. Разогрейте оливковое масло на сковороде и обжарьте курицу 6–7 минут до румяности.\n4. Добавьте измельчённый чеснок и жарьте 30 секунд.\n5. Положите шпинат и помешивайте 1–2 минуты, пока он не опадёт.\n6. Влейте сливки и дайте покипеть 1 минуту.\n7. Переложите откинутую пасту в сковороду, хорошо перемешайте и сразу подавайте.\n\n💡 Оставьте полстакана воды от пасты — если соус загустеет, добавите её."},
+        {"uz": "<b>Sovuq makaron salati (ishga olib ketish uchun)</b>\n⏱ 20 daqiqa · 🍽 2 kishilik\n\n🧾 <b>Masalliqlar:</b>\n• 150 g makaron (rojki, spiral)\n• 1 ta bodring\n• 8–10 ta cherri pomidor\n• 1 banka konserva tunets yoki 150 g pishgan tovuq\n• Bir hovuch ko'kat (ukrop, petrushka)\n• Sous: 2 osh qoshiq zaytun yog'i, 1 osh qoshiq limon sharbati, tuz, murch\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Makaronni tuzli suvda «al dente» pishiring, suzib, sovuq suv bilan chaying.\n2. Bodringni kubik, cherrini yarmiga kesing, ko'katni maydalang.\n3. Tunetsning suvini to'kib, vilka bilan bo'laklang.\n4. Sous masalliqlarini kichik idishda aralashtiring.\n5. Hammasini katta idishda sous bilan aralashtiring.\n6. Muzlatkichda 15 daqiqa tursa, ta'mi yaxshi ochiladi.\n\n💡 Pishirilib sovutilgan makaronda chidamli kraxmal ko'payadi — sovuq salat shu jihatdan issiq makarondan yengilroq.",
+         "ru": "<b>Холодный салат с пастой (взять на работу)</b>\n⏱ 20 минут · 🍽 2 порции\n\n🧾 <b>Ингредиенты:</b>\n• 150 г пасты (рожки, спиральки)\n• 1 огурец\n• 8–10 помидоров черри\n• 1 банка консервированного тунца или 150 г отварной курицы\n• Горсть зелени (укроп, петрушка)\n• Заправка: 2 ст. ложки оливкового масла, 1 ст. ложка лимонного сока, соль, перец\n\n👩‍🍳 <b>Приготовление:</b>\n1. Сварите пасту в подсоленной воде «аль денте», откиньте и промойте холодной водой.\n2. Огурец нарежьте кубиками, черри — пополам, зелень мелко порубите.\n3. Слейте жидкость с тунца и разомните его вилкой.\n4. Смешайте ингредиенты заправки в маленькой миске.\n5. Соедините всё в большой миске с заправкой.\n6. Дайте постоять 15 минут в холодильнике — вкус раскроется.\n\n💡 В сваренной и остывшей пасте больше резистентного крахмала — холодный салат в этом смысле легче горячей пасты."},
+    ],
+}
+
+COFFEE = {
+    "key": "coffee_chicory",
+    "emoji": "☕",
+    "match": ["kofe", "кофе", "coffee", "sikoriy", "sikori", "cikori", "цикори", "chicory", "tsikoriy"],
+    "name": {"uz": "Kofe va sikoriy", "ru": "Кофе и цикорий"},
+    "shop": "kofe",
+    "benefits": [
+        {"uz": "Sikoriy — kofeinsiz ichimlik: ta'mi kofega o'xshaydi, lekin uyquni buzmaydi va bosimni ko'tarmaydi. Uning ildizida inulin bor — ichakdagi foydali bakteriyalar uchun ozuqa bo'ladigan tola.",
+         "ru": "Цикорий — напиток без кофеина: по вкусу похож на кофе, но не мешает сну и не повышает давление. В его корне есть инулин — клетчатка, которой питаются полезные бактерии кишечника."},
+        {"uz": "Shakar o'rniga eritritol yoki steviya, sut o'rniga bodom yoki kokos suti qo'shsangiz, kofe va sikoriy keto ratsioniga bemalol sig'adi. Kofeni kuniga 3–4 piyoladan oshirmang.",
+         "ru": "С эритритом или стевией вместо сахара и миндальным или кокосовым молоком вместо обычного кофе и цикорий спокойно вписываются в кето. Кофе — не больше 3–4 чашек в день."},
+    ],
+    "recipes": [
+        {"uz": "<b>Sikoriyli latte (kofeinsiz)</b>\n⏱ 5 daqiqa · 🍽 1 piyola\n\n🧾 <b>Masalliqlar:</b>\n• 1–2 choy qoshiq eriydigan sikoriy\n• 100 ml qaynoq suv\n• 150 ml sut, bodom yoki kokos suti\n• 1 choy qoshiq eritritol yoki 2–3 tomchi steviya\n• Bir chimdim dolchin (ixtiyoriy)\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Piyolaga sikoriy va eritritolni soling, qaynoq suv quyib aralashtiring.\n2. Sutni qaynatmasdan isiting (kichik ko'piklar chiqquncha).\n3. Sutni ko'pirtirgich, mikser yoki yopiq bankada silkitib ko'pirtiring.\n4. Ko'pikli sutni sikoriy ustiga quying.\n5. Ustiga dolchin seping.\n\n💡 Kechqurun ham ichsa bo'ladi — kofein yo'q.",
+         "ru": "<b>Латте с цикорием (без кофеина)</b>\n⏱ 5 минут · 🍽 1 чашка\n\n🧾 <b>Ингредиенты:</b>\n• 1–2 ч. ложки растворимого цикория\n• 100 мл кипятка\n• 150 мл молока, миндального или кокосового\n• 1 ч. ложка эритрита или 2–3 капли стевии\n• Щепотка корицы (по желанию)\n\n👩‍🍳 <b>Приготовление:</b>\n1. Положите в чашку цикорий и эритрит, залейте кипятком и размешайте.\n2. Нагрейте молоко, не доводя до кипения (до мелких пузырьков).\n3. Взбейте молоко капучинатором, миксером или встряхнув в закрытой банке.\n4. Влейте молочную пенку в цикорий.\n5. Посыпьте корицей.\n\n💡 Можно пить и вечером — кофеина нет."},
+        {"uz": "<b>Sariyog'li keto kofe — nonushta o'rniga</b>\n⏱ 5 daqiqa · 🍽 1 piyola\n\n🧾 <b>Masalliqlar:</b>\n• 250 ml qaynoq qora kofe\n• 1 osh qoshiq sariyog' yoki ghi (eritilgan sariyog')\n• 1 choy qoshiq kokos yog'i\n• Xohishga ko'ra: 1 choy qoshiq eritritol, bir chimdim dolchin\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Kofeni odatdagidek damlang.\n2. Blender idishiga kofe, sariyog' va kokos yog'ini soling.\n3. 20–30 soniya ko'pik hosil bo'lguncha urib oling (qopqog'ini mahkam yoping, sochiq bilan ushlang).\n4. Piyolaga quying, xohlasangiz eritritol va dolchin qo'shing.\n\n💡 Yog'ni birdaniga ko'p qo'shmang — 1 choy qoshiqdan boshlab, organizmni o'rgating.",
+         "ru": "<b>Кето-кофе со сливочным маслом — вместо завтрака</b>\n⏱ 5 минут · 🍽 1 чашка\n\n🧾 <b>Ингредиенты:</b>\n• 250 мл горячего чёрного кофе\n• 1 ст. ложка сливочного масла или ГХИ\n• 1 ч. ложка кокосового масла\n• По желанию: 1 ч. ложка эритрита, щепотка корицы\n\n👩‍🍳 <b>Приготовление:</b>\n1. Сварите кофе как обычно.\n2. Положите в блендер кофе, сливочное и кокосовое масло.\n3. Взбейте 20–30 секунд до пены (плотно закройте крышку и придерживайте полотенцем).\n4. Перелейте в чашку, по желанию добавьте эритрит и корицу.\n\n💡 Не добавляйте сразу много масла — начните с 1 ч. ложки, чтобы организм привык."},
+    ],
+}
+
+LUPIN = {
+    "key": "lupin",
+    "emoji": "🌼",
+    "match": ["lyupin", "люпин", "lupin", "lyupen"],
+    "name": {"uz": "Lyupin uni", "ru": "Люпиновая мука"},
+    "shop": "lyupin",
+    "benefits": [
+        {"uz": "Lyupin — dukkakli o'simlik: unida oqsil ~35–40%, tola ko'p, kraxmal esa juda kam. Shuning uchun keto pishiriqlarda bodom uniga arzonroq va to'yimli qo'shimcha bo'ladi.",
+         "ru": "Люпин — бобовое растение: в его муке ~35–40% белка, много клетчатки и очень мало крахмала. Поэтому в кето-выпечке это более доступная и сытная добавка к миндальной муке."},
+        {"uz": "Ehtiyot bo'ling: yeryong'oqqa allergiyasi borlarda lyupinga ham allergiya bo'lishi mumkin. Birinchi marta oz miqdorda tatib ko'ring. Ta'mi biroz achchiqroq — boshqa un bilan 1:2 aralashtirib ishlatgan ma'qul.",
+         "ru": "Осторожно: при аллергии на арахис возможна аллергия и на люпин. Первый раз попробуйте немного. Вкус слегка горьковатый — лучше смешивать с другой мукой 1:2."},
+    ],
+    "recipes": [
+        {"uz": "<b>Lyupin va bodom unidan keto lavash</b>\n⏱ 20 daqiqa · 🍽 4 dona\n\n🧾 <b>Masalliqlar:</b>\n• 50 g lyupin uni\n• 50 g bodom uni\n• 1 osh qoshiq psillium\n• 1 ta tuxum\n• 120 ml iliq suv\n• 1/2 choy qoshiq tuz\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Idishda lyupin uni, bodom uni, psillium va tuzni aralashtiring.\n2. Tuxum va iliq suvni qo'shib xamir qoring.\n3. Xamirni 10 daqiqa qo'yib qo'ying — psillium suvni shimib, xamir yumshoq va elastik bo'ladi.\n4. 4 bo'lakka bo'lib, ikki pergament orasida yupqa (2–3 mm) yoying.\n5. Quruq tovada har tomonini 1–2 daqiqadan pishiring.\n6. Issiqligida sochiq bilan yoping — yumshoq bo'lib qoladi.\n\n💡 Ichiga tovuq, ko'kat va pishloq o'rab, tez shaurma qilsa bo'ladi.",
+         "ru": "<b>Кето-лаваш из люпиновой и миндальной муки</b>\n⏱ 20 минут · 🍽 4 штуки\n\n🧾 <b>Ингредиенты:</b>\n• 50 г люпиновой муки\n• 50 г миндальной муки\n• 1 ст. ложка псиллиума\n• 1 яйцо\n• 120 мл тёплой воды\n• 1/2 ч. ложки соли\n\n👩‍🍳 <b>Приготовление:</b>\n1. Смешайте в миске люпиновую и миндальную муку, псиллиум и соль.\n2. Добавьте яйцо и тёплую воду, замесите тесто.\n3. Оставьте на 10 минут — псиллиум впитает воду, тесто станет мягким и эластичным.\n4. Разделите на 4 части и раскатайте тонко (2–3 мм) между двумя листами пергамента.\n5. Жарьте на сухой сковороде по 1–2 минуты с каждой стороны.\n6. Горячими накройте полотенцем — останутся мягкими.\n\n💡 Заверните курицу, зелень и сыр — получится быстрая шаурма."},
+        {"uz": "<b>Lyupin unidan oqsilli quymoq</b>\n⏱ 15 daqiqa · 🍽 2 kishilik (8 dona)\n\n🧾 <b>Masalliqlar:</b>\n• 40 g lyupin uni\n• 40 g bodom yoki kokos uni\n• 2 ta tuxum\n• 120 ml sut yoki kefir\n• 1 choy qoshiq eritritol\n• 1/2 choy qoshiq pishirish kukuni, bir chimdim tuz\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Tuxum, sut va eritritolni vilka bilan aralashtiring.\n2. Lyupin uni, bodom uni, pishirish kukuni va tuzni qo'shing — xamir quyuq qaymoqdek bo'lsin.\n3. Tovani o'rtacha olovda qizdirib, ozgina yog' surting.\n4. Har quymoqqa 1 osh qoshiq xamir quying.\n5. Har tomonini 1,5–2 daqiqadan pishiring.\n6. Qatiq yoki rezavorlar bilan torting.\n\n💡 Lyupin oqsilga boy — sport qiladiganlar uchun yaxshi nonushta.",
+         "ru": "<b>Белковые панкейки на люпиновой муке</b>\n⏱ 15 минут · 🍽 2 порции (8 штук)\n\n🧾 <b>Ингредиенты:</b>\n• 40 г люпиновой муки\n• 40 г миндальной или кокосовой муки\n• 2 яйца\n• 120 мл молока или кефира\n• 1 ч. ложка эритрита\n• 1/2 ч. ложки разрыхлителя, щепотка соли\n\n👩‍🍳 <b>Приготовление:</b>\n1. Смешайте вилкой яйца, молоко и эритрит.\n2. Добавьте люпиновую и миндальную муку, разрыхлитель и соль — тесто как густая сметана.\n3. Разогрейте сковороду на среднем огне и слегка смажьте маслом.\n4. На каждый панкейк — 1 ст. ложка теста.\n5. Жарьте по 1,5–2 минуты с каждой стороны.\n6. Подавайте с йогуртом или ягодами.\n\n💡 Люпин богат белком — хороший завтрак для тех, кто занимается спортом."},
+    ],
+}
+
+CORN = {
+    "key": "corn",
+    "emoji": "🌽",
+    "match": ["kukuruz", "кукуруз", "makajohori", "makajo'xori", "makkajohori", "polenta", "полент"],
+    "name": {"uz": "Makkajo'xori mahsulotlari", "ru": "Кукурузные продукты"},
+    "shop": "makkajo'xori",
+    "benefits": [
+        {"uz": "Makkajo'xori yormasi va uni glyutensiz — bug'doyni ko'tara olmaydiganlar uchun bo'tqa va pishiriqlarga yaxshi asos. Tarkibidagi lyutein va zeaksantin ko'z salomatligi uchun foydali.",
+         "ru": "Кукурузная крупа и мука без глютена — хорошая основа для каш и выпечки тем, кто не переносит пшеницу. Лютеин и зеаксантин в её составе полезны для зрения."},
+        {"uz": "Halol aytamiz: makkajo'xori uglevodga boy, qat'iy keto uchun mos emas — PP va glyutensiz ratsionga mos. Porsiyani kichikroq qilib (40–50 g quruq), oqsil va sabzavot bilan birga yeng.",
+         "ru": "Скажем честно: кукуруза богата углеводами и не подходит для строгого кето — она для ПП и безглютенового питания. Делайте порцию поменьше (40–50 г сухой крупы) и ешьте вместе с белком и овощами."},
+    ],
+    "recipes": [
+        {"uz": "<b>Pishloqli polenta (makkajo'xori bo'tqasi)</b>\n⏱ 25 daqiqa · 🍽 3 kishilik\n\n🧾 <b>Masalliqlar:</b>\n• 150 g makkajo'xori yormasi\n• 600 ml suv yoki suv va sut yarmi\n• 30 g sariyog'\n• 50 g qattiq pishloq (qirg'ichdan o'tkazilgan)\n• 1/2 choy qoshiq tuz\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Suvni qaynatib, tuzlang.\n2. Yormani ingichka oqim bilan to'xtovsiz aralashtirib soling — shunda chuvalchang bo'lmaydi.\n3. Olovni pasaytirib, 15–20 daqiqa tez-tez aralashtirib pishiring.\n4. Bo'tqa quyuqlashib, idish devoridan ajrala boshlasa — tayyor.\n5. Sariyog' va pishloqni qo'shib aralashtiring.\n6. Qovurilgan tovuq yoki dimlangan sabzavot bilan torting.\n\n💡 Qolganini qolipga tekislab sovuting — ertasiga bo'laklab tovada qizartirsa bo'ladi.",
+         "ru": "<b>Сырная полента (кукурузная каша)</b>\n⏱ 25 минут · 🍽 3 порции\n\n🧾 <b>Ингредиенты:</b>\n• 150 г кукурузной крупы\n• 600 мл воды или воды с молоком пополам\n• 30 г сливочного масла\n• 50 г твёрдого сыра (натёртого)\n• 1/2 ч. ложки соли\n\n👩‍🍳 <b>Приготовление:</b>\n1. Вскипятите воду и посолите.\n2. Всыпайте крупу тонкой струйкой, постоянно помешивая, — так не будет комков.\n3. Убавьте огонь и варите 15–20 минут, часто помешивая.\n4. Когда каша загустеет и начнёт отходить от стенок — готово.\n5. Вмешайте масло и сыр.\n6. Подавайте с жареной курицей или тушёными овощами.\n\n💡 Остаток разровняйте в форме и остудите — на следующий день нарежьте и обжарьте на сковороде."},
+        {"uz": "<b>Makkajo'xori unidan glyutensiz lepyoshka</b>\n⏱ 20 daqiqa · 🍽 6 dona\n\n🧾 <b>Masalliqlar:</b>\n• 150 g makkajo'xori uni\n• 150 ml qaynoq suv\n• 1 osh qoshiq zaytun yog'i\n• 1/2 choy qoshiq tuz\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Un va tuzni aralashtirib, qaynoq suvni asta quyib, qoshiq bilan aralashtiring.\n2. Biroz sovigach, yog'ni qo'shib qo'l bilan yumshoq xamir qoring.\n3. 6 bo'lakka bo'lib, ikki pergament orasida yupqa yoying.\n4. Quruq tovada har tomonini 2 daqiqadan pishiring.\n5. Issiqligida sochiq bilan yoping.\n\n💡 Xamir yorilsa — yana 1 osh qoshiq qaynoq suv qo'shing.",
+         "ru": "<b>Безглютеновые лепёшки из кукурузной муки</b>\n⏱ 20 минут · 🍽 6 штук\n\n🧾 <b>Ингредиенты:</b>\n• 150 г кукурузной муки\n• 150 мл кипятка\n• 1 ст. ложка оливкового масла\n• 1/2 ч. ложки соли\n\n👩‍🍳 <b>Приготовление:</b>\n1. Смешайте муку с солью, постепенно влейте кипяток, перемешивая ложкой.\n2. Когда немного остынет, добавьте масло и замесите руками мягкое тесто.\n3. Разделите на 6 частей и тонко раскатайте между двумя листами пергамента.\n4. Жарьте на сухой сковороде по 2 минуты с каждой стороны.\n5. Горячие накройте полотенцем.\n\n💡 Если тесто трескается — добавьте ещё 1 ст. ложку кипятка."},
+    ],
+}
+
+KETO_SET = {
+    "key": "keto_set",
+    "emoji": "🧺",
+    "match": ["keto set", "кето сет", "кето-набор", "кето набор", " set", "set ", "набор", "to'plam", "toplam"],
+    "name": {"uz": "Keto to'plamlar", "ru": "Кето-наборы"},
+    "shop": "set",
+    "benefits": [
+        {"uz": "Keto to'plam — boshlash uchun kerakli asosiy mahsulotlar bir joyda: un o'rnini bosuvchi, shakar o'rnini bosuvchi va to'yimli yog'lar. Alohida-alohida qidirib yurmaysiz.",
+         "ru": "Кето-набор — основные продукты для старта в одном месте: замена муки, замена сахара и полезные жиры. Не нужно искать всё по отдельности."},
+        {"uz": "Ketozga o'tishning birinchi haftasida suv (kuniga 2–2,5 litr) va bir chimdim tuzni unutmang — bosh og'rig'i va holsizlik («keto gripp») shunda kamroq bo'ladi.",
+         "ru": "В первую неделю перехода в кетоз не забывайте о воде (2–2,5 литра в день) и щепотке соли — так меньше головной боли и слабости («кето-грипп»)."},
+    ],
+    "recipes": [
+        {"uz": "<b>Bir haftalik keto nonushta: 2 daqiqalik non</b>\n⏱ 5 daqiqa · 🍽 1 kishilik\n\n🧾 <b>Masalliqlar:</b>\n• 3 osh qoshiq bodom uni\n• 1 ta tuxum\n• 1 osh qoshiq eritilgan sariyog'\n• 1/2 choy qoshiq pishirish kukuni, bir chimdim tuz\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Mikroto'lqinli pechga mos krujkada hamma masalliqlarni vilka bilan aralashtiring.\n2. Mikroto'lqinli pechda 90 soniya pishiring.\n3. Krujkadan chiqarib, ikkiga kesing.\n4. Xohlasangiz, tovada 1 daqiqa qizartiring.\n5. Ustiga pishloq, avokado yoki tuxum qo'yib yeng.\n\n💡 Har kuni boshqa ziravor qo'shing — kunjut, sedana yoki quritilgan ko'kat.",
+         "ru": "<b>Кето-завтрак на неделю: хлеб за 2 минуты</b>\n⏱ 5 минут · 🍽 1 порция\n\n🧾 <b>Ингредиенты:</b>\n• 3 ст. ложки миндальной муки\n• 1 яйцо\n• 1 ст. ложка растопленного сливочного масла\n• 1/2 ч. ложки разрыхлителя, щепотка соли\n\n👩‍🍳 <b>Приготовление:</b>\n1. В кружке для микроволновки смешайте вилкой все ингредиенты.\n2. Готовьте в микроволновке 90 секунд.\n3. Достаньте из кружки и разрежьте пополам.\n4. По желанию подрумяньте на сковороде 1 минуту.\n5. Ешьте с сыром, авокадо или яйцом.\n\n💡 Каждый день добавляйте разные специи — кунжут, седану или сушёную зелень."},
+        {"uz": "<b>Keto shirinlik: shokoladli mug-keks</b>\n⏱ 5 daqiqa · 🍽 1 kishilik\n\n🧾 <b>Masalliqlar:</b>\n• 2 osh qoshiq bodom uni\n• 1 osh qoshiq kakao kukuni\n• 1 osh qoshiq eritritol\n• 1 ta tuxum\n• 1 osh qoshiq eritilgan sariyog' yoki kokos yog'i\n• 1/4 choy qoshiq pishirish kukuni\n\n👩‍🍳 <b>Tayyorlash:</b>\n1. Krujkada quruq masalliqlarni aralashtiring.\n2. Tuxum va yog'ni qo'shib, bir xil bo'lguncha aralashtiring.\n3. Mikroto'lqinli pechda 60–70 soniya pishiring.\n4. 2 daqiqa soviting va qoshiq bilan yeng.\n\n💡 Ortiqcha pishirsangiz quruq bo'ladi — 60 soniyadan boshlang.",
+         "ru": "<b>Кето-десерт: шоколадный кекс в кружке</b>\n⏱ 5 минут · 🍽 1 порция\n\n🧾 <b>Ингредиенты:</b>\n• 2 ст. ложки миндальной муки\n• 1 ст. ложка какао-порошка\n• 1 ст. ложка эритрита\n• 1 яйцо\n• 1 ст. ложка растопленного сливочного или кокосового масла\n• 1/4 ч. ложки разрыхлителя\n\n👩‍🍳 <b>Приготовление:</b>\n1. Смешайте в кружке сухие ингредиенты.\n2. Добавьте яйцо и масло, перемешайте до однородности.\n3. Готовьте в микроволновке 60–70 секунд.\n4. Остудите 2 минуты и ешьте ложкой.\n\n💡 Если передержать, кекс будет сухим — начните с 60 секунд."},
+    ],
+}
+
+
 PROFILES = [
     {
         "key": "almond_flour",
@@ -613,6 +717,13 @@ PROFILES = [
         ],
     },
 ]
+
+# Yangi oilalar: aniq nomlar umumiylaridan oldin tekshiriladi (makaron «pasta» ga, kofe «oils» ga tushmasin);
+# makkajo'xori — pp_flour dan keyin (makkajo'xori UNI u yerda qoladi); to'plamlar — eng oxirida.
+PROFILES[0:0] = [COFFEE, LUPIN]
+PROFILES.insert(next(i for i, p in enumerate(PROFILES) if p["key"] == "buckwheat_plain") + 1, PASTA)  # grechka vermishel — grechkada
+PROFILES.insert(next(i for i, p in enumerate(PROFILES) if p["key"] == "pp_flour") + 1, CORN)
+PROFILES.append(KETO_SET)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CATEGORY fallbacks (2026-09-17).
