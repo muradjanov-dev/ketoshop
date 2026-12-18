@@ -326,6 +326,8 @@ async def main():
     dp.include_router(oylik_savat.router)
     import oylik_progrev
     dp.include_router(oylik_progrev.router)
+    import forecast_progress
+    dp.include_router(forecast_progress.router)
     # 📱 /start applogin_… — the Android app's login confirmation (app_auth.py),
     # before every private-chat router so the payload is never read as a
     # blogger/ad code or swallowed by another flow.
@@ -733,6 +735,12 @@ async def main():
     # 🎉 1 500 ta buyurtma (keyin har 500) — kanalga raqamlar bilan bitta e'lon (order_milestone.py).
     from order_milestone import scheduler_loop as order_milestone_loop
     asyncio.create_task(order_milestone_loop(bot))
+    # 📦 Oylik savat — kanalda ham progrev, 2 kunda bitta post (oylik_kanal.py).
+    from oylik_kanal import scheduler_loop as oylik_kanal_loop
+    asyncio.create_task(oylik_kanal_loop(bot))
+    # 🔮 Prognoz aniqligi boshidan hozirgacha — adminlarga bir marta (forecast_progress.py).
+    import forecast_progress
+    asyncio.create_task(forecast_progress.start(bot))
     if stock_kg_migrated:
         asyncio.create_task(stock_units.notify_admins(bot, stock_kg_migrated))
 

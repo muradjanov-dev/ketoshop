@@ -17,7 +17,7 @@ Chegaralar:
 • admin: /progrev (holat), /progrev_off, /progrev_on, /progrev_test (hammasini o'ziga ko'rish).
 
 Matnlar bosimsiz: «oxirgi imkoniyat», «shoshiling» kabi gaplar yo'q, faqat haqiqiy
-shartlar (oylik_savat.py dagi MIN_SUM, FREE_COURIER_SUM, TIERS bilan bir xil).
+shartlar (oylik_savat.py dagi MIN_SUM, GIFT_FROM, FREE_COURIER_SUM, TIERS bilan bir xil).
 """
 from __future__ import annotations
 
@@ -54,6 +54,7 @@ def _som(v) -> str:
 def _facts() -> dict:
     top_sum, top_pct = max(oylik_savat.TIERS)
     return {"min": _som(oylik_savat.MIN_SUM), "free": _som(oylik_savat.FREE_COURIER_SUM),
+            "gift": _som(oylik_savat.GIFT_FROM),
             "top": _som(top_sum), "pct": top_pct, "remind": oylik_savat.REMIND_DAYS_BEFORE}
 
 
@@ -80,13 +81,15 @@ ANGLES: tuple[tuple[str, dict[str, str]], ...] = (
     ("pul", {
         "uz": ("💰 <b>Keto mahsulotlari arzon emas — bilamiz.</b>\n\n"
                "📦 Oylik savatda:\n"
-               "• {free} so'mdan — yetkazish bepul\n"
-               "• {top} so'mdan — har oy <b>−{pct}%</b> chegirma\n\n"
+               "• {gift} so'mdan — 🎁 sovg'a\n"
+               "• {top} so'mdan — har oy <b>−{pct}%</b> chegirma\n"
+               "• {free} so'mdan — Toshkent ichida yetkazish bepul\n\n"
                "Yiliga qancha tejashingizni savat sahifasi o'zi hisoblab ko'rsatadi."),
         "ru": ("💰 <b>Кето-продукты недешёвые — мы знаем.</b>\n\n"
                "📦 В ежемесячной корзине:\n"
-               "• от {free} сум — доставка бесплатно\n"
-               "• от {top} сум — каждый месяц скидка <b>−{pct}%</b>\n\n"
+               "• от {gift} сум — 🎁 подарок\n"
+               "• от {top} сум — каждый месяц скидка <b>−{pct}%</b>\n"
+               "• от {free} сум — бесплатная доставка по Ташкенту\n\n"
                "Сколько вы сэкономите за год, страница корзины посчитает сама."),
     }),
     ("nazorat", {
@@ -125,11 +128,13 @@ ANGLES: tuple[tuple[str, dict[str, str]], ...] = (
     }),
     ("sovga", {
         "uz": ("🎁 <b>Sovg'alar ham avvalgidek.</b>\n\n"
-               "Botdagi amaldagi sovg'alar oylik savat buyurtmalariga ham oddiy buyurtmadagidek "
-               "qo'shiladi. Chegirma ham, sovg'a ham — birga."),
+               "Oylik savat {gift} so'mdan bo'lsa, botdagi amaldagi sovg'a buyurtmangizga "
+               "qo'shiladi. 1 000 000 so'mdan esa chegirma ham, sovg'a ham, Toshkent ichida "
+               "bepul yetkazish ham — birga."),
         "ru": ("🎁 <b>Подарки — как и раньше.</b>\n\n"
-               "Действующие подарки бота добавляются и к заказам ежемесячной корзины — так же, "
-               "как к обычным. И скидка, и подарок — вместе."),
+               "Если ежемесячная корзина от {gift} сум, действующий подарок бота добавляется "
+               "к заказу. А от 1 000 000 сум — и скидка, и подарок, и бесплатная доставка "
+               "по Ташкенту вместе."),
     }),
     ("oldindan", {
         "uz": ("💳 <b>Keyingi oyni hozirdan hal qilib qo'ymoqchimisiz?</b>\n\n"
@@ -361,8 +366,20 @@ async def status_text() -> str:
             f"Har {INTERVAL_DAYS} kunda 1 xabar, {len(ANGLES)} ta rakurs, {SEND_FROM_HOUR}:00–{SEND_TO_HOUR}:00\n"
             f"Jami yuborilgan: <b>{st['sent']}</b> · odam: {st['reached']}\n"
             f"Hammasini olgan: {st['finished']} · to'xtatgan/bloklagan: {st['stopped']}\n"
-            f"Oylik savatga yozilganlar: <b>{subs}</b>\n\n"
+            f"Oylik savatga yozilganlar: <b>{subs}</b>\n"
+            f"{_channel_line()}\n\n"
             "/progrev_off — to'xtatish · /progrev_on — yoqish · /progrev_test — matnlarni ko'rish")
+
+
+def _channel_line() -> str:
+    """Kanaldagi progrev (oylik_kanal.py) jadvali."""
+    try:
+        import oylik_kanal as k
+        last = k.START + timedelta(days=k.INTERVAL_DAYS * (len(k.posts()) - 1))
+        return (f"📣 Kanalda: har {k.INTERVAL_DAYS} kunda 1 post, {len(k.posts())} ta, "
+                f"{k.START:%d.%m} – {last:%d.%m}, {k.POST_HOURS[0]}:00–{k.POST_HOURS[1]}:00")
+    except Exception:
+        return ""
 
 
 @router.message(Command("progrev"))

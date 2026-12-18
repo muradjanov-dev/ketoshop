@@ -212,7 +212,8 @@ const T = {
   uz: {
     soon: "📦 Oylik savat tez orada ochiladi.", err: "Ulanib bo'lmadi. Qayta urinib ko'ring.",
     title: "Oylik savat", lead: "Kerakli mahsulotlarni bir marta yig'ing — har oy o'zi uyingizga keladi. Savat qancha katta bo'lsa, chegirma shuncha ko'p.",
-    pcs: "ta", k: "ming", mln: "mln", free: "800 000 so'mdan yetkazish bepul",
+    pcs: "ta", k: "ming", mln: "mln", free: "400 000 so'mdan 🎁 sovg'a · 1 000 000 so'mdan Toshkent ichida yetkazish bepul",
+    giftNeed: "🎁 Sovg'a {m}dan — yana {n} qo'shing", freeNeed: "🚚 Toshkent ichida {m}dan yetkazish bepul",
     standart: "Odamlar tanlagan savat", standartSub: "Kanaldagi so'rovda eng ko'p yozilganlar",
     mini: "Kichik savat", miniSub: "Eng zarurlari", own: "O'zim yig'aman", ownSub: "Rasmlarga qarab tanlayman",
     featured: "⭐ Ko'p oladi", all: "Hammasi", search: "Qidirish: bodom, steviya…", add: "Savatga qo'shish", addWord: "Qo'shish",
@@ -220,7 +221,7 @@ const T = {
     v8Hint: "Rasmni bosing — savatga tushadi. Kamaytirish uchun qizil «−».",
     viewNames: { v2: "Katta rasmlar (2 ta)", v4: "4 tadan", v8: "8 tadan, faqat rasm", list: "Ro'yxat" },
     perMonth: "har oy", save: "Har oy {s} tejaysiz", needMore: "Yana {n} qo'shsangiz — {p}% chegirma",
-    needFree: "Yana {n} qo'shsangiz — {p}% chegirma va bepul yetkazish", minNeed: "Obuna {m} dan: yana {n} qo'shsangiz — {p}% chegirma",
+    needFree: "Yana {n} qo'shsangiz — {p}% chegirma va Toshkent ichida bepul yetkazish", minNeed: "Obuna {m} dan: yana {n} qo'shsangiz — {p}% chegirma",
     fixed: "Chegirmadagi va ayrim mahsulotlarga obuna chegirmasi qo'shilmaydi.",
     top: "Eng katta chegirma — {p}% 🎉", next: "Davom etish →", back: "← Orqaga",
     dayH: "Har oy qaysi kuni olib kelaylik?", wayH: "Qanday olasiz?", self: "Kuryer uyga olib keladi", pickup: "Do'kondan o'zim olaman",
@@ -235,7 +236,8 @@ const T = {
   ru: {
     soon: "📦 Ежемесячная корзина скоро откроется.", err: "Не удалось подключиться. Попробуйте ещё раз.",
     title: "Ежемесячная корзина", lead: "Соберите нужные продукты один раз — каждый месяц они сами приедут к вам. Чем больше корзина, тем больше скидка.",
-    pcs: "шт", k: "тыс.", mln: "млн", free: "от 800 000 сум доставка бесплатно",
+    pcs: "шт", k: "тыс.", mln: "млн", free: "от 400 000 сум 🎁 подарок · от 1 000 000 сум доставка по Ташкенту бесплатно",
+    giftNeed: "🎁 Подарок от {m} сум — добавьте ещё {n}", freeNeed: "🚚 По Ташкенту от {m} сум доставка бесплатно",
     standart: "Корзина, которую выбрали люди", standartSub: "Самые популярные из опроса в канале",
     mini: "Маленькая корзина", miniSub: "Самое нужное", own: "Соберу сам", ownSub: "Выберу по фото",
     featured: "⭐ Часто берут", all: "Все", search: "Поиск: миндаль, стевия…", add: "Добавить в корзину", addWord: "Добавить",
@@ -243,7 +245,7 @@ const T = {
     v8Hint: "Нажмите на фото — оно попадёт в корзину. Убрать — красный «−».",
     viewNames: { v2: "Крупные фото (по 2)", v4: "По 4", v8: "По 8, только фото", list: "Список" },
     perMonth: "в месяц", save: "Экономия {s} в месяц", needMore: "Ещё {n} — и скидка {p}%",
-    needFree: "Ещё {n} — скидка {p}% и бесплатная доставка", minNeed: "Подписка от {m}: ещё {n} — и скидка {p}%",
+    needFree: "Ещё {n} — скидка {p}% и бесплатная доставка по Ташкенту", minNeed: "Подписка от {m}: ещё {n} — и скидка {p}%",
     fixed: "На товары со скидкой и некоторые другие скидка подписки не действует.",
     top: "Самая большая скидка — {p}% 🎉", next: "Дальше →", back: "← Назад",
     dayH: "Какого числа привозить каждый месяц?", wayH: "Как получите?", self: "Курьер привезёт домой", pickup: "Заберу из магазина",
@@ -626,7 +628,9 @@ function paintSummary() {
     <div class="row"><span>${esc(L.delivery)}</span><span>${deliv}</span></div>
     <div class="row t"><span>${esc(L.total)}</span><span>${fmt(q.total)}</span></div>
     ${q.savings > 0 ? `<div class="win">💚 ${esc(L.save.replace('{s}', fmt(q.savings)))}<small>${esc(L.yearly.replace('{s}', fmt(q.savings_year)))}</small></div>` : ''}
-    ${S.data.gift ? `<div class="hint">${S.data.gift}</div>` : ''}`;
+    ${S.delivery.method === 'self' && q.in_city !== false && !q.free_courier ? `<div class="hint">${esc(L.freeNeed.replace('{m}', fmt(S.data.free_courier_sum)))}</div>` : ''}
+    ${S.data.gift ? (q.gift !== false ? `<div class="hint">${S.data.gift}</div>`
+      : `<div class="hint">${esc(L.giftNeed.replace('{m}', fmt(S.data.gift_from)).replace('{n}', fmt(q.gift_need)))}</div>`) : ''}`;
 }
 
 function saveSub() {

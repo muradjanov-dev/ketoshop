@@ -18,6 +18,7 @@ from keyboards import (
     persistent_menu_keyboard,
 )
 from config import ADMIN_IDS, SUPPORT_USERNAME
+import logging
 import onboarding_video
 
 _LANG_LABELS = {
@@ -169,6 +170,19 @@ async def cmd_start_deep_link(message: Message, command: CommandObject, state: F
     import person_folder
     # ?start=igu<kod> — Instagram Direct'dagi shaxsiy havola: Telegram va Instagram
     # papkalari bog'lanadi (person_folder.py), keyin oddiy START.
+    # ?start=oylik_savat — kanaldagi Oylik savat posti tugmasi (oylik_kanal.py): oddiy START,
+    # keyin oylik savat kartasi.
+    if command.args == "oylik_savat":
+        await _handle_start(message, None, None, None)
+        if _is_private_chat(message):
+            import oylik_savat
+            lang = await get_user_language(message.from_user.id) or "uz"
+            try:
+                await oylik_savat.send_card(message.bot, message.from_user.id, lang)
+            except Exception:
+                logging.getLogger(__name__).warning("oylik savat card from channel failed", exc_info=True)
+        await _remind_pending_cheque(message, state)
+        return
     if person_folder.parse_payload(command.args):
         if _is_private_chat(message):
             await person_folder.link_from_start(message.from_user.id, command.args)
