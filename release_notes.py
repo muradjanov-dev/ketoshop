@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-19-pochta-kuzatuv"
+RELEASE_KEY = "2026-12-19-yangiliklar"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -43,7 +43,17 @@ NOTES = (
     "✅ Mijoz «Oldim» desa — sizga xabar keladi, buyurtmani «Yetkazildi» qiling. ❓ «Xabar kelmadi» desa — pochtadan tekshiring.\n"
     "⚠️ 7 kundan ko'p turgan posilkalar — har kuni sizga ro'yxat. Hammasi: /pochta\n"
     "\n"
-    "Hozir «Yo'lda» turgan pochta buyurtmalari ham kuzatuvga olindi. Rahmat 🤝"
+    "Hozir «Yo'lda» turgan pochta buyurtmalari ham kuzatuvga olindi.\n"
+    "\n"
+    "🔔 <b>Bildirishnoma — bir bosishda:</b> har buyurtmadan keyingi «rahmat» xabari ostida «🔔 Bildirishnomalarni yoqish» tugmasi. Telegram ichida ochilsa — «🌐 Chrome'da ochish». 🧪 /push_sinov — o'zingizga buyurtma yo'lini bot va telefon bildirishnomasi bilan ko'rsatadi.\n"
+    "\n"
+    "🎁 <b>1 500-buyurtmaga 100 000 Keto:</b> bot sizga nomzodlar kartasini yuboradi — bittasini bosing: Keto tushadi, mijozga tantanali xabar va kanalga e'lon chiqadi.\n"
+    "\n"
+    "🧑‍🤝‍🧑 <b>Portret kartasi:</b> yetkazilgandan 2 soat keyin mijozga bir marta 3 ta tugmali savol (murojaat, yosh oralig'i, maqsad), javob berganga 100 Keto. Sinash: /portret_karta\n"
+    "\n"
+    "🛒 Buyurtma kartalarida mahsulotlar endi raqamlangan va kategoriyaga ajratilgan; boshqaruv panelida grafik raqamlari ko'rinadi.\n"
+    "\n"
+    "Rahmat 🤝"
 )
 
 
