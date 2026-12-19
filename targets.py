@@ -110,6 +110,44 @@ def _days_in_month(day) -> int:
     return (nxt - timedelta(days=1)).day
 
 
+# 🚚 Qanday olishyapti — yetkazish usullari bo'yicha (egasi, 2026-12-19: "maqsadlar xabarida yangi
+# narsa qo'shamiz, nechta mijoz qanday uslubda bizdan xarid qilyapti, olib ketish, kuryer, bts ...").
+METHOD_LABELS = {"self": "🚚 Kuryer", "pickup": "🏪 Olib ketish", "yandex": "🚕 Yandex",
+                 "yandex_taxi": "🚕 Yandex", "uzpost": "📮 UzPost", "bts": "📦 BTS", "emu": "📦 EMU"}
+
+
+async def delivery_mix(period) -> list[dict]:
+    """Bekor qilinmagan yangi buyurtmalar (created_at) — usul bo'yicha: buyurtma, mijoz, summa."""
+    start, end = database._period_range(period)
+    q = ("SELECT COALESCE(NULLIF(delivery_method, ''), 'self') AS m, COUNT(*) AS n, "
+         "COUNT(DISTINCT user_id) AS c, COALESCE(SUM(total), 0) AS s "
+         f"FROM orders WHERE {database.SALE_SQL}")
+    args = []
+    if start:
+        args.append(start)
+        q += f" AND created_at >= ${len(args)}"
+    if end:
+        args.append(end)
+        q += f" AND created_at <= ${len(args)}"
+    q += " GROUP BY 1 ORDER BY n DESC, s DESC"
+    async with database.pool.acquire() as conn:
+        rows = await conn.fetch(q, *args)
+    return [{"method": r["m"], "orders": int(r["n"]), "customers": int(r["c"]), "sum": float(r["s"] or 0)}
+            for r in rows]
+
+
+def mix_lines(title: str, mix: list[dict]) -> list[str]:
+    total = sum(r["orders"] for r in mix)
+    if not total:
+        return []
+    lines = [title]
+    for r in mix:
+        label = METHOD_LABELS.get(r["method"], r["method"])
+        lines.append(f"• {label} — {r['orders']} ta ({r['customers']} mijoz) · {fmt_sum(r['sum'])} so'm · "
+                     f"{_percent(r['orders'], total)}%")
+    return lines
+
+
 async def snapshot() -> dict:
     """Everything both the push and the panel screen need, in one place so the
     two can never disagree about where we stand."""
@@ -165,9 +203,18 @@ async def snapshot() -> dict:
     except Exception:
         logger.warning("Direct summary for the daily report could not be loaded", exc_info=True)
 
+    day_mix, month_mix = [], []
+    try:
+        day_mix = await delivery_mix("today")
+        month_mix = await delivery_mix({"start": first.isoformat(), "end": today.isoformat()})
+    except Exception:
+        logger.warning("Delivery mix for the targets message could not be loaded", exc_info=True)
+
     return {
         "date": today,
         "observed_at": observed_at,
+        "day_mix": day_mix,
+        "month_mix": month_mix,
         "month_first": first,
         "sales": sales,
         "daily_target": daily_target,
@@ -249,6 +296,9 @@ def build_message(snap: dict, slot: int) -> str:
     if snap.get("day_keto_discount"):
         lines.append(f"🎁 Keto chegirmasi: {fmt_sum(snap['day_keto_discount'])} so'm "
                      f"(tushumdan ayrilgan)")
+    day_mix = mix_lines("🛍 <b>Bugun qanday olishyapti:</b>", snap.get("day_mix") or [])
+    if day_mix:
+        lines += [""] + day_mix
     lines.append("")
 
     # ----- monthly profit -----
@@ -280,6 +330,9 @@ def build_message(snap: dict, slot: int) -> str:
     if snap.get("month_keto_discount"):
         lines.append(f"🎁 Shu oyda Keto bilan to'langan: "
                      f"{fmt_sum(snap['month_keto_discount'])} so'm")
+    month_mix = mix_lines("🛍 <b>Oy boshidan qanday olishyapti:</b>", snap.get("month_mix") or [])
+    if month_mix:
+        lines += [""] + month_mix
 
     # Kun yakunida AI xarajati. AI umuman ishlatilmagan va yoqilmagan bo'lsa
     # blok chiqmaydi — bo'sh "$0.00" har kuni ko'z o'ngida turmasin.
