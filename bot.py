@@ -312,6 +312,9 @@ async def main():
     # 📍 Kuryerning jonli lokatsiyasi — boshqa lokatsiya handlerlaridan oldin (courier_near.py).
     import courier_near
     dp.include_router(courier_near.router)
+    # 📮 Trek raqam javobi umumiy matn handlerlaridan (AI) oldin ushlansin.
+    import pochta_kuzatuv
+    dp.include_router(pochta_kuzatuv.router)
     import yolda_km
     dp.include_router(yolda_km.router)
     import web_push
@@ -749,6 +752,9 @@ async def main():
     # 🧑‍🤝‍🧑 Yetkazilgandan keyin portret kartasi — faqat tugmalar, 100 Keto (portret_karta.py).
     import portret_karta as _pk
     asyncio.create_task(_pk.scheduler_loop(bot))
+    # 📮 Pochta jo'natmalari: mijozdan «oldingizmi?», uzoq qolganlar adminlarga (pochta_kuzatuv.py).
+    import pochta_kuzatuv as _pkz
+    asyncio.create_task(_pkz.scheduler_loop(bot))
     # 📦 Oylik savat — kanalda ham progrev, 2 kunda bitta post (oylik_kanal.py).
     from oylik_kanal import scheduler_loop as oylik_kanal_loop
     asyncio.create_task(oylik_kanal_loop(bot))

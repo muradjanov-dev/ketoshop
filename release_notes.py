@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-19-portret-karta-1500"
+RELEASE_KEY = "2026-12-19-pochta-kuzatuv"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -36,19 +36,14 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (19.12)</b>\n"
+    "🆕 <b>Nima yangi (19.12) — pochta jo'natmalari</b>\n"
     "\n"
-    "🔔 <b>Bildirishnoma — bir bosishda</b>\n"
-    "Har buyurtmadan keyingi «rahmat» xabari ostida «🔔 Bildirishnomalarni yoqish» tugmasi bor: bosadi → «Yoqish» → «Ruxsat berish». Raqam tasdiqlash olib tashlandi. Telegram ichida ochilsa — «🌐 Chrome'da ochish» tugmasi chiqadi.\n"
-    "🧪 /push_sinov — o'zingizga buyurtma yo'lini (qabul → yo'lda → 10…1 km → yetkazildi) bot va telefon bildirishnomasi bilan ko'rasiz.\n"
+    "📮 BTS / UzPost buyurtmasini «Yo'lda» qilganingizda bot sizdan <b>trek raqamni</b> so'raydi — o'sha xabarga javob qilib yozing. Trek mijozga kuzatish sayti bilan boradi.\n"
+    "📭 BTS — 2, UzPost — 3 kundan keyin mijozdan so'raladi: «Posilkani oldingizmi?» [Oldim / Hali olmadim / Xabar kelmadi]. «Hali olmadim» — har 2 kunda eslatma.\n"
+    "✅ Mijoz «Oldim» desa — sizga xabar keladi, buyurtmani «Yetkazildi» qiling. ❓ «Xabar kelmadi» desa — pochtadan tekshiring.\n"
+    "⚠️ 7 kundan ko'p turgan posilkalar — har kuni sizga ro'yxat. Hammasi: /pochta\n"
     "\n"
-    "🎁 <b>1 500-buyurtmaga 100 000 Keto</b>\n"
-    "Bot sizga nomzodlar kartasini yuboradi — bittasini bosing: Keto hisobga tushadi, mijozga tantanali xabar va kanalga e'lon chiqadi.\n"
-    "\n"
-    "🧑‍🤝‍🧑 <b>Portret kartasi</b>\n"
-    "Yetkazilgandan 2 soat keyin mijozga bir marta 3 ta tugmali savol: murojaat («Nargiza opa»), yosh oralig'i, maqsad. Javob berganga 100 Keto. AI suhbatda so'ramaydi. Sinash: /portret_karta\n"
-    "\n"
-    "Rahmat 🤝"
+    "Hozir «Yo'lda» turgan pochta buyurtmalari ham kuzatuvga olindi. Rahmat 🤝"
 )
 
 
