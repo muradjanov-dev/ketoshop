@@ -478,6 +478,10 @@ def status_changed(bot: Bot | None, order_id: int, old_status: str | None,
     order_pins.status_changed(bot, order_id, new_status)
     _spawn(_send_all(bot, order_id, title="status_title", by=actor(by),
                      old_status=old_status, new_status=new_status))
+    if new_status == "shipped":
+        # 📮 Pochta jo'natmasi — trek raqam so'raladi, mijozdan «oldingizmi?» (pochta_kuzatuv.py).
+        import pochta_kuzatuv
+        _spawn(pochta_kuzatuv.on_shipped(bot, order_id, by))
 
 
 def deleted(bot: Bot | None, order: dict | None, by) -> None:
