@@ -366,7 +366,11 @@
   .dm-topic summary{cursor:pointer}
   .dm-topic ul{margin:4px 0 0 16px;font-size:12px;color:var(--ink-2)}
   .hbar-row{display:flex;align-items:center;gap:10px}
-  .hbar-row .hb-lab{width:112px;flex:0 0 auto;font-size:12.5px;font-weight:700;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hbar-row .hb-lab{width:112px;flex:0 0 auto;font-size:12.5px;font-weight:700;color:var(--ink-2);overflow:hidden;line-height:1.25;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+  .hbar-row .hb-val small{display:block;font-size:11px;font-weight:600;color:var(--ink-3);text-align:right}
+  .fa-info{margin-top:8px;font-size:13px;font-weight:700;color:var(--ink);text-align:center;min-height:18px}
+  .fa-days .d.sel i{opacity:1;outline:2px solid var(--ink);outline-offset:-1px}
   .hbar-row .hb-track{flex:1;background:var(--chip-bg);border-radius:4px;height:13px;overflow:hidden}
   .hbar-row .hb-fill{height:100%;border-radius:4px;min-width:3px}
   .hbar-row .hb-val{flex:0 0 auto;font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap}
@@ -413,7 +417,7 @@
   .iz-none{font-size:13px;color:var(--ink-3);font-style:italic}
   .iz-dist .hb-lab{width:64px}
 
-  .chart-tip{position:fixed;pointer-events:none;background:#1F1B14;color:#fff;font-size:12px;font-weight:600;border-radius:8px;padding:6px 10px;z-index:300;opacity:0;transition:opacity .1s;white-space:nowrap}
+  .chart-tip{position:fixed;pointer-events:none;background:#1F1B14;color:#fff;font-size:12px;font-weight:600;border-radius:8px;padding:6px 10px;z-index:300;opacity:0;transition:opacity .1s;white-space:normal;max-width:min(320px,calc(100vw - 12px))}
   .chart-tip.show{opacity:1}
 
   /* ── Viloyatlar kesimi (dashboard) ──────────────────────────────────────
@@ -1004,6 +1008,7 @@ body.kuryer-mode .kb-admin-only{display:none!important}
       <div class="ds-body">
         <div class="fa-days" id="dailyChart"></div>
         <div class="fa-axis" id="dailyAxis"></div>
+        <div class="fa-info tnum" id="dailyInfo"></div>
       </div>
     </details>
     <details class="ds-sec" data-sec="ps">
@@ -1025,7 +1030,7 @@ body.kuryer-mode .kb-admin-only{display:none!important}
       <div class="ds-body">
         <div class="dash-grid" style="margin-bottom:0">
           <div>
-            <h4 class="dm-h">Eng ko'p sotilgan mahsulotlar</h4>
+            <h4 class="dm-h">Eng ko'p sotilgan mahsulotlar (dona bo'yicha)</h4>
             <div class="hbar-list" id="topProductsChart"></div>
           </div>
           <div>
@@ -2587,13 +2592,24 @@ let DASH_PERIOD='30d';
 const MONTH_UZ=['','Yan','Fev','Mar','Apr','May','Iyun','Iyul','Avg','Sen','Okt','Noy','Dek'];
 function fmtSom(n){return Math.round(n).toLocaleString('ru-RU')+" so'm";}
 
+/* Tooltip ekran chetidan chiqib ketmasin (egasi, 2026-12-19: "raqamlar ko'rinmay qolyapti"). */
+function placeTip(tip,x,y){
+  const w=tip.offsetWidth||0,h=tip.offsetHeight||0,vw=window.innerWidth,vh=window.innerHeight;
+  let left=x+12,top=y+12;
+  if(left+w>vw-6)left=Math.max(6,x-w-12);
+  if(top+h>vh-6)top=Math.max(6,y-h-12);
+  tip.style.left=left+'px';tip.style.top=top+'px';
+}
 function bindTips(sel){
   const tip=$('#chartTip');
   $$(sel).forEach(el=>{
     if(!el.dataset.tip)return;
     el.addEventListener('mouseenter',()=>{tip.textContent=el.dataset.tip;tip.classList.add('show');});
-    el.addEventListener('mousemove',e=>{tip.style.left=(e.clientX+12)+'px';tip.style.top=(e.clientY+12)+'px';});
+    el.addEventListener('mousemove',e=>placeTip(tip,e.clientX,e.clientY));
     el.addEventListener('mouseleave',()=>tip.classList.remove('show'));
+    // Telefonda sichqoncha yo'q — bosilganda ko'rsatamiz, 3 soniyadan keyin yashiramiz.
+    el.addEventListener('click',e=>{tip.textContent=el.dataset.tip;tip.classList.add('show');placeTip(tip,e.clientX,e.clientY);
+      clearTimeout(tip._t);tip._t=setTimeout(()=>tip.classList.remove('show'),3000);});
   });
 }
 
@@ -2890,18 +2906,19 @@ function renderStatusChart(s){
 }
 
 function renderTopProducts(list){
-  dsSum('topSummary',list&&list.length?`1-o'rin: ${list[0].name} — ${fmt(list[0].revenue)}`:'');
+  dsSum('topSummary',list&&list.length?`1-o'rin: ${list[0].name} — ${Number(list[0].qty).toLocaleString('ru-RU')} dona`:'');
   if(!list||!list.length){$('#topProductsChart').innerHTML='<div class="empty" style="padding:20px">Bu davrda sotuv yo\'q</div>';return;}
-  const max=Math.max(1,...list.map(p=>p.revenue));
+  // Ro'yxat sotilgan DONA bo'yicha (database.get_top_products) — chiziq ham dona bo'yicha, ikkala raqam ko'rinadi.
+  const max=Math.max(1,...list.map(p=>Number(p.qty)||0));
   $('#topProductsChart').innerHTML=list.map(p=>{
-    const w=Math.max(2,Math.round(p.revenue/max*100));
     const qty=Number(p.qty);
-    const qtyStr=Number.isInteger(qty)?qty:qty.toFixed(2);
+    const w=Math.max(2,Math.round((qty||0)/max*100));
+    const qtyStr=Number.isInteger(qty)?qty.toLocaleString('ru-RU'):qty.toFixed(2);
     const tip=`${p.name}: ${fmtSom(p.revenue)} — ${qtyStr} dona`;
     return `<div class="hbar-row" data-tip="${esc(tip)}">
       <div class="hb-lab" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="hb-track"><div class="hb-fill" style="width:${w}%;background:var(--accent)"></div></div>
-      <div class="hb-val tnum">${fmtSom(p.revenue)}</div>
+      <div class="hb-val tnum">${qtyStr} dona<small>${fmtSom(p.revenue)}</small></div>
     </div>`;
   }).join('');
   bindTips('#topProductsChart .hbar-row');
@@ -2929,6 +2946,11 @@ function renderDaily(days){
   $('#dailySummary').textContent=`${days.length} kun · ${orders} ta buyurtma · kuniga o'rtacha ${fmt(total/days.length)}`
     +(best.value?` · eng yaxshi kun ${dayLabel(best.date)}: ${fmt(best.value)}`:'');
   bindTips('#dailyChart .d');
+  // Tanlangan kun raqamlari grafik ostida doim ko'rinadi (boshida — oxirgi kun).
+  const info=$('#dailyInfo'), cols=$$('#dailyChart .d');
+  const pick=el=>{cols.forEach(c=>c.classList.toggle('sel',c===el));if(info)info.textContent=el?el.dataset.tip:'';};
+  cols.forEach(c=>{c.addEventListener('click',()=>pick(c));c.addEventListener('mouseenter',()=>pick(c));});
+  pick(cols[cols.length-1]);
 }
 
 /* «📦 Mahsulot savdosi» — every product sold in the window, sortable,
