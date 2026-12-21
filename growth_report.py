@@ -125,16 +125,85 @@ async def cmd_osish(message: Message):
     await message.answer(await build(), parse_mode="HTML")
 
 
+# Egasi, 2026-12-21 (hisobotni ko'rib): "bularni faqat Abdurrahman Aka va Nodirbekka jo'natgin".
+# Ularning Telegram id si kodda yo'q — ismi bo'yicha topamiz: avval bot adminlari, keyin xodimlar
+# guruhining adminlari. Topilmagan ism adminlarga aytiladi (taxmin bilan begona odamga yuborilmaydi).
+PEOPLE_KEY = "growth-report-two-2026-12-21"
+PEOPLE = {
+    "Abdurrahman aka": ("abdurrahm", "abdurahm", "abdurraxm", "abduraxm", "абдуррахм", "абдурахм"),
+    "Nodirbek": ("nodirbek", "нодирбек"),
+}
+
+
+def _who(first: str | None, last: str | None, username: str | None) -> str | None:
+    name = " ".join(filter(None, (first, last, username))).casefold().replace("'", "").replace("ʻ", "")
+    for label, keys in PEOPLE.items():
+        if any(k in name for k in keys):
+            return label
+    return None
+
+
+async def find_people(bot: Bot) -> dict[str, int]:
+    found: dict[str, int] = {}
+    for admin_id in ADMIN_IDS:
+        try:
+            chat = await bot.get_chat(admin_id)
+        except Exception:
+            continue
+        label = _who(chat.first_name, chat.last_name, chat.username)
+        if label and label not in found:
+            found[label] = admin_id
+    if len(found) < len(PEOPLE):
+        try:
+            from config import STOCK_GROUP_ID
+            for m in await bot.get_chat_administrators(STOCK_GROUP_ID):
+                if m.user.is_bot:
+                    continue
+                label = _who(m.user.first_name, m.user.last_name, m.user.username)
+                if label and label not in found:
+                    found[label] = m.user.id
+        except Exception:
+            logger.warning("staff group admins unavailable for growth report", exc_info=True)
+    return found
+
+
+async def send_to_people(bot: Bot) -> None:
+    if not await database.claim_release_notes(PEOPLE_KEY):
+        return
+    text = await build()
+    found = await find_people(bot)
+    result = []
+    for label in PEOPLE:
+        uid = found.get(label)
+        if not uid:
+            result.append(f"⚠️ {label} — topilmadi (botga /start bosmagan yoki ismi boshqacha)")
+            continue
+        try:
+            await bot.send_message(uid, text, parse_mode="HTML")
+            result.append(f"✅ {label}")
+        except Exception as exc:
+            result.append(f"⚠️ {label} — yetmadi ({type(exc).__name__})")
+    for admin_id in ADMIN_IDS:
+        try:
+            await bot.send_message(admin_id, "📈 O'sish hisoboti yuborildi:\n" + "\n".join(result),
+                                   disable_notification=True)
+        except Exception:
+            pass
+
+
 async def send_once(bot: Bot) -> None:
     await asyncio.sleep(90)
     try:
-        if not await database.claim_release_notes(NOW_KEY):
-            return
-        text = await build()
-        for admin_id in ADMIN_IDS:
-            try:
-                await bot.send_message(admin_id, text, parse_mode="HTML", disable_notification=True)
-            except Exception:
-                pass
+        if await database.claim_release_notes(NOW_KEY):      # already sent on 2026-12-21 → skipped
+            text = await build()
+            for admin_id in ADMIN_IDS:
+                try:
+                    await bot.send_message(admin_id, text, parse_mode="HTML", disable_notification=True)
+                except Exception:
+                    pass
     except Exception:
         logger.exception("growth report one-off failed")
+    try:
+        await send_to_people(bot)
+    except Exception:
+        logger.exception("growth report to two people failed")
