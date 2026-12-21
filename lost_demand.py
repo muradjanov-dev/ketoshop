@@ -131,7 +131,9 @@ def footer_line(rows: list[dict]) -> str:
     rev = sum(r["revenue"] for r in waiting_rows)
     prof = sum(r["profit"] for r in waiting_rows if r["profit"] is not None)
     people = sum(r["waiting"] for r in waiting_rows)
-    return (f"💰 Shu mahsulotlar bo'lganda kutayotgan {people} kishidan yana <b>~{_fmt(rev)} so'm</b> savdo "
+    flat = sum(r["waiting"] * r["price"] for r in waiting_rows)
+    return (f"💰 <b>Umumiy: {_fmt(flat)} so'm</b> — kutayotgan {people} kishi bittadan olsa.\n"
+            f"Odatdagidek olsalar (bir buyurtmada o'rtacha dona bilan) — <b>~{_fmt(rev)} so'm</b> savdo "
             f"va <b>~{_fmt(prof)} so'm</b> foyda bo'lardi.")
 
 
