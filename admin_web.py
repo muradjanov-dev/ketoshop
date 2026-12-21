@@ -519,17 +519,35 @@ def _clean_str(v, max_len=500) -> str | None:
     return s[:max_len] if s else None
 
 
+# Egasi, 2026-12-21: "dashboard orqali mahsulotlarga description qo'shib edit qilib bo'lmayapti".
+# Sabab: bo'lim faqat locales.CATEGORIES (eski 13 ta) dan tekshirilardi — panelda qo'shilgan bo'limdagi
+# mahsulot har saqlashda «bad category» bilan qaytardi, tavsif ham yozilmasdi. Endi bazadagi bo'limlar ham.
+async def _category_ok(key) -> bool:
+    key = str(key or "")
+    if not key:
+        return False
+    if key in CATEGORIES:
+        return True
+    try:
+        return any(c.get("key") == key for c in await database.get_categories(active_only=False))
+    except Exception:
+        logger.warning("category check failed for %r", key, exc_info=True)
+        return False
+
+
 @require_auth
 async def api_products_create(request: web.Request):
     try:
         b = await request.json()
         name = _clean_str(b.get("name"), 200)
         price = float(b.get("price"))
-        category = str(b.get("category"))
-        if not name or price < 0 or category not in CATEGORIES:
+        category = str(b.get("category") or "")
+        if not name or price < 0:
             raise ValueError
     except Exception:
-        return _json({"error": "name, price, category are required"}, status=400)
+        return _json({"error": "Nomi va narxi kiritilishi shart"}, status=400)
+    if not await _category_ok(category):
+        return _json({"error": "Bo'lim tanlanmagan yoki topilmadi"}, status=400)
 
     b2b_only = b.get("b2b_only", False)
     if not isinstance(b2b_only, bool):
@@ -628,9 +646,13 @@ async def api_products_update(request: web.Request):
     if "is_active" in b:        fields["is_active"] = 1 if b["is_active"] else 0
     fields.update(_composition_fields(b))
     if "category" in b:
-        if b["category"] not in CATEGORIES:
-            return _json({"error": "bad category"}, status=400)
-        fields["category"] = b["category"]
+        cat = str(b["category"] or "")
+        if not cat or cat == current.get("category"):
+            pass                       # o'zgarmagan (yoki tanlanmagan) — bo'lim o'z joyida qoladi
+        elif not await _category_ok(cat):
+            return _json({"error": "Bo'lim topilmadi — boshqa bo'lim tanlang"}, status=400)
+        else:
+            fields["category"] = cat
     if not fields:
         return _json({"error": "nothing to update"}, status=400)
 

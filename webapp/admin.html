@@ -3298,12 +3298,24 @@ function hl(text,q){
 window.openProdModal=function(id){
   editingProdId=id||null;
   const f=$('#prodForm');f.reset();
+  if(f.unit.querySelectorAll)f.unit.querySelectorAll('option[data-extra]').forEach(o=>o.remove());
   $('#prodImgUrl').value='';$('#prodImgPrev').innerHTML='📷';
   $('#prodModalTitle').textContent=id?'Mahsulotni tahrirlash':'Yangi mahsulot';
   if(id){
     const p=PRODUCTS.find(x=>x.id===id);if(!p)return;
     for(const k of['name','name_ru','category','unit','price','cost_price','b2b_price','quantity','discount_percent','description','description_ru','composition','composition_ru'])
       if(f[k]!==undefined&&p[k]!=null)f[k].value=p[k];
+    // Mahsulot bo'limi ro'yxatda bo'lmasa (yashirilgan yoki yangi bo'lim) — o'sha bo'limni qo'shamiz,
+    // aks holda tanlov bo'sh qolib, saqlash rad etilardi (egasi, 2026-12-21: tavsif saqlanmayapti).
+    if(p.category&&f.category.value!==p.category){
+      const o=document.createElement('option');o.value=p.category;o.textContent=catLabel(p.category);
+      f.category.insertBefore(o,f.category.firstChild);f.category.value=p.category;
+    }
+    // O'lchov birligi ham: ro'yxatda yo'q birlik (dona, g …) indamay «kg» ga aylanib qolmasin.
+    if(p.unit&&f.unit.value!==p.unit){
+      const o=document.createElement('option');o.value=p.unit;o.textContent=p.unit;o.dataset.extra='1';
+      f.unit.appendChild(o);f.unit.value=p.unit;
+    }
     // Katta qadoq (Steviya 5kg): qoldiq kg'da kiritiladi va ko'rinadi, sotilganda qadoq og'irligi ayiriladi.
     if(p.kg_per_pack)f.quantity.value=Math.round(p.quantity_kg*1000)/1000;
     f.b2b_only.value=p.b2b_only?'true':'false';
