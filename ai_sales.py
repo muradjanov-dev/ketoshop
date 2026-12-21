@@ -1578,6 +1578,10 @@ def _sales_rules() -> str:
         "buyurtmaga pishirish yoki ko'p ishlatishini aytsa — mahsulotni umumiy nomi bilan emas, katalogdagi ENG "
         "KATTA qadoqni nomi va narxi bilan ayt (masalan steviyaning 5 kg lik qadog'i bor bo'lsa — shuni). Katalogda "
         "yo'q qadoqni va'da qilma; 1 kg narxi arzonroq bo'lsa, qadoq_tanlash dagi raqam bilan ayt.\n"
+        "- KATTA QADOQ SO'RALSA (egasi, 2026-12-21: '25 kg qadoqdagisi necha pul'): katalogda bunday qadoq "
+        "bo'lmasa ham 'yo'q' deb to'xtama — qadoq_tanlash ni o'sha og'irlik bilan chaqir va eng katta qadoqlarni "
+        "qo'shib hisoblangan jami narxni ayt (masalan: 5 kg × 5 dona = 25 kg — jami ...). Vosita KATTA HAJM "
+        "desa — narxdan keyin katta hajmda olish uchun telefon raqamlarini ham ber.\n"
         "- Ro'yxat yoki jami kerak bo'lsa — hisob dan ko'chir; har qatorda qadoq sonini yoz "
         "('Bodom uni 500gr - 2 dona: …'), og'irlikni emas. Qator miqdori va summasi bir-"
         "biriga mos kelmasa, javob mijozga ketmaydi.\n"
@@ -2418,11 +2422,41 @@ async def _tool_pack_options(args: dict) -> str:
             continue
         discount = database.active_discount(p.get("discount_percent"), p.get("discount_until"))
         packs.append({"id": p["id"], "name": p["name"], "unit": p.get("unit"),
+                      "quantity": float(p.get("quantity") or 0),
                       "price": database.effective_price(float(p["price"]), discount, p.get("discount_until"))})
     if not packs:
         return f"Xato: {product['name']} hozir sotuvda yo'q."
     kind = "ml" if unit in ("ml", "litr") else "g"
-    return pack_math.options_text(packs, pack_math.requested_amount(amount, unit), kind)
+    wanted = pack_math.requested_amount(amount, unit)
+    return pack_math.options_text(packs, wanted, kind) + _big_volume_note(packs, wanted)
+
+
+# Egasi, 2026-12-21 (mijoz «steviya 25 kg qadoqdagisi necha pul» — AI «25 kg yo'q, eng kattasi 5 kg» deb
+# qo'ya qoldi): "tayyor qadoqlilar chiqmasa va undan ko'p kilo so'rashsa, eng ko'p kilolilarni hisoblab
+# qo'shib narxini aytgin. Juda ko'p qiymatli bo'lsa — katta hajmda olish uchun bog'lanishga telefon
+# raqamlarini bergin." Qadoqlarni qo'shib hisoblashni pack_math qiladi; bu yerda — katta hajm belgisi.
+BIG_VOLUME_SUM = 1_500_000   # so'm: shundan yuqori xarid — narx + katta hajm uchun raqam
+
+
+def _big_volume_note(packs: list[dict], wanted: float) -> str:
+    options = pack_math.pack_options(packs, wanted)
+    if not options:
+        return ""
+    best = options[0]
+    biggest = max((pack_math.pack_size(p.get("name"), p.get("unit")) or (0,))[0] for p in packs)
+    short = [(p, n) for p, n in best["packs"] if n > float(p.get("quantity") or 0)]
+    notes = []
+    if biggest and wanted > biggest + 1:
+        notes.append("so'ralgan hajmda tayyor qadoq YO'Q — «yo'q» deb to'xtama: eng katta qadoqlarni qo'shib "
+                     "hisoblangan yuqoridagi variantni (qadoq soni × narx = jami) aniq ayt")
+    if short:
+        notes.append("omborda yetmaydi: " + ", ".join(
+            f"{p['name']} — {int(float(p.get('quantity') or 0))} dona bor, {n} kerak" for p, n in short))
+    if best["price"] >= BIG_VOLUME_SUM or short:
+        notes.append("KATTA HAJM: jami narxni aytgach, katta hajmda olish (alohida kelishish, yetkazish) uchun "
+                     "bog'lanishga shu raqamlarni ber — " + SUPPORT_PHONES + ". Omborda yetmasa, bor qismini "
+                     "hozir savatga qo'shishni taklif qil")
+    return ("\n" + "\n".join("DIQQAT: " + n + "." for n in notes)) if notes else ""
 
 
 # Javob mahsulot taklifi emas — buyurtma, tarix, tizim yoki savat bilan ish (egasi, 2026-12-08: offer tuzatishi).
@@ -2434,6 +2468,18 @@ _OFFER_SKIP = {"buyurtma_holati", "buyurtmalar_tarixi", "tizim_haqida", "savatga
 # dars qo'shish o'rniga — faqat shu xabarga tegishli qisqa ko'rsatma. Model shu xabarda nima qilishni
 # aniq biladi, qolgan suhbatlarga ta'sir qilmaydi.
 _ORDER_ASK = re.compile(r"buyurtm|zakaz|заказ|буюртм", re.IGNORECASE)
+# Katta og'irlik (5 kg va undan ko'p) — odatda katalogdagi eng katta qadoqdan ham katta.
+_BIG_ASK = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:kg|кг|kilo\w*|кило\w*|litr\w*|литр\w*)", re.IGNORECASE)
+
+
+def _big_ask(text: str) -> bool:
+    for m in _BIG_ASK.finditer(text or ""):
+        try:
+            if float(m.group(1).replace(",", ".")) >= 5:
+                return True
+        except ValueError:
+            pass
+    return False
 _GRAM_ASK = re.compile(r"\bgr\b|\bгр\b|gramm|грам|necha\s*g\b|og'?irlig|вес\b", re.IGNORECASE)
 
 
@@ -2448,6 +2494,9 @@ def message_focus_hint(text: str | None) -> str:
     if _ORDER_ASK.search(text):
         hints.append("mijoz o'z BUYURTMASI haqida so'rayapti — avval buyurtma_holati (yoki buyurtmalar_tarixi) "
                      "vositasini chaqirib, aynan o'sha buyurtmadagi mahsulotlarga javob ber; boshqa mahsulot taklif qilma")
+    if _big_ask(text):
+        hints.append("mijoz ANIQ OG'IRLIK so'rayapti (masalan 25 kg) — qadoq_tanlash ni shu og'irlik bilan chaqir; "
+                     "shunday qadoq bo'lmasa ham qadoqlarni qo'shib jami narxni ayt, 'yo'q' deb to'xtama")
     if _GRAM_ASK.search(text):
         hints.append("mijoz GRAMM / og'irlik so'rayapti — avval har mahsulotning grammini (qadog'ini) ayt, "
                      "narx faqat ikkinchi o'rinda")
