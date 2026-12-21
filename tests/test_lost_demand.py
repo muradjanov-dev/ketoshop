@@ -29,8 +29,9 @@ class LostDemandTests(unittest.TestCase):
         rows = [{"id": 1, "name": "x", "waiting": 5, "packs": 1.0, "price": 150000, "revenue": 750000,
                  "profit": 200000, "per_day_revenue": 0, "per_day_profit": 0}]
         text = stock_alerts.summary_text(prods, {1: 5}, rows)
-        self.assertIn("🔔 <b>5 kishi kutyapti</b> · 150 000 so'm", text)
-        self.assertIn("yana <b>~750 000 so'm</b> savdo va <b>~200 000 so'm</b> foyda", text)
+        self.assertIn("🔔 <b>5 kishi kutyapti</b> · 150 000 × 5 = <b>750 000 so'm</b>", text)
+        self.assertIn("💰 <b>Umumiy: 750 000 so'm</b>", text)
+        self.assertIn("<b>~750 000 so'm</b> savdo va <b>~200 000 so'm</b> foyda", text)
         self.assertNotIn("💰", stock_alerts.summary_text(prods, {1: 5}))
 
     def test_empty(self):

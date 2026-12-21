@@ -321,6 +321,8 @@ async def main():
     dp.include_router(web_push.router)
     import order_1500_gift
     dp.include_router(order_1500_gift.router)
+    import growth_report
+    dp.include_router(growth_report.router)
     import portret_karta
     dp.include_router(portret_karta.router)
     dp.include_router(link_guard_router)
@@ -561,6 +563,9 @@ async def main():
     # A one-off message to one buyer, approved by the owner (customer_notice.py).
     from customer_notice import scheduler_loop as customer_notice_loop
     asyncio.create_task(customer_notice_loop(bot))
+    # 📈 Yil boshidan o'sish — bir marta adminlarga (growth_report.py; /osish istalgan payt).
+    import growth_report as _growth
+    asyncio.create_task(_growth.send_once(bot))
     # Avval yuborilib adminlarga yetmagan mijoz rasmlari — bir marta (recover_photos.py).
     from recover_photos import scheduler_loop as recover_photos_loop
     asyncio.create_task(recover_photos_loop(bot))

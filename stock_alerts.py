@@ -174,7 +174,11 @@ def _waiting_tag(product: dict, waiting: dict[int, int] | None, lost: dict[int, 
         return ""
     row = (lost or {}).get(product["id"])
     # Egasi, 2026-12-21: "necha kishi kutayotganining yoniga narxini yoz".
-    price = (" · " + f"{int(round(row['price'])):,}".replace(",", " ") + " so'm") if row and row.get("price") else ""
+    # Egasi, 2026-12-21: "5 kishi kutyapti dan keyin narx × 5 = umumiy summasini ham yoz".
+    def f(v):
+        return f"{int(round(v)):,}".replace(",", " ")
+    price = (f" · {f(row['price'])} × {n} = <b>{f(row['price'] * n)} so'm</b>"
+             if row and row.get("price") else "")
     return f" — 🔔 <b>{n} kishi kutyapti</b>{price}"
 
 
