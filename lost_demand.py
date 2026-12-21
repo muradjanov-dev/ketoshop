@@ -101,6 +101,40 @@ def text_for(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+async def rows_for(out_ids: list[int] | None) -> list[dict]:
+    """estimate_rows for these sold-out products; [] on any failure (never breaks a report)."""
+    try:
+        waiting = await database.get_restock_wait_counts()
+        s30 = {r["id"]: r for r in (await database.get_product_sales("30d"))["rows"] if r["kind"] == "product"}
+        sall = {r["id"]: r for r in (await database.get_product_sales("all"))["rows"] if r["kind"] == "product"}
+        products = []
+        for pid in out_ids or []:
+            p = await database.get_product(pid)
+            if not p:
+                continue
+            discount = database.active_discount(p.get("discount_percent"), p.get("discount_until"))
+            products.append({"id": pid, "name": p["name"], "cost_price": p.get("cost_price"),
+                             "price": database.effective_price(float(p.get("price") or 0), discount,
+                                                               p.get("discount_until"))})
+        return estimate_rows(products, waiting, s30, sall)
+    except Exception:
+        logger.exception("lost demand rows failed")
+        return []
+
+
+def footer_line(rows: list[dict]) -> str:
+    """Kun yakuni ro'yxati ostidagi bitta qator (egasi, 2026-12-21: "tagida — shu mahsulotlar
+    bo'lganda yana faloncha so'm sotuv / foyda bo'lardi")."""
+    waiting_rows = [r for r in rows if r["waiting"]]
+    if not waiting_rows:
+        return ""
+    rev = sum(r["revenue"] for r in waiting_rows)
+    prof = sum(r["profit"] for r in waiting_rows if r["profit"] is not None)
+    people = sum(r["waiting"] for r in waiting_rows)
+    return (f"💰 Shu mahsulotlar bo'lganda kutayotgan {people} kishidan yana <b>~{_fmt(rev)} so'm</b> savdo "
+            f"va <b>~{_fmt(prof)} so'm</b> foyda bo'lardi.")
+
+
 async def build_text(out_ids: list[int] | None = None) -> str:
     """out_ids — sold-out product ids (stock_alerts.level_for == 'out')."""
     try:
