@@ -168,12 +168,18 @@ async def _waiting() -> dict[int, int]:
         return {}
 
 
-def _waiting_tag(product: dict, waiting: dict[int, int] | None) -> str:
+def _waiting_tag(product: dict, waiting: dict[int, int] | None, lost: dict[int, dict] | None = None) -> str:
     n = (waiting or {}).get(product["id"], 0)
-    return f" — 🔔 <b>{n} kishi kutyapti</b>" if n else ""
+    if not n:
+        return ""
+    row = (lost or {}).get(product["id"])
+    # Egasi, 2026-12-21: "necha kishi kutayotganining yoniga narxini yoz".
+    price = (" · " + f"{int(round(row['price'])):,}".replace(",", " ") + " so'm") if row and row.get("price") else ""
+    return f" — 🔔 <b>{n} kishi kutyapti</b>{price}"
 
 
-def summary_text(products: list[dict], waiting: dict[int, int] | None = None) -> str:
+def summary_text(products: list[dict], waiting: dict[int, int] | None = None,
+                 lost: list[dict] | None = None) -> str:
     """`waiting` = {product_id: buyers who asked to hear when it's back};
     shown next to sold-out products so the most-wanted get restocked first."""
     out = [p for p in products if level_for(p) == "out"]
@@ -183,8 +189,14 @@ def summary_text(products: list[dict], waiting: dict[int, int] | None = None) ->
     lines = ["📦 <b>Ombor holati</b>", ""]
     if out:
         lines.append(f"🚫 <b>Tugagan ({len(out)} ta):</b>")
-        lines += [f"• {html.escape(p['name'])}{_waiting_tag(p, waiting)}"
+        lost_by_id = {r["id"]: r for r in (lost or [])}
+        lines += [f"• {html.escape(p['name'])}{_waiting_tag(p, waiting, lost_by_id)}"
                   for p in sorted(out, key=lambda p: p["name"].lower())]
+        if lost:
+            import lost_demand
+            foot = lost_demand.footer_line(lost)
+            if foot:
+                lines += ["", foot]
         lines.append("")
     if low:
         lines.append(f"⚠️ <b>Kam qolgan ({len(low)} ta):</b>")
@@ -314,12 +326,12 @@ async def send_night_report(bot: Bot) -> bool:
     day = _now_tk().date()
     if not await database.claim_release_notes(f"stock-night-{STOCK_GROUP_ID}-{day.isoformat()}"):
         return False
+    import lost_demand
     snapshot = await database.get_stock_snapshot()
+    lost = await lost_demand.rows_for([p["id"] for p in snapshot if level_for(p) == "out"])
     text = (f"🌙 <b>Kun yakuni — {day:%d.%m.%Y}</b>\n\n"
-            + summary_text(snapshot, await _waiting()))
-    sent = await post_to_group(bot, text, tag=False)
-    await post_lost_demand(bot, snapshot)
-    return sent
+            + summary_text(snapshot, await _waiting(), lost))
+    return await post_to_group(bot, text, tag=False)
 
 
 async def post_lost_demand(bot: Bot, snapshot: list[dict] | None = None) -> bool:
@@ -342,7 +354,12 @@ async def night_report_loop(bot: Bot) -> None:
     try:
         await asyncio.sleep(90)            # bot to'liq ishga tushsin
         if await database.claim_release_notes(LOST_DEMAND_NOW_KEY):
-            await post_lost_demand(bot)
+            import lost_demand
+            snapshot = await database.get_stock_snapshot()
+            lost = await lost_demand.rows_for([p["id"] for p in snapshot if level_for(p) == "out"])
+            await post_to_group(bot, "📦 <b>Ombor — narx va boy berilgan sotuv bilan</b>\n\n"
+                                + summary_text(snapshot, await _waiting(), lost), tag=False)
+            await post_lost_demand(bot, snapshot)
     except Exception:
         logger.exception("Lost demand one-off failed")
     while True:
