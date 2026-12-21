@@ -48,7 +48,7 @@ class NavBridgeTest(unittest.TestCase):
             "&lat_via_0=41.311000&lon_via_0=69.279000&lat_via_1=41.326400&lon_via_1=69.234700#Intent;"), url)
         self.assertIn(";scheme=yandexnavi;package=ru.yandex.yandexnavi;", url)
         fb = _fallback(url)
-        self.assertEqual(fb, f"https://keto.test/nav?p={STOPS}&s=2")
+        self.assertEqual(fb, f"https://keto.test/nav?p={STOPS}&back=%2Fkuryer&s=2")
         self.assertNotIn(";", fb)          # a ";" would split the intent URI
 
     def test_missing_navigator_offers_install_without_launching_another_app(self):
@@ -130,16 +130,18 @@ class NavBridgeTest(unittest.TestCase):
             self.assertTrue(r["view"]["inst"]["hidden"], key)
             self.assertEqual(len(r["nav"]["assigned"]) + (1 if r["nav"]["replaced"] else 0), 1, key)
 
-    def test_big_back_button_goes_to_the_bot(self):
+    # Egasi, 2026-12-21: "botga ketib qolmasin panelga qaytsin" — back= bo'lmasa ham panelga.
+    def test_big_back_button_goes_to_the_panel_not_the_bot(self):
         for key in ("android1", "iosStay", "onceReload"):
             back = self.r[key]["view"]["back"]
             self.assertFalse(back["hidden"], key)
-            self.assertEqual(back["href"], "tg://resolve?domain=ketoshopbot")
+            self.assertTrue(back["href"].startswith("https://keto.test/kuryer"), (key, back["href"]))
         self.assertTrue(self.r["pc"]["view"]["back"]["hidden"])
         page = (ROOT / "webapp" / "nav.html").read_text(encoding="utf-8")
         self.assertIn('<a class="btn back" id="back" href="#">⬅️ Kuryer paneliga qaytish</a>', page)
         self.assertIn(".btn.back{margin-top:8px;padding:20px 16px;font-size:19px", page)   # bigger than the rest
-        self.assertIn("location.href='https://t.me/'+BOT", page)
+        self.assertNotIn("tg://resolve", page)
+        self.assertIn("ks_nav_back", page)
 
 
 class NavRouteTest(unittest.TestCase):
@@ -153,8 +155,6 @@ class NavRouteTest(unittest.TestCase):
         self.assertEqual(resp.content_type, "text/html")
         self.assertIn("yandexmaps://", resp.text)
         self.assertNotIn("{{BOT_USERNAME}}", resp.text)
-        from config import BOT_USERNAME
-        self.assertIn(f"var BOT='{BOT_USERNAME}';", resp.text)
 
 
 if __name__ == "__main__":

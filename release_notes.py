@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-19-yangiliklar"
+RELEASE_KEY = "2026-12-21-kuryer-marshrut"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -36,22 +36,14 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (19.12) — pochta jo'natmalari</b>\n"
+    "🆕 <b>Nima yangi (21.12) — kuryer va maqsadlar</b>\n"
     "\n"
-    "📮 BTS / UzPost buyurtmasini «Yo'lda» qilganingizda bot sizdan <b>trek raqamni</b> so'raydi — o'sha xabarga javob qilib yozing. Trek mijozga kuzatish sayti bilan boradi.\n"
-    "📭 BTS — 2, UzPost — 3 kundan keyin mijozdan so'raladi: «Posilkani oldingizmi?» [Oldim / Hali olmadim / Xabar kelmadi]. «Hali olmadim» — har 2 kunda eslatma.\n"
-    "✅ Mijoz «Oldim» desa — sizga xabar keladi, buyurtmani «Yetkazildi» qiling. ❓ «Xabar kelmadi» desa — pochtadan tekshiring.\n"
-    "⚠️ 7 kundan ko'p turgan posilkalar — har kuni sizga ro'yxat. Hammasi: /pochta\n"
+    "📍 <b>Kuryerga «yaqin qoldi» eslatmasi endi 2 marta:</b> manzilga <b>1 km</b> va <b>500 m</b> qolganda. Avval bitta 300 m chegarasi lokatsiya yangilanishlari orasida o'tib ketib, eslatma kelmay qolardi.\n"
+    "🧭 <b>Marshrut kuryer turgan joydan:</b> botdagi «Mening buyurtmalarim» endi buyurtma raqami bo'yicha emas, kuryerga eng yaqinidan boshlab tartiblanadi. «🧭 Hammasi bitta marshrutda» tugmasi barcha manzillarni bitta Yandex yo'lida ochadi.\n"
+    "🚚 <b>Navigator sahifasidan status:</b> «Navigator ochildi» oynasida har buyurtma ostida «Yo'lga chiqdi / Yetkazildi / Yetkazilmadi» tugmalari — panelga qaytmasdan o'zgartirsa bo'ladi.\n"
+    "⬅️ «Kuryer paneliga qaytish» endi har doim panelga qaytaradi, botga emas.\n"
     "\n"
-    "Hozir «Yo'lda» turgan pochta buyurtmalari ham kuzatuvga olindi.\n"
-    "\n"
-    "🔔 <b>Bildirishnoma — bir bosishda:</b> har buyurtmadan keyingi «rahmat» xabari ostida «🔔 Bildirishnomalarni yoqish» tugmasi. Telegram ichida ochilsa — «🌐 Chrome'da ochish». 🧪 /push_sinov — o'zingizga buyurtma yo'lini bot va telefon bildirishnomasi bilan ko'rsatadi.\n"
-    "\n"
-    "🎁 <b>1 500-buyurtmaga 100 000 Keto:</b> bot sizga nomzodlar kartasini yuboradi — bittasini bosing: Keto tushadi, mijozga tantanali xabar va kanalga e'lon chiqadi.\n"
-    "\n"
-    "🧑‍🤝‍🧑 <b>Portret kartasi:</b> yetkazilgandan 2 soat keyin mijozga bir marta 3 ta tugmali savol (murojaat, yosh oralig'i, maqsad), javob berganga 100 Keto. Sinash: /portret_karta\n"
-    "\n"
-    "🛒 Buyurtma kartalarida mahsulotlar endi raqamlangan va kategoriyaga ajratilgan; boshqaruv panelida grafik raqamlari ko'rinadi.\n"
+    "🛍 <b>Maqsadlar xabarida:</b> bugun va oy boshidan mijozlar qanday olishyapti — olib ketish, kuryer, BTS, UzPost… — buyurtma, mijoz, summa va ulushi bilan.\n"
     "\n"
     "Rahmat 🤝"
 )

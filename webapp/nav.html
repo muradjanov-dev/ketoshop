@@ -55,6 +55,12 @@
   .stop .h{font-weight:800;font-size:16px}
   .stop .a{font-size:13px;color:var(--ink2);margin:3px 0 6px}
   .stop .m{font-size:13.5px;font-weight:700;margin-bottom:6px}
+  .stop .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .stop .act{flex:1 1 auto;border:0;border-radius:10px;padding:11px 12px;font-size:15px;font-weight:800;color:#fff;background:#2E7D32;cursor:pointer}
+  .stop .act.sec{flex:0 0 auto;background:transparent;color:var(--ink2);border:1.5px solid var(--line);font-weight:700}
+  .stop .act[disabled]{opacity:.5}
+  .stop .st{font-size:13px;font-weight:700;margin-top:6px}
+  .stop .err{color:#B3261E;font-size:12.5px;margin-top:4px}
   .stop .tel{display:inline-block;margin:0 6px 4px 0;padding:8px 12px;border-radius:10px;background:#5F8F3A;color:#fff;
              text-decoration:none;font-weight:800;font-size:14px}
 </style>
@@ -69,7 +75,7 @@
   <a class="btn" id="maps" href="#">🗺 Yandex Maps'da ochish</a>
   <a class="btn" id="inst" href="#" hidden>⬇️ Yandex Navigator'ni o'rnatish</a>
   <a class="btn back" id="back" href="#">⬅️ Kuryer paneliga qaytish</a>
-  <div class="back-hint" id="backHint">Telegram'dagi botga qaytasiz — kuryer paneli o'sha yerda</div>
+  <div class="back-hint" id="backHint">Kuryer paneliga qaytasiz</div>
   <a class="web" id="web" href="#" rel="noopener">Brauzerda ochish</a>
 </div>
 <script>
@@ -86,20 +92,22 @@
   var step=parseInt(q.get('s'),10)||1;
   var ua=navigator.userAgent||'', android=/Android/i.test(ua), ios=/iPhone|iPad|iPod/i.test(ua);
   var $=function(id){return document.getElementById(id);};
-  // ⬅️ back to Telegram: the bot's chat, where the courier panel stays open.
-  var BOT='{{BOT_USERNAME}}';
-  if(!/^[A-Za-z0-9_]{3,64}$/.test(BOT))BOT='ketoshopbot';
-  $('back').href='tg://resolve?domain='+BOT;
-  // 2026-12-17 (egasi): ortga — botga emas, kuryer panelining o'ziga. Panel o'z manzilini
-  // back= bilan beradi (/admin#courier yoki /kuryer?k=…); faqat shu saytning yo'li qabul qilinadi.
+  // ⬅️ Ortga — har doim kuryer paneliga (egasi, 2026-12-21: "o'zidan o'zi yoki kuryer panelga
+  // qaytishni bosgach botga ketib qolmasin, panelga qaytsin"). Tartib: back= (panel o'zi beradi) →
+  // shu brauzerda oxirgi marta berilgan back → kuryer kaliti (ks_kuryer_k) → /kuryer. Faqat shu
+  // saytning /admin yoki /kuryer yo'li qabul qilinadi; botga (tg://) endi yubormaymiz.
+  function okBack(v){return !!v&&/^\/(admin|kuryer)(\b|[?#\/])/.test(v)&&v.indexOf('//')<0;}
+  var ls=null;try{ls=window.localStorage;}catch(e){}
   var back=q.get('back')||'';
-  if(/^\/(admin|kuryer)(\b|[?#\/])/.test(back)&&back.indexOf('//')<0){
-    $('back').href=location.origin+back;
-    $('backHint').textContent='Buyurtmalar doskasiga qaytasiz';
-  }else if($('back').addEventListener)$('back').addEventListener('click',function(){
-    // No Telegram app handled tg:// (page still here) → the same chat via t.me.
-    setTimeout(function(){if(!document.hidden)location.href='https://t.me/'+BOT;},1500);
-  });
+  if(okBack(back)){try{ls&&ls.setItem('ks_nav_back',back);}catch(e){}}
+  else{
+    back='';
+    try{var saved=ls&&ls.getItem('ks_nav_back');if(okBack(saved))back=saved;}catch(e){}
+    if(!back){var kk='';try{kk=(ls&&ls.getItem('ks_kuryer_k'))||'';}catch(e){}
+      back=kk?'/kuryer?k='+encodeURIComponent(kk):'/kuryer';}
+  }
+  $('back').href=location.origin+back;
+  $('backHint').textContent=back.indexOf('/admin')===0?'Buyurtmalar doskasiga qaytasiz':'Kuryer paneliga qaytasiz';
   if(!pts.length){
     $('ic').textContent='⚠️';$('ttl').textContent='Manzil topilmadi';
     $('msg').textContent='Kuryer panelidan qaytadan 🧭 tugmasini bosing.';
@@ -108,9 +116,11 @@
   }
   function f(p){return p[0].toFixed(6)+','+p[1].toFixed(6);}
   loadStops();
+  var AUTH={};
   function loadStops(){
     var km=/[?&]k=([^&#]+)/.exec(back), h={};
     if(km)h.Authorization='kuryer '+decodeURIComponent(km[1]);
+    AUTH=h;
     if(!window.fetch)return;
     fetch('/admin/api/courier/stops?p='+pts.map(f).join('~'),{headers:h,credentials:'same-origin'})
       .then(function(r){return r.ok?r.json():null;})
@@ -119,7 +129,32 @@
   }
   function som(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+" so'm";}
   function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+  /* Statusni shu yerdan o'zgartirish (egasi, 2026-12-21) — kuryer doskasidagi bilan bir xil
+     /admin/api/courier/orders/{id}/move, mijozga xabar ham o'sha yerdan ketadi. */
+  var STEPS={
+    confirmed:[['shipped','🚚 Yo\u2019lga chiqdi']], preparing:[['shipped','🚚 Yo\u2019lga chiqdi']],
+    ready:[['shipped','🚚 Yo\u2019lga chiqdi']],
+    shipped:[['delivered','🏁 Yetkazildi'],['ready','↩️ Yetkazilmadi',1]],
+    delivered:[['shipped','↶ Qaytarish',1]]
+  };
+  var LABEL={pending:'⏳ Kutilmoqda',confirmed:'✅ Tasdiqlangan',preparing:'🧺 Tayyorlanmoqda',ready:'📦 Tayyor',
+    shipped:'🚚 Yo\u2019lda',delivered:'🏁 Yetkazildi',cancelled:'❌ Bekor qilingan'};
+  var STOPS=[];
+  function move(s,target,btn,errBox){
+    if(target==='delivered'&&!confirm('#'+s.id+' — yetkazildimi?'+(s.collect?'\n💵 '+som(s.collect)+' olindimi?':'')))return;
+    btn.disabled=true;errBox.textContent='';
+    var h={'Content-Type':'application/json'};for(var k in AUTH)h[k]=AUTH[k];
+    fetch('/admin/api/courier/orders/'+s.id+'/move',{method:'POST',headers:h,credentials:'same-origin',
+      body:JSON.stringify({status:target,from:s.status})})
+      .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
+      .then(function(x){
+        if(!x.ok){btn.disabled=false;errBox.textContent=(x.d&&x.d.error)||'Xato — qayta urinib ko\u2019ring';return;}
+        s.status=target;drawStops(STOPS);
+      })
+      .catch(function(){btn.disabled=false;errBox.textContent='Internet yo\u2019q — qayta urinib ko\u2019ring';});
+  }
   function drawStops(stops){
+    STOPS=stops;
     var box=$('stops');box.innerHTML='';var any=false;
     stops.forEach(function(s,i){
       if(!s)return;any=true;
@@ -131,6 +166,15 @@
       [s.phone,s.phone2].forEach(function(ph){
         if(!ph)return;var a=el('a','tel','📞 '+ph);a.href='tel:'+String(ph).replace(/[^\d+]/g,'');c.appendChild(a);
       });
+      if(s.status){
+        c.appendChild(el('div','st','Holati: '+(LABEL[s.status]||s.status)));
+        var acts=el('div','acts'), errBox=el('div','err');
+        (STEPS[s.status]||[]).forEach(function(st){
+          var b=el('button','act'+(st[2]?' sec':''),st[1]);b.type='button';
+          b.onclick=function(){move(s,st[0],b,errBox);};acts.appendChild(b);
+        });
+        if(acts.childNodes.length){c.appendChild(acts);c.appendChild(errBox);}
+      }
       box.appendChild(c);
     });
     box.hidden=!any;
