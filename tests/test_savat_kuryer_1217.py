@@ -48,7 +48,9 @@ class OylikSavatTests(unittest.TestCase):
 
 class TopOfferTests(unittest.TestCase):
     def test_every_third_visit(self):
-        self.assertIn("TOP_EVERY = 3", INDEX)
+        self.assertIn("TOP_EVERY = 5", INDEX)
+        self.assertIn("cs.getItem(TOP_VISITS_KEY", INDEX)
+        self.assertIn("await topOfferTurnReady;", INDEX)
         self.assertIn("if (!topOfferTurn) return false;", INDEX)
         self.assertIn("if (topOfferTurn && seen !== topOfferDay()) topOfferPopup(0);", INDEX)
 

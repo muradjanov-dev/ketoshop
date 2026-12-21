@@ -8003,26 +8003,52 @@ var topOffers = [];          // var: switchPage() may read it before this line r
 const TOP_SEEN_KEY = 'ks_top_offer_seen';
 
 // Egasi, 2026-12-17: "steviya chegirmasi har safar chiqmasin — har mijozga 3 kirishda bir marta".
-// Kirishlar shu qurilmada sanaladi (bir sessiya — bir kirish); 1-, 4-, 7-… kirishda
-// banner ham, popup ham chiqadi, qolganlarida ikkalasi ham yo'q.
-const TOP_VISITS_KEY = 'ks_top_offer_visits', TOP_EVERY = 3;
-const topOfferTurn = (() => {
-  let n = 0;
+// Egasi, 2026-12-21: "steviya aksiyasi har 5 ta kirganda chiqsin, hozir har kirishda chiqyapti".
+// Sabab: Telegram ilovasi ichida localStorage ba'zan har ochilishda tozalanadi — hisob 1 dan
+// boshlanib, har safar «1-kirish» bo'lib chiqardi. Endi hisob Telegram CloudStorage'da (mijozga
+// bog'langan, qurilma/ilova o'zgarsa ham saqlanadi), localStorage bilan birga — kattasi olinadi.
+// Bir sessiya — bir kirish; 1-, 6-, 11-… kirishda banner ham, popup ham chiqadi.
+// Hisobni o'qib bo'lmasa — chiqarmaymiz (avval bunday holda har safar chiqardi).
+const TOP_VISITS_KEY = 'ks_top_offer_visits', TOP_EVERY = 5;
+let topOfferTurn = false;
+function topCloud() {
   try {
-    n = parseInt(localStorage.getItem(TOP_VISITS_KEY) || '0', 10) || 0;
-    if (sessionStorage.getItem(TOP_VISITS_KEY) !== '1') {
-      n += 1;
-      localStorage.setItem(TOP_VISITS_KEY, String(n));
-      sessionStorage.setItem(TOP_VISITS_KEY, '1');
-    }
-  } catch (e) { n = 1; }
-  return n % TOP_EVERY === 1;
+    const cs = tg && tg.CloudStorage;
+    if (cs && typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast('6.9') && tg.initData) return cs;
+  } catch (e) {}
+  return null;
+}
+function topCloudGet(cs) {
+  return new Promise(res => {
+    const tm = setTimeout(() => res(null), 2500);
+    try { cs.getItem(TOP_VISITS_KEY, (err, v) => { clearTimeout(tm); res(err ? null : (parseInt(v || '0', 10) || 0)); }); }
+    catch (e) { clearTimeout(tm); res(null); }
+  });
+}
+const topOfferTurnReady = (async () => {
+  let local = null, counted = false;
+  try {
+    local = parseInt(localStorage.getItem(TOP_VISITS_KEY) || '0', 10) || 0;
+    counted = sessionStorage.getItem(TOP_VISITS_KEY) === '1';
+  } catch (e) {}
+  const cs = topCloud();
+  const cloud = cs ? await topCloudGet(cs) : null;
+  if (local === null && cloud === null) { topOfferTurn = false; return false; }
+  let n = Math.max(local || 0, cloud || 0);
+  if (!counted) {
+    n += 1;
+    try { localStorage.setItem(TOP_VISITS_KEY, String(n)); sessionStorage.setItem(TOP_VISITS_KEY, '1'); } catch (e) {}
+    if (cs) { try { cs.setItem(TOP_VISITS_KEY, String(n), () => {}); } catch (e) {} }
+  }
+  topOfferTurn = n % TOP_EVERY === 1;
+  return topOfferTurn;
 })();
 
 function topOfferDay() { return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); }
 
 async function loadTopOffers() {
   try { topOffers = await api('/api/top-offers'); } catch (e) { topOffers = []; }
+  await topOfferTurnReady;
   const banner = document.getElementById('top-offer-banner');
   if (!banner) return;
   if (!Array.isArray(topOffers)) topOffers = [];
