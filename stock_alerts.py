@@ -314,15 +314,37 @@ async def send_night_report(bot: Bot) -> bool:
     day = _now_tk().date()
     if not await database.claim_release_notes(f"stock-night-{STOCK_GROUP_ID}-{day.isoformat()}"):
         return False
+    snapshot = await database.get_stock_snapshot()
     text = (f"🌙 <b>Kun yakuni — {day:%d.%m.%Y}</b>\n\n"
-            + summary_text(await database.get_stock_snapshot(), await _waiting()))
-    return await post_to_group(bot, text, tag=False)
+            + summary_text(snapshot, await _waiting()))
+    sent = await post_to_group(bot, text, tag=False)
+    await post_lost_demand(bot, snapshot)
+    return sent
+
+
+async def post_lost_demand(bot: Bot, snapshot: list[dict] | None = None) -> bool:
+    """💸 Tugagan mahsulotlar bo'yicha boy berilgan sotuv taxmini (lost_demand.py) — guruhga."""
+    import lost_demand
+    if snapshot is None:
+        snapshot = await database.get_stock_snapshot()
+    text = await lost_demand.build_text([p["id"] for p in snapshot if level_for(p) == "out"])
+    return bool(text) and await post_to_group(bot, text, tag=False)
+
+
+# Egasi so'radi (2026-12-21, kechasi): taxmin darhol, ertangi kun yakunini kutmasdan — bir marta.
+LOST_DEMAND_NOW_KEY = "lost-demand-now-2026-12-21"
 
 
 async def night_report_loop(bot: Bot) -> None:
     if not STOCK_GROUP_ID:
         return
     logger.info("Stock night report to group %s at %02d:%02d", STOCK_GROUP_ID, *NIGHT_REPORT_AT)
+    try:
+        await asyncio.sleep(90)            # bot to'liq ishga tushsin
+        if await database.claim_release_notes(LOST_DEMAND_NOW_KEY):
+            await post_lost_demand(bot)
+    except Exception:
+        logger.exception("Lost demand one-off failed")
     while True:
         await asyncio.sleep(_seconds_until_night_report(_now_tk()))
         try:
