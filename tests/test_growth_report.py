@@ -19,6 +19,12 @@ class GrowthTests(unittest.TestCase):
         self.assertIn("136 000 000 so'm", t)
         self.assertIn("+400 yangi foydalanuvchi", t)
 
+    def test_who(self):
+        self.assertEqual(growth_report._who("Abdurrahmon", None, None), "Abdurrahman aka")
+        self.assertEqual(growth_report._who("Abduraxmon", "aka", None), "Abdurrahman aka")
+        self.assertEqual(growth_report._who("Nodirbek", "Murodjonov", None), "Nodirbek")
+        self.assertIsNone(growth_report._who("Sanjar", None, "sanjar1"))
+
     def test_no_data(self):
         self.assertIn("savdo yo'q", growth_report.text_for({"months": [], "users": {}, "last30": {}},
                                                           datetime(2026, 12, 21)))
