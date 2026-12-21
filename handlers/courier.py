@@ -255,9 +255,18 @@ async def courier_callback_handler(callback: CallbackQuery, bot: Bot):
         async with database.pool.acquire() as conn:
             return await conn.fetch("SELECT * FROM orders WHERE status = ANY($1::text[]) AND delivery_method IS DISTINCT FROM 'pickup' AND courier_id IS NULL ORDER BY created_at ASC", list(_WAITING))
             
+    route_url = None
+
     async def get_my_orders():
+        nonlocal route_url
         async with database.pool.acquire() as conn:
-            return await conn.fetch("SELECT * FROM orders WHERE courier_id = $1 AND status = ANY($2::text[]) ORDER BY created_at ASC", callback.from_user.id, list(_CARRYING))
+            rows = await conn.fetch("SELECT * FROM orders WHERE courier_id = $1 AND status = ANY($2::text[]) ORDER BY created_at ASC", callback.from_user.id, list(_CARRYING))
+        # Egasi, 2026-12-21: kuryer turgan joydan eng yaqinidan boshlab, buyurtma raqami bo'yicha emas.
+        import courier_near
+        start = courier_near.last_pos(callback.from_user.id)
+        ordered = courier_near.route_order([dict(r) for r in rows], start)
+        route_url = courier_near.nav_url(ordered, start) if len(ordered) > 1 else None
+        return ordered
             
     def build_text(row, total_count, current_idx, title="Yangi buyurtma"):
         return (
@@ -295,6 +304,8 @@ async def courier_callback_handler(callback: CallbackQuery, bot: Bot):
             nav_row.append(InlineKeyboardButton(text="➡️", callback_data=f"courier:nav_{action_type}:{next_idx}"))
             kb.append(nav_row)
             
+        if action_type == "my" and route_url:
+            kb.append([InlineKeyboardButton(text=f"🧭 Hammasi bitta marshrutda ({total_count})", url=route_url)])
         kb.append([InlineKeyboardButton(text="🔙 Asosiy menyu", callback_data="courier:menu")])
         return InlineKeyboardMarkup(inline_keyboard=kb)
 

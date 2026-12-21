@@ -5526,7 +5526,9 @@ document.addEventListener('click',e=>{
   if(!a)return;
   if(a.dataset.routeNav!==undefined){e.preventDefault();return kbOpenRoute();}
   const pins=kbNavPins(a);
-  if(KB_PHONE){e.preventDefault();kbOpenOut(kbAppUrl(pins));return;}
+  if(KB_PHONE){e.preventDefault();
+    if(typeof kbEnsureBack!=='function'||KB_BACK){kbOpenOut(kbAppUrl(pins));return;}
+    kbEnsureBack().then(()=>kbOpenOut(kbAppUrl(pins)));return;}
   if(kbMyPos()){
     a.href=kbNavUrl(pins);
     // In the Mini App, leave through Telegram's own openLink — on a phone
@@ -6479,6 +6481,7 @@ async function kbOpenRoute(){
     toast('📍 Joylashuvingiz aniqlanmoqda…');
     await Promise.race([kbLocate(),new Promise(resolve=>setTimeout(resolve,4000))]).catch(()=>{});
   }
+  if(KB_PHONE&&typeof kbEnsureBack==='function')await kbEnsureBack();
   // Rebuild after the location result (and any board refresh while waiting).
   const {stops}=kbRouteStops();
   if(!stops.length){if(popup)popup.close();toast('📍 Marshrut uchun lokatsiyali faol buyurtma yo’q');return;}
@@ -6740,8 +6743,19 @@ function kuryerKey(){
 }
 /* Where /nav's «⬅️ Kuryer paneliga qaytish» goes: this panel, not the bot. */
 let KB_BACK=window.KURYER_MODE?'':'/admin#courier';
+let KB_BACK_P=null;
+/* Egasi, 2026-12-21: "kuryer panelga qaytishni bosgach botga ketib qolmasin, panelga qaytsin".
+   Havola sahifa ochilgach keladi; 🧭 undan oldin bosilsa /nav da qaytish yo'li bo'lmay, botga
+   ketardi. Endi: kalit bo'lsa darrov, bo'lmasa 🧭 bosilganda kutib olamiz (kbEnsureBack). */
 async function kbLoadBack(){
-  try{const d=await api('/admin/api/courier/backlink');if(d&&d.url)KB_BACK=d.url;}catch(e){}
+  if(window.KURYER_MODE&&!KB_BACK){const k=kuryerKey();if(k)KB_BACK='/kuryer?k='+encodeURIComponent(k);}
+  if(!KB_BACK_P)KB_BACK_P=api('/admin/api/courier/backlink')
+    .then(d=>{if(d&&d.url)KB_BACK=d.url;}).catch(()=>{}).finally(()=>{KB_BACK_P=null;});
+  return KB_BACK_P;
+}
+async function kbEnsureBack(){
+  if(KB_BACK)return;
+  await Promise.race([kbLoadBack(),new Promise(r=>setTimeout(r,3000))]);
 }
 function bootKuryer(){
   document.body.classList.add('kuryer-mode');
