@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from aiogram import Bot
 
 import database
-from config import ADMIN_IDS
+from config import ADMIN_IDS, SUPPORT_PHONES
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,20 @@ NOTICES = [
      "Бу ноқулайлик учун чин дилдан узр сўраймиз 🙏\n\n"
      "Айтингчи, муаммо ҳал бўлдими? Агар ҳали ҳал бўлмаган бўлса, шу ерга ёзиб қолдиринг — "
      "ўзимиз тезда ҳал қиламиз."),
+    # 2026-12-21: mijoz «steviya 25 kg qadoqdagisi necha pul» deb so'radi, AI «25 kg yo'q, eng kattasi
+    # 5 kg» deb to'xtadi. Egasi: "eng ko'p kilolilarni hisoblab qo'shib narxini aytgin ... katta hajmda
+    # olish uchun telefon raqamlarini bergin. Bu muammoni hal qilib, o'sha mijozga qayta yozgin."
+    # Narx — AI javobidagi aksiya narxi: STEVIYA 5kg 360 000 so'm (asl 750 000) × 5.
+    ("notice-2026-12-21-steviya-25kg", 8795793674,
+     "Assalomu alaykum, Manzura opa! Ketoshop'dan yozyapmiz 🌿\n\n"
+     "Steviya 25 kg haqidagi savolingizga to'liqroq javob beramiz — avvalgi javobimiz chala bo'ldi, uzr 🙏\n\n"
+     "25 kg lik alohida qadoq yo'q, lekin eng katta qadoqdan 5 tasi aynan 25 kg bo'ladi:\n"
+     "• <b>STEVIYA 5 kg × 5 dona = 25 kg</b>\n"
+     "• 1 donasi aksiyada <s>750 000</s> → <b>360 000 so'm</b>\n"
+     "• Jami: <b>1 800 000 so'm</b> (1 kg — 72 000 so'm)\n\n"
+     "Katta hajmda olish, narx va yetkazib berishni alohida kelishish uchun bog'laning:\n"
+     + SUPPORT_PHONES + "\n\n"
+     "Yoki shu yerga «olaman» deb yozing — savatga qo'shib, rasmiylashtirib beramiz 🛒"),
 ]
 
 # Shu mijozlar uchun AI shu vaqtgacha (UTC) jim: javobi to'g'ridan-to'g'ri adminlarga
