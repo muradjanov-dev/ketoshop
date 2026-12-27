@@ -21,9 +21,23 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(k.due_step(k.START), 0)
         self.assertIsNone(k.due_step(k.START + timedelta(days=1)))
         self.assertEqual(k.due_step(k.START + timedelta(days=2)), 1)
-        self.assertEqual(k.due_step(k.START + timedelta(days=2 * (n - 1))), n - 1)
-        self.assertIsNone(k.due_step(k.START + timedelta(days=2 * n)))
         self.assertIsNone(k.due_step(k.START - timedelta(days=2)))
+
+    def test_fewer_posts_from_slow_date(self):
+        # 18, 20, 22, 24, 26.12 — 0..4 chiqdi; 27.12 dan har 6 kunda bitta: 02.01 → 5, 08.01 → 6 ...
+        n = len(k.posts())
+        self.assertEqual(k.due_step(date(2026, 12, 26)), 4)
+        steps = {}
+        day = k.SLOW_FROM
+        while day < k.SLOW_FROM + timedelta(days=80):
+            st = k.due_step(day)
+            if st is not None:
+                steps[day] = st
+            day += timedelta(days=1)
+        self.assertEqual(sorted(steps.values()), list(range(5, n)))
+        self.assertEqual(steps.get(date(2027, 1, 2)), 5)
+        gaps = sorted(steps)
+        self.assertTrue(all((b - a).days == k.SLOW_EVERY for a, b in zip(gaps, gaps[1:])))
 
     def test_intro_tells_the_real_terms(self):
         intro = k.posts()[0]

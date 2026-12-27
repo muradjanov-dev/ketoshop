@@ -36,6 +36,10 @@ logger = logging.getLogger(__name__)
 TZ = timezone(timedelta(hours=5))
 START = date(2026, 12, 18)
 INTERVAL_DAYS = 2
+# Egasi, 2026-12-27: "oylik savat haqida kamroq eslatmalar yubor kanalga" — shu kundan
+# qolgan postlar har SLOW_EVERY kunda bittadan (avval chiqqanlari o'z raqamini saqlaydi).
+SLOW_FROM = date(2026, 12, 27)
+SLOW_EVERY = 6
 POST_HOURS = (12, 20)
 CHECK_EVERY = 20 * 60
 KIND = "oylik_savat"
@@ -67,6 +71,13 @@ def posts() -> list[str]:
 
 def due_step(today: date) -> int | None:
     """Bugun chiqishi kerak bo'lgan post raqami (faqat o'z kunida) yoki None."""
+    if today >= SLOW_FROM:
+        done = -(-(SLOW_FROM - START).days // INTERVAL_DAYS)    # SLOW_FROM gacha chiqqan postlar soni
+        d = (today - SLOW_FROM).days
+        if d == 0 or d % SLOW_EVERY:
+            return None
+        step = done - 1 + d // SLOW_EVERY
+        return step if step < len(posts()) else None
     days = (today - START).days
     if days < 0 or days % INTERVAL_DAYS:
         return None

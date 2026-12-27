@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-21-kuryer-marshrut"
+RELEASE_KEY = "2026-12-27-mijoz-fikri-har-kun"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -37,16 +37,22 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (21.12) — kuryer va maqsadlar</b>\n"
+    "🆕 <b>Nima yangi (27.12) — mijozlar fikri va kanal</b>\n"
     "\n"
-    "📍 <b>Kuryerga «yaqin qoldi» eslatmasi endi 2 marta:</b> manzilga <b>1 km</b> va <b>500 m</b> qolganda. Avval bitta 300 m chegarasi lokatsiya yangilanishlari orasida o'tib ketib, eslatma kelmay qolardi.\n"
-    "🧭 <b>Marshrut kuryer turgan joydan:</b> botdagi «Mening buyurtmalarim» endi buyurtma raqami bo'yicha emas, kuryerga eng yaqinidan boshlab tartiblanadi. «🧭 Hammasi bitta marshrutda» tugmasi barcha manzillarni bitta Yandex yo'lida ochadi.\n"
-    "🚚 <b>Navigator sahifasidan status:</b> «Navigator ochildi» oynasida har buyurtma ostida «Yo'lga chiqdi / Yetkazildi / Yetkazilmadi» tugmalari — panelga qaytmasdan o'zgartirsa bo'ladi.\n"
-    "⬅️ «Kuryer paneliga qaytish» endi har doim panelga qaytaradi, botga emas.\n"
+    "💬 <b>«Peshqadam mijozlarimiz fikri» endi har kuni:</b> har kuni soat 11:00 da botga bitta maqtovli "
+    "mijoz fikri keladi — kanalda qanday chiqishi bilan. «✅ Kanalga chiqarish» bosilgandagina chiqadi, "
+    "«⏭ Boshqasi» — keyingisi keladi.\n"
     "\n"
-    "🛍 <b>Maqsadlar xabarida:</b> bugun va oy boshidan mijozlar qanday olishyapti — olib ketish, kuryer, BTS, UzPost… — buyurtma, mijoz, summa va ulushi bilan.\n"
+    "🔀 <b>Navbat aralash:</b> bir kun eng yaxshi fikr, ertasi eng yangisi (oxirgi 10 kunda yozilgani).\n"
     "\n"
-    "Rahmat 🤝"
+    "📥 <b>Fikrlar endi hamma joydan olinadi:</b> mahsulotga baho, sayt, botga va AI ga yozilgan xabarlar, "
+    "kanal izohlari, Instagram/Facebook izohlari va Instagram Direct. Faqat samimiy maqtov — savol, shikoyat, "
+    "havola va telefon raqami bo'lsa chiqmaydi. Kanalda faqat ism (Instagram'dan bo'lsa — «Instagram obunachimiz»).\n"
+    "\n"
+    "📊 /mijoz_fikri — rubrika holati (nechta chiqdi, navbatda nechta, qaysi manbadan) va keyingi nomzod.\n"
+    "\n"
+    "📦 <b>Oylik savat kanalda kamroq:</b> eslatma postlari endi 2 kunda emas, <b>6 kunda bitta</b> "
+    "(botdagi xabarlar o'zgarmadi)."
 )
 
 
