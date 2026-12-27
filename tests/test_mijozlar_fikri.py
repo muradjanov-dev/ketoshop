@@ -15,6 +15,8 @@ import database
 import keyboards
 import mijozlar_fikri as mf
 
+_REAL_PICK = mf.pick
+
 
 class Conn:
     def __init__(self, db):
@@ -28,6 +30,13 @@ class Conn:
             self.db[a[0]]["status"] = "posted"
 
     async def fetch(self, sql, *a):
+        if "FROM quote_picks GROUP BY status" in sql:
+            out = {}
+            for v in self.db.values():
+                out[v["status"]] = out.get(v["status"], 0) + 1
+            return [{"status": k, "n": n} for k, n in out.items()]
+        if "FROM quote_picks WHERE status = 'posted'" in sql:
+            return [{"post_text": v["post_text"], "decided_at": None} for v in self.db.values() if v["status"] == "posted"]
         if "FROM quote_picks" in sql and "status = 'approved'" in sql:
             return [{"key": k} for k, v in self.db.items() if v["status"] == "approved"]
         if "FROM quote_picks" in sql:
@@ -39,6 +48,19 @@ class Conn:
                      "created_at": datetime.utcnow()},
                     {"id": 3, "user_id": 79, "text": "Rahmat, mana kanal: https://t.me/xyz juda yoqdi",
                      "created_at": datetime.utcnow()}]
+        if "FROM channel_comments" in sql:
+            return [{"id": 7, "user_id": 81, "full_name": "Malika", "username": None,
+                     "text": "Rahmat Ketoshop, keto non juda mazali ekan, oilam bilan yedik!",
+                     "created_at": datetime.utcnow()},
+                    {"id": 8, "user_id": 82, "full_name": "Ali", "username": None,
+                     "text": "Buyurtmam qachon keladi? ikki kundan beri kutyapman", "created_at": datetime.utcnow()}]
+        if "FROM meta_comments" in sql:
+            return [{"id": 9, "platform": "ig", "username": "dilya_keto", "category": "rahmat",
+                     "text": "Sizlarni mahsulotlaringiz bilan 8 kg tashladim, chin dildan minnatdorman ❤️",
+                     "created_at": datetime.utcnow()}]
+        if "FROM ig_dm_messages" in sql:
+            return [{"id": "aWdfZAG1faXRlbToxOklHTWVzc2FnZAUlEOjE3ODQxNDU" + "x" * 40, "username": "sevara",
+                     "text": "Steviya juda zo'r ekan, tavsiya qilaman hammaga!", "created_at": datetime.utcnow()}]
         return []
 
     async def fetchval(self, sql, *a):
@@ -106,6 +128,7 @@ class Base(unittest.TestCase):
             (customer_portrait, "is_opted_out", AsyncMock(side_effect=lambda uid, *a: uid == 14 and False)),
             (mf, "ADMIN_IDS", [1, 2]),
             (mf, "REQUIRED_CHANNEL_ID", -100),
+            (mf, "pick", lambda pool, day=None: pool[0]),
         ]:
             p = patch.object(target, attr, value)
             p.start()
@@ -210,7 +233,54 @@ class FlowTest(Base):
         self.assertEqual(self.pool.db["review:1"]["status"], "shown")
 
 
+class SourcesAndMixTest(Base):
+    def test_channel_instagram_and_direct_praise(self):
+        cs = asyncio.run(mf.candidates())
+        by_src = {c["source"]: c for c in cs}
+        self.assertIn("kanal:7", [c["key"] for c in cs])
+        self.assertNotIn("kanal:8", [c["key"] for c in cs])            # savol/shikoyat
+        self.assertIn("ig:9", [c["key"] for c in cs])
+        dm = by_src["igdm"]
+        self.assertLessEqual(len(f"mfk:next:{dm['key']}"), 64)       # tugmaga sig'adi
+        post = asyncio.run(mf.post_text(by_src["ig"]))
+        self.assertIn("Instagram", post.replace("Инстаграм", "Instagram"))
+        self.assertNotIn("dilya_keto", post)                          # username kanalda yo'q
+
+    def test_pick_alternates_best_and_newest(self):
+        old = datetime.utcnow() - timedelta(days=40)
+        best = {"key": "a", "created_at": old}
+        newest = {"key": "b", "created_at": datetime.utcnow()}
+        pool = [best, newest]
+        even = date(2026, 12, 28) if date(2026, 12, 28).toordinal() % 2 == 0 else date(2026, 12, 27)
+        odd = even + timedelta(days=1)
+        pick = _REAL_PICK
+        self.assertEqual(pick(pool, even)["key"], "a")
+        self.assertEqual(pick(pool, odd)["key"], "b")
+        self.assertEqual(pick([best], odd)["key"], "a")              # yangi yo'q — eng yaxshisi
+
+
+class StatsTest(Base):
+    def test_stats_text(self):
+        self.pool.db["review:1"] = {"status": "posted", "post_text": "<blockquote>Juda mazali, rahmat!</blockquote>"}
+        self.pool.db["x:1"] = {"status": "skipped", "post_text": ""}
+        text = asyncio.run(mf.stats_text())
+        self.assertIn("Kanalga chiqdi: <b>1</b>", text)
+        self.assertIn("O'tkazib yuborilgan: <b>1</b>", text)
+        self.assertIn("kanaldagi izoh", text)
+        self.assertIn("Juda mazali, rahmat!", text)
+
+    def test_report_once_only_once(self):
+        bot = MagicMock(); bot.send_message = AsyncMock()
+        with patch.object(database, "claim_release_notes", AsyncMock(side_effect=[True, False])):
+            asyncio.run(mf.report_once(bot)); asyncio.run(mf.report_once(bot))
+        self.assertEqual(bot.send_message.await_count, 2)            # 2 admin, bir marta
+
+
 class ScheduleTest(unittest.TestCase):
+    def test_daily_from_27_december(self):
+        for d in range(10):
+            self.assertTrue(mf.is_day(mf.DAILY_FROM + timedelta(days=d)))
+
     def test_every_two_days_from_start(self):
         self.assertTrue(mf.is_day(date(2026, 11, 29)))
         self.assertFalse(mf.is_day(date(2026, 11, 30)))

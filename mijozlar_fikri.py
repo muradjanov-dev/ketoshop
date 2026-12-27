@@ -20,12 +20,21 @@ nomzod hamma adminlarga keladi — kanalda qanday chiqishi bilan:
 ⏭ — bu izoh qayta taklif qilinmaydi, keyingisi chiqadi. Hech kim bosmasa —
 o'sha kuni hech narsa chiqmaydi (o'zi chiqmaydi).
 
+Egasi, 2026-12-27: "yangilarini ham mix qilib navbatga qo'sh har kuni bittadan maqtalgan mijoz
+fikrini qo'shgin ... botda ai ga hoh saytda ai ga hoh izohlar qismiga hoh instagramda farqi yo'q":
+  * DAILY_FROM dan — har kuni bittadan nomzod (tasdiq baribir admin qo'lida);
+  * yangi manbalar: kanal izohlari (channel_comments), Instagram/Facebook izohlari
+    (meta_comments, AI «rahmat» deb belgilagan yoki maqtov so'zli) va Instagram Direct (ig_dm_messages);
+  * aralash navbat: bir kun eng yaxshisi, ertasiga eng yangisi (oxirgi FRESH_DAYS kun) — pick().
+STATS_KEY — deploydan keyin adminlarga bir martalik holat hisoboti (stats()).
+
 Har bir izohning holati (quote_picks) saqlanadi: bir izoh ikki marta chiqmaydi.
 /mijoz_fikri — keyingi nomzodni hozir ko'rish (faqat adminlar).
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import html
 import logging
 import re
@@ -45,6 +54,9 @@ router = Router(name="mijozlar_fikri")
 
 START = date(2026, 11, 29)
 EVERY_DAYS = 2
+DAILY_FROM = date(2026, 12, 27)      # shu kundan har kuni
+FRESH_DAYS = 10
+STATS_KEY = "mijozlar-fikri-holat-2026-12-27"
 CANDIDATE_HOUR = 11          # nomzod adminlarga; kanal: 10 (TOP-10), 11 (retsept), 16 (fakt)
 POST_FROM, POST_TO = 9, 21   # kanalga shu soatlarda chiqadi
 CHECK_EVERY = 600
@@ -77,7 +89,13 @@ def _now_tk() -> datetime:
 
 
 def is_day(day: date) -> bool:
+    if day >= DAILY_FROM:
+        return True
     return day >= START and (day - START).days % EVERY_DAYS == 0
+
+
+def every_text() -> str:
+    return "har kuni" if _now_tk().date() >= DAILY_FROM else f"har {EVERY_DAYS} kunda"
 
 
 async def _ensure(conn) -> None:
@@ -119,7 +137,8 @@ def praise_only(text: str) -> bool:
 
 
 def score(c: dict) -> float:
-    s = {"review": 3.0, "nps": 2.5, "fikr": 2.0, "site": 1.5, "bot": 1.0}.get(c["source"], 1.0)
+    s = {"review": 3.0, "nps": 2.5, "fikr": 2.0, "site": 1.5, "kanal": 1.5, "ig": 1.5, "igdm": 1.2,
+         "bot": 1.0}.get(c["source"], 1.0)
     if c.get("rating"):
         s += (c["rating"] - 4) * 1.5
     s += min(len(c["text"]), 320) / 110
@@ -156,6 +175,58 @@ async def _bot_messages(internal: set[int]) -> list[dict]:
             out.append({"key": f"bot:{src}:{r['id']}", "source": "bot", "user_id": r["user_id"],
                         "text": text, "rating": None, "created_at": r["created_at"], "product_id": None})
     return out
+
+
+async def _social(internal: set[int]) -> list[dict]:
+    """Kanal izohlari, Instagram/Facebook izohlari va Instagram Direct — faqat samimiy maqtov."""
+    rows: list[tuple[str, dict]] = []
+    queries = (
+        ("kanal", "SELECT id, user_id, full_name, username, text, created_at FROM channel_comments "
+                  "WHERE user_id IS NOT NULL AND kind = 'text' AND created_at > NOW() - INTERVAL '120 days'"),
+        ("ig", "SELECT id, platform, username, text, created_at, category FROM meta_comments "
+               "WHERE COALESCE(username, '') <> '' AND NOT hidden AND COALESCE(category, '') NOT IN ('spam', 'shikoyat') "
+               "AND parent_id IS NULL AND created_at > NOW() - INTERVAL '120 days'"),
+        ("igdm", "SELECT message_id AS id, username, text, created_at FROM ig_dm_messages "
+                 "WHERE COALESCE(username, '') <> '' AND status NOT IN ('spam', 'human') "
+                 "AND created_at > NOW() - INTERVAL '120 days'"),
+    )
+    async with database.pool.acquire() as conn:
+        for src, sql in queries:
+            try:
+                for r in await conn.fetch(sql):
+                    rows.append((src, dict(r)))
+            except Exception:
+                logger.info("mijozlar fikri: %s not readable", src, exc_info=True)
+    out = []
+    for src, r in rows:
+        if r.get("user_id") in internal:
+            continue
+        text = clean(r.get("text"))
+        if not usable(text) or _COMPLAINT.search(text):
+            continue
+        if not (_PRAISE.search(text) or (src == "ig" and r.get("category") == "rahmat")):
+            continue
+        rid = str(r["id"])
+        if len(rid) > 20:                 # Instagram Direct id lari uzun — tugma 64 belgiga sig'sin
+            rid = hashlib.sha1(rid.encode()).hexdigest()[:16]
+        c = {"key": f"{src}:{rid}", "source": src, "user_id": r.get("user_id"), "text": text,
+             "rating": None, "created_at": _dt(r.get("created_at")), "product_id": None,
+             "full_name": r.get("full_name"), "username": r.get("username")}
+        if src in ("ig", "igdm"):
+            c["who_label"] = ("Facebook" if r.get("platform") == "fb" else "Instagram") + " obunachimiz"
+        out.append(c)
+    return out
+
+
+def pick(pool: list[dict], day: date | None = None) -> dict:
+    """Aralash navbat: juft kuni — eng yaxshisi, toq kuni — eng yangisi (FRESH_DAYS ichida)."""
+    day = day or _now_tk().date()
+    if day.toordinal() % 2:
+        edge = datetime.utcnow() - timedelta(days=FRESH_DAYS)
+        fresh = [c for c in pool if c.get("created_at") and c["created_at"].replace(tzinfo=None) >= edge]
+        if fresh:
+            return max(fresh, key=lambda c: c["created_at"].replace(tzinfo=None))
+    return pool[0]
 
 
 async def candidates() -> list[dict]:
@@ -196,6 +267,7 @@ async def candidates() -> list[dict]:
                     "product_id": (r.get("product_ids") or [None])[0], "product_name": r.get("product_name"),
                     "full_name": r.get("full_name"), "username": r.get("username")})
     out += await _bot_messages(internal)
+    out += await _social(internal)
     async with database.pool.acquire() as conn:
         await _ensure(conn)
         done = {r["key"] for r in await conn.fetch("SELECT key FROM quote_picks")}
@@ -248,6 +320,8 @@ async def _who(c: dict) -> tuple[str, str | None]:
             key = regions.region_of(dict(row))
             if key != regions.UNKNOWN_KEY:
                 region = regions.region_name(key, "uz")
+    if c.get("who_label") and not first_name(full):
+        return c["who_label"], region
     return first_name(full) or "Mijozimiz", region
 
 
@@ -275,7 +349,8 @@ async def post_text(c: dict) -> str:
 
 
 SOURCE_LABEL = {"review": "mahsulotga baho", "site": "saytdagi baho", "nps": "tavsiya so'rovi",
-                "bot": "botga yozgan xabari", "fikr": "mahsulot haqidagi fikri"}
+                "bot": "botga / AI ga yozgan xabari", "fikr": "mahsulot haqidagi fikri",
+                "kanal": "kanaldagi izoh", "ig": "Instagram/Facebook izohi", "igdm": "Instagram Direct"}
 
 
 def _admin_card(c: dict, post: str) -> str:
@@ -311,7 +386,7 @@ async def offer(bot: Bot, chat_ids=None) -> bool:
             except Exception:
                 pass
         return False
-    c = pool[0]
+    c = pick(pool)
     post = await post_text(c)
     c["post"] = post
     _pending[c["key"]] = c
@@ -427,16 +502,80 @@ async def cmd_next(message: Message):
     if message.chat.type != "private" or message.from_user.id not in ADMIN_IDS:
         return
     left = len(await candidates())
+    await message.answer(await stats_text(), parse_mode=ParseMode.HTML)
     await message.answer(f"💬 «Peshqadam mijozlarimiz fikri»: tayyor nomzodlar — {left} ta. "
-                         f"Kanalga har {EVERY_DAYS} kunda bittadan, tasdiqlaganingizdan keyin chiqadi.")
+                         f"Kanalga {every_text()} bittadan, tasdiqlaganingizdan keyin chiqadi.")
     if left:
         await offer(message.bot, [message.from_user.id])
+
+
+# ───────────────────────── holat ─────────────────────────
+
+async def stats() -> dict:
+    async with database.pool.acquire() as conn:
+        await _ensure(conn)
+        rows = await conn.fetch("SELECT status, COUNT(*) AS n FROM quote_picks GROUP BY status")
+        last = await conn.fetch("SELECT post_text, decided_at FROM quote_picks WHERE status = 'posted' "
+                                "ORDER BY decided_at DESC NULLS LAST LIMIT 3")
+    by_status = {r["status"]: int(r["n"]) for r in rows}
+    pool = await candidates()
+    by_source: dict[str, int] = {}
+    for c in pool:
+        by_source[c["source"]] = by_source.get(c["source"], 0) + 1
+    edge = datetime.utcnow() - timedelta(days=FRESH_DAYS)
+    fresh = sum(1 for c in pool if c.get("created_at") and c["created_at"].replace(tzinfo=None) >= edge)
+    return {"status": by_status, "sources": by_source, "left": len(pool), "fresh": fresh,
+            "last": [r["post_text"] for r in last]}
+
+
+def _quote_of(post: str) -> str:
+    m = re.search(r"<blockquote>(.*?)</blockquote>", post or "", re.S)
+    q = html.unescape(m.group(1)) if m else ""
+    return q if len(q) <= 90 else q[:90].rsplit(" ", 1)[0] + "…"
+
+
+async def stats_text() -> str:
+    st = await stats()
+    s = st["status"]
+    lines = ["💬 <b>«Peshqadam mijozlarimiz fikri» — holat</b>", "",
+             f"✅ Kanalga chiqdi: <b>{s.get('posted', 0)}</b> ta",
+             f"⏳ Tasdiqlangan, navbat kutmoqda: <b>{s.get('approved', 0)}</b>",
+             f"⏭ O'tkazib yuborilgan: <b>{s.get('skipped', 0)}</b> · javobsiz qolgan: <b>{s.get('shown', 0)}</b>",
+             "", f"📥 Navbatda tayyor nomzod: <b>{st['left']}</b> ta (shundan oxirgi {FRESH_DAYS} kunda — {st['fresh']})"]
+    for src, n in sorted(st["sources"].items(), key=lambda x: -x[1]):
+        lines.append(f"   • {SOURCE_LABEL.get(src, src)}: {n}")
+    if st["last"]:
+        lines += ["", "🕘 Oxirgi chiqqanlari:"] + [f"   «{html.escape(_quote_of(p), quote=False)}»" for p in st["last"]]
+    lines += ["", f"📅 Endi {every_text()} bittadan nomzod keladi — bir kun eng yaxshisi, ertasi eng yangisi. "
+                  "Kanalga faqat ✅ bosilgandan keyin chiqadi."]
+    return "\n".join(lines)
+
+
+async def report_once(bot: Bot) -> None:
+    if not await database.claim_release_notes(STATS_KEY):
+        return
+    try:
+        text = await stats_text()
+    except Exception:
+        await database.release_release_notes(STATS_KEY)
+        logger.exception("mijozlar fikri: stats failed")
+        return
+    for admin in ADMIN_IDS:
+        try:
+            await bot.send_message(admin, text, parse_mode=ParseMode.HTML)
+        except Exception:
+            pass
 
 
 # ───────────────────────── jadval ─────────────────────────
 
 async def _tick(bot: Bot) -> None:
     now = _now_tk()
+    if POST_FROM <= now.hour < POST_TO and database.pool is not None:
+        try:
+            await report_once(bot)            # deploydan keyin bir marta, kunduzi
+        except Exception:
+            logger.exception("mijozlar fikri: report_once failed")
     # Kechasi tasdiqlanganlari — ertalab.
     if POST_FROM <= now.hour < POST_TO and database.pool is not None:
         async with database.pool.acquire() as conn:
