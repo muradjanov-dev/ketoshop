@@ -172,6 +172,15 @@ class DirectLateReplyTest(unittest.TestCase):
         self.assertEqual(mark.await_args.args[1], "replied")
         self.assertEqual(mark.await_args.kwargs["note"], ig_direct.LATE_DONE)
 
+    def test_long_delay_apology_after_greeting(self):
+        plan = ig_direct.Plan("replied", ["Ассалому алайкум 🌿 Биз Тошкентдамиз: Оқсой 1-тор кўчаси."],
+                              intent="manzil", lang="uz_cyr")
+        result, mark, send = self._late(plan, now=self.now + timedelta(hours=18))
+        text = send.await_args.args[3]
+        self.assertTrue(text.startswith("Ассалому алайкум 🌿 Кечикиб жавоб бераётганимиз учун узр сўраймиз 🙏"), text)
+        self.assertNotIn("бироз", text)
+        self.assertIn("\n\nБиз Тошкентдамиз", text)
+
     def test_ai_still_down_sends_nothing(self):
         plan = ig_direct.Plan("held", ["..."], lang="uz", reason="ai_down")
         result, mark, send = self._late(plan)

@@ -3697,6 +3697,10 @@ async def _respond(bot: Bot, message: Message, user_text: str, tools=None) -> st
     focus = message_focus_hint(getattr(message, "text", None))
     if focus:
         user_text = f"{focus}\n\n{user_text}"
+    import toza_steviya                # egasi, 2026-12-29: toza steviya 1 kg — 70 g × n va ulgurji narx
+    pure = await toza_steviya.hint(getattr(message, "text", None))
+    if pure:
+        user_text = f"{pure}\n\n{user_text}"
     note = session.pop("note", None)   # karta tasdiqlandi / bekor qilindi (checkout_event)
     if note:
         user_text = f"{note}\n\n{user_text}"

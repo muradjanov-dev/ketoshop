@@ -509,6 +509,13 @@ def _recipe_hint(text: str | None = None) -> str:
     return ("\n\n" + RECIPE_HINT) if random.random() < RECIPE_HINT_SHARE else ""
 
 
+async def _prompt_with_hints(comment: dict) -> str:
+    user = comment_prompt(comment)
+    import toza_steviya                # egasi, 2026-12-29: toza steviya katta hajm — 70 g × n, ulgurji narx
+    pure = await toza_steviya.hint(comment.get("text"))
+    return user + "\n\n" + pure if pure else user
+
+
 def comment_prompt(c: dict) -> str:
     platform = "Instagram" if c.get("platform") == "ig" else "Facebook"
     where = f"reklama «{c['ad_name']}»" if c.get("ad_name") else ("reklama" if c.get("ad_id") else "post")
@@ -892,7 +899,7 @@ async def _draft_openai(comment: dict, kb: dict) -> Draft | None:
     model = openai_model()
     # Barqaror qism oldinda — OpenAI uzun prefiksni o'zi keshlaydi.
     instructions = RULES + "\n\n" + kb_block(kb, await catalog_text())
-    user = comment_prompt(comment)
+    user = await _prompt_with_hints(comment)
     image = comment.get("post_image") or None
     first = await _ask_openai(key, model, instructions, user, effort="low", image=image)
     if first is None:
@@ -941,7 +948,7 @@ async def _draft(comment: dict, kb: dict) -> Draft | None:
         # Bilim bazasi + katalog — tizim promptining keshlanadigan qismi.
         {"type": "text", "text": kb_block(kb, await catalog_text()), "cache_control": {"type": "ephemeral"}},
     ]
-    user = comment_prompt(comment)
+    user = await _prompt_with_hints(comment)
     image = comment.get("post_image") or None
     first = await _ask(SIMPLE_MODEL, system, user, effort="low", fallback=False, image=image)
     if first is None:

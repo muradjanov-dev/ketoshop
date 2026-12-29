@@ -226,7 +226,8 @@ class ParseTest(Base):
         self.assertEqual(len(reads), 2)
         self.assertEqual(reads[0][1], f"{mc.PAGE_ID}/conversations")
         self.assertEqual(reads[0][2]["platform"], "instagram")
-        self.assertIn("messages.limit(10){id,from,to,message,created_time}", reads[0][2]["fields"])
+        self.assertIn("messages.limit(10){id,from,to,message,created_time,shares,attachments,story}",
+                      reads[0][2]["fields"])
         self.assertEqual(reads[1][2]["after"], "CUR1")
         self.assertEqual(self.graph.posts, [])
 
@@ -461,9 +462,31 @@ class HoldingTest(Base):
         self.assertTrue(self.graph.sent[0].startswith("Здравствуйте!"))
         self.ai.assert_not_called()
 
-    async def test_photo_or_voice_gets_holding_reply(self):
+    async def test_photo_or_voice_goes_to_admins_without_odd_reply(self):
+        # Egasi, 2026-12-29: savol yo'q joyda «savolingizni mutaxassisga yetkazdik» — mantiqsiz.
         self.assertEqual(await self.handle(raw_conv("c1", [("m1", False, "", 60)])), "held")
         self.assertIn("Matnsiz xabar", self.bot.sent[0][1])
+        self.assertEqual(self.graph.sent, [])
+        self.ai.assert_not_called()
+
+    async def test_shared_reel_gets_no_reply_and_no_card(self):
+        raw = raw_conv("c1", [("m1", False, "", 60)])
+        raw["messages"]["data"][0]["shares"] = {"data": [{"link": "https://www.instagram.com/reel/abc/"}]}
+        self.assertEqual(await self.handle(raw), "closed")
+        self.assertEqual(self.graph.sent, [])
+        self.assertEqual(self.bot.sent, [])
+        self.ai.assert_not_called()
+
+    async def test_reel_as_attachment_is_a_share(self):
+        self.assertEqual(d.message_kind({"message": "", "attachments": {"data": [{"type": "ig_reel"}]}}), "share")
+        self.assertEqual(d.message_kind({"message": "", "attachments": {"data": [{"image_data": {"url": "x"}}]}}),
+                         "media")
+        self.assertEqual(d.message_kind({"message": "Salom"}), "")
+
+    async def test_city_question_answered_even_when_ai_is_down(self):
+        with patch.object(comment_ai, "provider", AsyncMock(return_value="")):
+            self.assertEqual(await self.handle(raw_conv("c1", [("m1", False, "Кайси шахардасиз", 60)])), "replied")
+        self.assertIn("Тошкент", self.graph.sent[0].replace("Toshkent", "Тошкент"))
         self.ai.assert_not_called()
 
     async def test_thumbs_up_after_our_answer_closes(self):
