@@ -924,6 +924,15 @@ async def draft(comment: dict, kb: dict) -> Draft | None:
     import ai_examples                           # tasdiqlangan o'xshash javoblar (egasi, 2026-12-01)
     samples = await ai_examples.block(comment.get("text"))
     result = await _draft(dict(comment, folder=folder, samples=samples) if folder or samples else comment, kb)
+    import toza_steviya                # egasi, 2026-12-29: toza steviya og'irlik bilan — tayyor hisob
+    if result is not None and toza_steviya.wanted_grams(comment.get("text")):
+        lang = "uz_cyr" if re.search(r"[\u0400-\u04FF]", comment.get("text") or "") else "uz"
+        if re.search(r"[ыэщъ]|чист|стевия", (comment.get("text") or "").lower()) and "тоза" not in (comment.get("text") or "").lower():
+            lang = "ru"
+        fixed = await toza_steviya.answer(comment.get("text"), lang)
+        if fixed:
+            result.reply, result.confident = fixed, True
+            return result
     if result is not None and result.reply:
         import comment_short                     # qisqa javob (egasi, 2026-12-01)
         result.reply = comment_short.trim(

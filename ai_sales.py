@@ -3661,6 +3661,23 @@ async def _dialog_news(user_id: int, session: dict) -> str:
 
 
 async def _respond(bot: Bot, message: Message, user_text: str, tools=None) -> str:
+    """_respond_model + qat'iy javoblar: toza steviya og'irlik bilan so'ralsa (egasi, 2026-12-29: AI hisobni
+    olib ham «yo'q, eng katta 40 g» deb to'xtadi) — javob toza_steviya dagi tayyor hisob bilan almashtiriladi."""
+    reply = await _respond_model(bot, message, user_text, tools)
+    import toza_steviya
+    text = getattr(message, "text", None)
+    if toza_steviya.wanted_grams(text):
+        try:
+            fixed = await toza_steviya.answer(text, await _lang(message.from_user.id))
+        except Exception:
+            logger.warning("toza steviya answer failed", exc_info=True)
+            fixed = ""
+        if fixed:
+            return fixed
+    return reply
+
+
+async def _respond_model(bot: Bot, message: Message, user_text: str, tools=None) -> str:
     """Bitta mijoz xabari -> bitta javob. Ichida vosita chaqiruvlari tsikli:
     model savatga soladi/kartani ochadi, natijani o'qiydi va yakuniy matnni
     yozadi. MAX_TURNS — cheksiz tsiklga qarshi to'siq. Model qaysi

@@ -991,6 +991,10 @@ async def _compose(conv: dict, pending: list[dict], *, first_contact: bool, cata
         return Plan("held", [], intent="", lang=lang, reason="nontext")
     if obvious_spam(joined):
         return Plan("spam", intent="spam", lang=lang)
+    import toza_steviya                # egasi, 2026-12-29: toza steviya og'irlik bilan — tayyor hisob, AI emas
+    pure = await toza_steviya.answer(joined, lang)
+    if pure:
+        return Plan("replied", [(tr("hello", lang) if first_contact else "") + pure], intent="mahsulot", lang=lang)
     products = await database.admin_list_products(include_inactive=False)
     sale = discounted(products)
     if await comment_ai.provider() != "openai":

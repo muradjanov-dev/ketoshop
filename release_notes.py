@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-29-ig-direct-toza-steviya"
+RELEASE_KEY = "2026-12-29-toza-steviya-tuzatish"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -38,21 +38,12 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (29.12) — Instagram Direct va toza steviya</b>\n"
+    "🛠 <b>Tuzatish (29.12) — toza steviya</b>\n"
     "\n"
-    "🎞 <b>Ulashilgan reels/postga endi javob yozilmaydi.</b> Avval mijoz mavzudan tashqari reels yuborsa ham "
-    "«savolingizni mutaxassisimizga yetkazdik» deb javob ketardi. Endi bunday xabar jim o'tadi. Matnsiz rasm yoki "
-    "ovoz kelsa, mijozga g'alati javob yozilmaydi — faqat sizga kartochka keladi.\n"
-    "\n"
-    "🙏 <b>Kechikkan javobdagi uzr to'g'rilandi.</b> Bir necha soatdan keyin «biroz kechikdi» emas, "
-    "«Kechikib javob berayotganimiz uchun uzr so'raymiz» deyiladi va u salomdan keyin turadi.\n"
-    "\n"
-    "📍 <b>«Qaysi shahardasiz?», «manzil» savollari</b> AI ishlamay qolganda ham darhol manzil bilan javob oladi.\n"
-    "\n"
-    "🌿 <b>Toza steviya katta hajmda:</b> mijoz «toza steviya 1 kg» so'rasa, AI eng katta qadoqni (70 g) "
-    "1 kg chiqquncha ko'paytirib narxini aytadi, ulgurji 1 kg taxminan 130–150 $ ekanini va aniq narxni telefonda "
-    "aytishimizni qo'shadi. Oddiy «Steviya 1000g» ni toza steviya o'rniga taklif qilmaydi. Bot, sayt, Instagram "
-    "Direct va izohlarda bir xil."
+    "🌿 «500gr toza stevia nechpul» kabi savolga AI hisobni olgan bo'lsa ham «yo'q, eng katta 40 g» deb to'xtab "
+    "qolardi. Endi bu savolga javobni AI emas, bot o'zi yozadi: eng katta qadoq (70 g) × kerakli son = gramm va "
+    "jami narx, ulgurji 1 kg taxminan 130–150 $ va aniq narx uchun telefon raqamlari. Bot, sayt, Instagram Direct "
+    "va izohlarda bir xil."
 )
 
 
