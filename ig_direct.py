@@ -98,6 +98,26 @@ CONV_PAGES = 4
 MAX_TOKENS = 2000
 USAGE_TAG = " · direct"
 CONV_FIELDS = "id,updated_time,participants,messages.limit(10){id,from,to,message,created_time}"
+# Egasi, 2026-12-29: ulashilgan reels/postga «savolingizni mutaxassisga yetkazdik» deb yozilardi. Xabar turini
+# bilish uchun shares/attachments/story ham so'raladi; Meta bu maydonlarni rad etsa — eski maydonlar (_fields).
+CONV_FIELDS_RICH = ("id,updated_time,participants,"
+                    "messages.limit(10){id,from,to,message,created_time,shares,attachments,story}")
+_rich_ok = True
+
+
+async def _conversations_page(session, ident: dict, params: dict) -> dict:
+    global _rich_ok
+    if _rich_ok:
+        try:
+            return await mc._graph(session, "GET", f"{mc.PAGE_ID}/conversations", ident["page_token"],
+                                   dict(params, fields=CONV_FIELDS_RICH))
+        except mc.GraphError as e:
+            if getattr(e, "code", None) != 100:
+                raise
+            _rich_ok = False
+            logger.warning("ig direct: rich message fields refused, using plain ones: %s", e)
+    return await mc._graph(session, "GET", f"{mc.PAGE_ID}/conversations", ident["page_token"],
+                           dict(params, fields=CONV_FIELDS))
 
 SHOP_LINK = comment_ai.SHOP_LINK
 BOT_LINK = "https://t.me/ketoshopbot"
@@ -363,6 +383,23 @@ async def recent_replies(limit: int = 3) -> list[dict]:
 
 # ─────────────────────────────── Graph ──────────────────────────────────────
 
+_SHARE_WORDS = ("share", "reel", "story", "ig_post", "media_share", "clip")
+
+
+def message_kind(m: dict) -> str:
+    """'share' — ulashilgan reels/post/story (matnsiz), 'media' — rasm, ovoz, video, '' — matn yoki noma'lum."""
+    if (m.get("message") or "").strip():
+        return ""
+    if m.get("shares") or m.get("story"):
+        return "share"
+    att = (m.get("attachments") or {}).get("data") if isinstance(m.get("attachments"), dict) else m.get("attachments")
+    for a in att or []:
+        blob = json.dumps(a, ensure_ascii=False).lower() if isinstance(a, dict) else str(a).lower()
+        if any(w in blob for w in _SHARE_WORDS) or "instagram.com/reel" in blob or "instagram.com/p/" in blob:
+            return "share"
+    return "media" if att else ""
+
+
 def parse_conversation(raw: dict, ident: dict) -> dict | None:
     """Graph suhbati → {conversation_id, updated_at, customer_id, username,
     messages (eskidan yangiga, har birida ours)}. Graph xabarlarni yangidan
@@ -383,7 +420,8 @@ def parse_conversation(raw: dict, ident: dict) -> dict | None:
             continue
         msgs.append({"message_id": str(m["id"]), "from_id": str(who.get("id") or ""),
                      "username": who.get("username"), "text": (m.get("message") or "").strip(),
-                     "created_at": mc._parse_time(m.get("created_time")), "ours": ours(who)})
+                     "created_at": mc._parse_time(m.get("created_time")), "ours": ours(who),
+                     "kind": message_kind(m)})
     msgs.sort(key=lambda m: m["created_at"] or datetime.min)
     people = [p for p in (raw.get("participants") or {}).get("data") or [] if not ours(p)]
     theirs = [m for m in msgs if not m["ours"]]
@@ -403,7 +441,7 @@ async def fetch_conversations(session, ident: dict, now: datetime | None = None)
     params = {"platform": "instagram", "fields": CONV_FIELDS, "limit": CONV_PAGE}
     out = []
     for _ in range(CONV_PAGES):
-        data = await mc._graph(session, "GET", f"{mc.PAGE_ID}/conversations", ident["page_token"], params)
+        data = await _conversations_page(session, ident, params)
         page = data.get("data") or []
         fresh = 0
         for raw in page:
@@ -915,6 +953,29 @@ async def compose(conv: dict, pending: list[dict], *, first_contact: bool, catal
     return plan
 
 
+_ADDRESS_ASK = re.compile(
+    r"qaysi shahar|qayerdasiz|qaerdasiz|qayerda joylash|manzil|adres|қайси шаҳар|кайси шахар|қаердасиз|"
+    r"каердасиз|қаерда жойлаш|манзил|адрес|где вы|где находит|в каком городе", re.IGNORECASE)
+
+
+async def _address_answer(text: str, lang: str) -> Plan | None:
+    """AI ishlamasa ham «Qaysi shahardasiz?» kabi manzil savoliga tayyor javob (kutib qolmasin)."""
+    if lang == "ru" or len(text or "") > 160 or not _ADDRESS_ASK.search(text or ""):
+        return None
+    try:
+        state = await database.get_meta_comments_state()
+        reply = comment_ai.template_reply("manzil", comment_ai.kb_with_defaults(state.get("kb")))
+    except Exception:
+        logger.warning("ig direct: address template failed", exc_info=True)
+        return None
+    if not reply:
+        return None
+    if lang == "uz_cyr":
+        from translit import lat_to_cyr
+        reply = lat_to_cyr(reply)
+    return Plan("replied", [reply], intent="manzil", lang=lang)
+
+
 async def _compose(conv: dict, pending: list[dict], *, first_contact: bool, catalog_ok: bool,
                    now: datetime) -> Plan | None:
     """Shu navbatdagi javob rejasi. None — AI hozircha javob bermadi, keyingi
@@ -923,13 +984,17 @@ async def _compose(conv: dict, pending: list[dict], *, first_contact: bool, cata
     last_text = next((m["text"] for m in reversed(conv["messages"]) if not m["ours"] and m["text"]), "")
     lang = detect_lang(joined or last_text)
     if not joined:
-        return _holding(lang, first_contact, "nontext")
+        if pending and all(m.get("kind") == "share" for m in pending):
+            # Ulashilgan reels/post (ko'pincha mavzudan tashqari) — javob ham, kartochka ham yo'q.
+            return Plan("closed", intent="ulashish", lang=lang)
+        # Rasm, ovoz va h.k.: mijozga «savolingizni yetkazdik» yozilmaydi (savol yo'q) — faqat admin kartochkasi.
+        return Plan("held", [], intent="", lang=lang, reason="nontext")
     if obvious_spam(joined):
         return Plan("spam", intent="spam", lang=lang)
     products = await database.admin_list_products(include_inactive=False)
     sale = discounted(products)
     if await comment_ai.provider() != "openai":
-        return _holding(lang, first_contact, "ai_down")
+        return await _address_answer(joined, lang) or _holding(lang, first_contact, "ai_down")
     state = await database.get_meta_comments_state()
     kb = comment_ai.kb_with_defaults(state.get("kb"))
     instructions = (rules() + "\n\n" + comment_ai.kb_block(kb, await comment_ai.catalog_text())
@@ -943,10 +1008,16 @@ async def _compose(conv: dict, pending: list[dict], *, first_contact: bool, cata
     user = (user_prompt(conv, pending, first_contact) + ("\n\n" + folder if folder else "")
             + ("\n\n" + samples if samples else "")
             + ("\n\n" + off_topic.hint(pending[-1].get("text")) if off_topic.is_clear(pending[-1].get("text")) else ""))
+    import toza_steviya                # egasi, 2026-12-29: «Toza steviya 1 kg bormi?» — 70 g × n, ulgurji narx, telefon
+    pure = toza_steviya.hint_for(products, joined)
+    if pure:
+        user += "\n\n" + pure
     data = await ask_ai(instructions, user)
     if data is None:
         oldest = min((m["created_at"] for m in pending if m["created_at"]), default=now)
-        return _holding(lang, first_contact, "ai_down") if now - oldest >= AI_GIVEUP else None
+        if now - oldest < AI_GIVEUP:
+            return None
+        return await _address_answer(joined, lang) or _holding(lang, first_contact, "ai_down")
     if lang != "uz" and data.get("lang") in ("uz_cyr", "ru"):
         lang = data["lang"]
     intent = data.get("intent") or "boshqa"
@@ -1180,6 +1251,27 @@ LATE_SORRY = {
     "ru": "Извините, что ответ немного задержался 🙏\n\n",
 }
 LATE_DONE = "kechikkan javob"
+# Egasi, 2026-12-29: 18 soatdan keyin «biroz kechikdi» va undan keyin «Assalomu alaykum» — mantiqsiz.
+# Kechikish uzun bo'lsa — halol uzr; salom bo'lsa — uzr salomdan KEYIN.
+LATE_SORRY_LONG = {
+    "uz": "Kechikib javob berayotganimiz uchun uzr so'raymiz 🙏",
+    "uz_cyr": "Кечикиб жавоб бераётганимиз учун узр сўраймиз 🙏",
+    "ru": "Простите, что отвечаем с опозданием 🙏",
+}
+LATE_SHORT = timedelta(hours=2)
+_GREETING = re.compile(r"^((?:assalomu alaykum|ассалому алайкум|здравствуйте)[!.,]?(?:\s*[🌿😊🙂👋🙏✨]+)?)\s*",
+                       re.IGNORECASE)
+
+
+def with_late_sorry(text: str, lang: str, delay: timedelta) -> str:
+    if delay <= LATE_SHORT:
+        return LATE_SORRY.get(lang, LATE_SORRY["uz"]) + text
+    sorry = LATE_SORRY_LONG.get(lang, LATE_SORRY_LONG["uz"])
+    m = _GREETING.match(text)
+    if m:
+        rest = text[m.end():].lstrip()
+        return f"{m.group(1)} {sorry}" + (f"\n\n{rest}" if rest else "")
+    return sorry + "\n\n" + text
 
 
 # 2026-12-02 (egasi: "hamma javobsizlarga javob ber, agar adminlar javob yozgan bo'lsa kerak emas"): AI ishlamay
@@ -1277,7 +1369,8 @@ async def late_reply(session, ident: dict, conv: dict, now: datetime, batch: lis
         return "busy"
     recipient = conv.get("customer_id") or late[-1]["from_id"]
     parts = list(plan.messages)
-    parts[0] = LATE_SORRY.get(plan.lang, LATE_SORRY["uz"]) + parts[0]
+    oldest = min((m["created_at"] for m in late if m.get("created_at")), default=now)
+    parts[0] = with_late_sorry(parts[0], plan.lang, now - oldest)
     sent: list[str] = []
     for part in parts:
         if sent:
@@ -1393,8 +1486,7 @@ async def fast_tick(bot: Bot | None, now: datetime | None = None) -> dict:
                 ident = await mc.identity(session)
                 if not ident.get("ig_id"):
                     return {"no_ig": 1}
-                data = await mc._graph(session, "GET", f"{mc.PAGE_ID}/conversations", ident["page_token"],
-                                       {"platform": "instagram", "fields": CONV_FIELDS, "limit": CONV_PAGE})
+                data = await _conversations_page(session, ident, {"platform": "instagram", "limit": CONV_PAGE})
                 for raw in data.get("data") or []:
                     conv = parse_conversation(raw, ident)
                     if (not conv or not is_active(conv, now) or not split_turns(conv)[1]

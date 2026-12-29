@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-27-mijoz-fikri-har-kun"
+RELEASE_KEY = "2026-12-29-ig-direct-toza-steviya"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -38,22 +38,21 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🆕 <b>Nima yangi (27.12) — mijozlar fikri va kanal</b>\n"
+    "🆕 <b>Nima yangi (29.12) — Instagram Direct va toza steviya</b>\n"
     "\n"
-    "💬 <b>«Peshqadam mijozlarimiz fikri» endi har kuni:</b> har kuni soat 11:00 da botga bitta maqtovli "
-    "mijoz fikri keladi — kanalda qanday chiqishi bilan. «✅ Kanalga chiqarish» bosilgandagina chiqadi, "
-    "«⏭ Boshqasi» — keyingisi keladi.\n"
+    "🎞 <b>Ulashilgan reels/postga endi javob yozilmaydi.</b> Avval mijoz mavzudan tashqari reels yuborsa ham "
+    "«savolingizni mutaxassisimizga yetkazdik» deb javob ketardi. Endi bunday xabar jim o'tadi. Matnsiz rasm yoki "
+    "ovoz kelsa, mijozga g'alati javob yozilmaydi — faqat sizga kartochka keladi.\n"
     "\n"
-    "🔀 <b>Navbat aralash:</b> bir kun eng yaxshi fikr, ertasi eng yangisi (oxirgi 10 kunda yozilgani).\n"
+    "🙏 <b>Kechikkan javobdagi uzr to'g'rilandi.</b> Bir necha soatdan keyin «biroz kechikdi» emas, "
+    "«Kechikib javob berayotganimiz uchun uzr so'raymiz» deyiladi va u salomdan keyin turadi.\n"
     "\n"
-    "📥 <b>Fikrlar endi hamma joydan olinadi:</b> mahsulotga baho, sayt, botga va AI ga yozilgan xabarlar, "
-    "kanal izohlari, Instagram/Facebook izohlari va Instagram Direct. Faqat samimiy maqtov — savol, shikoyat, "
-    "havola va telefon raqami bo'lsa chiqmaydi. Kanalda faqat ism (Instagram'dan bo'lsa — «Instagram obunachimiz»).\n"
+    "📍 <b>«Qaysi shahardasiz?», «manzil» savollari</b> AI ishlamay qolganda ham darhol manzil bilan javob oladi.\n"
     "\n"
-    "📊 /mijoz_fikri — rubrika holati (nechta chiqdi, navbatda nechta, qaysi manbadan) va keyingi nomzod.\n"
-    "\n"
-    "📦 <b>Oylik savat kanalda kamroq:</b> eslatma postlari endi 2 kunda emas, <b>6 kunda bitta</b> "
-    "(botdagi xabarlar o'zgarmadi)."
+    "🌿 <b>Toza steviya katta hajmda:</b> mijoz «toza steviya 1 kg» so'rasa, AI eng katta qadoqni (70 g) "
+    "1 kg chiqquncha ko'paytirib narxini aytadi, ulgurji 1 kg taxminan 130–150 $ ekanini va aniq narxni telefonda "
+    "aytishimizni qo'shadi. Oddiy «Steviya 1000g» ni toza steviya o'rniga taklif qilmaydi. Bot, sayt, Instagram "
+    "Direct va izohlarda bir xil."
 )
 
 
