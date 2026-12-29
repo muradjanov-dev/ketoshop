@@ -49,8 +49,7 @@ class EndingTest(unittest.TestCase):
             self.assertEqual(text.count("Сизнинг Кето дўконингиз"), 1, slug)
             self.assertEqual(text.count("Мурожаат учун"), 1, slug)
             self.assertNotIn("Дўконни очиш", text)
-            self.assertEqual(text.count("💬 Саволингиз бўлса, @ketoshopbot"), 1, slug)
-            self.assertLess(text.index("💬 Саволингиз бўлса"), text.index("🛍 Соғлом"))
+            self.assertNotIn("💬 Саволингиз бўлса", text, slug)      # egasi, 2026-12-29: olib tashlandi
 
     def test_the_text_and_hashtag_stay(self):
         text = channel_posts.finish(channel_posts.build_text("mif-1"), "mif-1")
@@ -74,7 +73,7 @@ class EndingTest(unittest.TestCase):
         self.assertLess(len(post_ask.channel_line()), 60)
         text = through_middlewares("Кето факт")
         self.assertTrue(text.startswith("Кето факт\n\n😊 "))                 # the mood line first (2026-12-04)
-        self.assertIn("\n\n💬 Саволингиз бўлса", text)
+        self.assertNotIn("💬 Саволингиз бўлса", text)
         self.assertTrue(text.endswith("Сизнинг Кето дўконингиз"))
 
 
