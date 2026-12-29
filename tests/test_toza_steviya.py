@@ -41,5 +41,44 @@ class TozaSteviyaTest(unittest.TestCase):
             self.assertEqual(asyncio.run(ts.hint("bodom uni 1kg")), "")
 
 
+class TayyorJavobTest(unittest.TestCase):
+    def test_500g_answer_has_the_math_and_phone(self):
+        # Egasi skrinshoti: «500gr toza stevia nechpul, bo'ladi» — AI «yo'q, eng katta 40 g» deb to'xtagan edi.
+        text = ts.answer_for(PRODUCTS, "500gr toza stevia nechpul, bo'ladi", "uz")
+        self.assertIn("eng katta qadog'imiz 70 g", text)
+        self.assertIn("70 g × 8 ta = 560 g", text)
+        self.assertIn("jami 1 760 000 so'm", text)
+        self.assertIn("130–150 $", text)
+        self.assertIn("+998", text)
+        self.assertNotIn("Steviya 1000", text)
+
+    def test_inactive_70g_still_counts(self):
+        products = PRODUCTS[:2] + [dict(PRODUCTS[2], is_active=0, quantity=0)]
+        with patch.object(database, "admin_list_products", AsyncMock(return_value=products)) as m:
+            text = asyncio.run(ts.answer("toza steviya 1 kg", "uz"))
+        self.assertEqual(m.await_args.kwargs.get("include_inactive"), True)
+        self.assertIn("70 g × 15 ta = 1050 g", text)
+        self.assertIn("Omborda hozir 0 ta bor", text)
+
+    def test_cyrillic_and_russian(self):
+        self.assertIn("Тоза стевия", ts.answer_for(PRODUCTS, "Тоза стевия 1 кг борми нечи пул?", "uz_cyr").replace(
+            "Тоза стевиянинг", "Тоза стевия"))
+        self.assertIn("1050 г", ts.answer_for(PRODUCTS, "чистая стевия 1 кг", "ru"))
+
+    def test_bot_reply_is_replaced(self):
+        import ai_sales
+        msg = type("M", (), {})()
+        msg.text = "500gr toza stevia nechpul"
+        msg.from_user = type("U", (), {"id": 5})()
+        with patch.object(ai_sales, "_respond_model", AsyncMock(return_value="Toza steviya 500 g yo'q, eng katta 40 g.")), \
+                patch.object(ai_sales, "_lang", AsyncMock(return_value="uz")), \
+                patch.object(database, "admin_list_products", AsyncMock(return_value=PRODUCTS)):
+            reply = asyncio.run(ai_sales._respond(None, msg, msg.text))
+        self.assertIn("70 g × 8 ta = 560 g", reply)
+        with patch.object(ai_sales, "_respond_model", AsyncMock(return_value="Salom!")):
+            msg.text = "salom"
+            self.assertEqual(asyncio.run(ai_sales._respond(None, msg, msg.text)), "Salom!")
+
+
 if __name__ == "__main__":
     unittest.main()

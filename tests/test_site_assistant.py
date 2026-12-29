@@ -193,7 +193,8 @@ class EndpointTest(unittest.TestCase):
 class RespondTraceTest(unittest.TestCase):
     def test_respond_accepts_tools_and_records_the_trace(self):
         import inspect
-        src = inspect.getsource(ai_sales._respond)
+        self.assertIn("_respond_model(bot, message, user_text, tools)", inspect.getsource(ai_sales._respond))
+        src = inspect.getsource(ai_sales._respond_model)
         self.assertIn("tools=None", src)
         self.assertIn('getattr(message, "web_cards", None)', src)
         self.assertNotIn("TOOLS,", src.replace("tools = tools or TOOLS", ""))

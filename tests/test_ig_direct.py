@@ -489,6 +489,16 @@ class HoldingTest(Base):
         self.assertIn("Тошкент", self.graph.sent[0].replace("Toshkent", "Тошкент"))
         self.ai.assert_not_called()
 
+    async def test_pure_stevia_kilo_answered_with_math_not_ai(self):
+        import toza_steviya
+        prods = [{"id": 3, "name": "Toza Steviya 70gr", "price": 220000, "quantity": 20}]
+        with patch.object(toza_steviya, "all_products", AsyncMock(return_value=prods)):
+            self.assertEqual(await self.handle(raw_conv("c1", [("m1", False, "Тоза стевия 1 кг борми нечи пул?", 60)])),
+                             "replied")
+        self.assertIn("70 g × 15", self.graph.sent[0].replace("г", "g").replace("та", "ta"))
+        self.assertIn("130–150 $", self.graph.sent[0])
+        self.ai.assert_not_called()
+
     async def test_thumbs_up_after_our_answer_closes(self):
         self.ai.return_value = ai(reply="", intent="rahmat", end=True)
         raw = raw_conv("c1", [("m1", False, "Narxi?", 600), ("m2", True, "48 000 so'm", 500), ("m3", False, "👍", 60)])

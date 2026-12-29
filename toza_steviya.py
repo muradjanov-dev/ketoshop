@@ -93,8 +93,59 @@ def hint_for(products: list[dict], text: str | None) -> str:
 async def hint(text: str | None) -> str:
     if not wanted_grams(text):
         return ""
-    try:
-        products = await database.admin_list_products(include_inactive=False)
-    except Exception:
+    return hint_for(await all_products(), text)
+
+
+# ───────────── tayyor javob (2026-12-29, ikkinchi tuzatish) ─────────────
+# Egasi skrinshot yubordi: "500gr toza stevia nechpul" — AI hisobni olgan, lekin «yo'q, eng katta 40 g»
+# deb to'xtagan. Shuning uchun javobni endi AI emas, shu kod yozadi (raqamlar xato bo'lmaydi).
+# Eng katta qadoq — faol bo'lmagan yoki tugagan bo'lsa ham (egasi: "eng katta qadoq bizda 70gr").
+
+def _fmt_w(g: float) -> str:
+    return f"{g / 1000:g} kg" if g >= 1000 else f"{g:g} g"
+
+
+def answer_for(products: list[dict], text: str | None, lang: str = "uz") -> str:
+    grams = wanted_grams(text)
+    if not grams:
         return ""
-    return hint_for(products, text)
+    pl = plan(products, grams)
+    phones = SUPPORT_PHONES
+    if lang == "ru":
+        lines = []
+        if pl:
+            lines.append(f"Чистой стевии в упаковке {_fmt_w(grams)} нет — самая большая у нас "
+                         f"{_fmt_w(pl['size'])}.")
+            lines.append(f"Чтобы набрать {_fmt_w(grams)}: {pl['size']:g} г × {pl['count']} шт = {pl['grams']:g} г — "
+                         f"всего {_som(pl['total'])} сум.")
+            if pl["stock"] < pl["count"]:
+                lines.append(f"Сейчас в наличии {pl['stock']} шт — остальное привезём под заказ.")
+        lines.append(f"Оптом 1 кг чистой стевии выходит примерно {BULK_USD} — точную цену скажем по телефону: {phones} 📞")
+        return "\n".join(lines)
+    lines = []
+    if pl:
+        lines.append(f"Toza steviyaning {_fmt_w(grams)}lik qadog'i yo'q — eng katta qadog'imiz {_fmt_w(pl['size'])}.")
+        lines.append(f"{_fmt_w(grams)} chiqishi uchun: {pl['size']:g} g × {pl['count']} ta = {pl['grams']:g} g — "
+                     f"jami {_som(pl['total'])} so'm.")
+        if pl["stock"] < pl["count"]:
+            lines.append(f"Omborda hozir {pl['stock']} ta bor — qolganini buyurtma bilan olib kelamiz.")
+    lines.append(f"Katta hajmda (ulgurji) 1 kg toza steviya taxminan {BULK_USD} atrofida chiqadi — aniq narxni "
+                 f"telefon orqali aytib beramiz: {phones} 📞")
+    out = "\n".join(lines)
+    if lang == "uz_cyr":
+        from translit import lat_to_cyr
+        out = lat_to_cyr(out)
+    return out
+
+
+async def all_products() -> list[dict]:
+    try:
+        return await database.admin_list_products(include_inactive=True)
+    except Exception:
+        return []
+
+
+async def answer(text: str | None, lang: str = "uz") -> str:
+    if not wanted_grams(text):
+        return ""
+    return answer_for(await all_products(), text, lang)
