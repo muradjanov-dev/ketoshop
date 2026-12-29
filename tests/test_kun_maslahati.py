@@ -79,7 +79,7 @@ class MoodTest(unittest.TestCase):
                 return channel_signature.sign_method(await post_ask.add_line(SendMessage(chat_id=-1001, text=text))).text
         out = run(go("Fakt"))
         self.assertEqual(out.count("😊"), 1)
-        self.assertLess(out.index("😊"), out.index("💬 Саволингиз"))
+        self.assertNotIn("💬 Саволингиз", out)            # egasi, 2026-12-29: bu qator olib tashlandi
         self.assertEqual(run(go(out)).count("😊"), 1)
 
     def test_on_scheduled_messages_to_buyers_but_not_replies(self):

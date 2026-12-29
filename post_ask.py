@@ -49,6 +49,11 @@ DM = {
 }
 
 
+# Egasi, 2026-12-29: "Tegi yozuvlar juda ham ko'p ... savolingiz bo'lsa ketoshopbotga yozsangiz bo'ladi
+# linkini olib tashla" — kanal postlariga bu qator endi qo'shilmaydi (True — qaytadi).
+CHANNEL_LINE_ON = False
+
+
 def channel_line() -> str:
     """Short (owner, 2026-11-30: "bu ibora juda uzunlik qilyapti, qisqartirishimiz kerak")."""
     from config import BOT_USERNAME
@@ -178,7 +183,9 @@ async def add_line(method):
         if channel_questions.is_question(text):         # a question of its own — only the mood line
             new = with_mood(text, mood_line("uz_cyr"), limit)
         else:
-            new = with_line(with_mood(vary_shop_link(text), mood_line("uz_cyr"), limit), channel_line(), limit)
+            new = with_mood(vary_shop_link(text), mood_line("uz_cyr"), limit)
+            if CHANNEL_LINE_ON:
+                new = with_line(new, channel_line(), limit)
     elif _pending.get() is not None and method.chat_id == _pending.get():
         _pending.set(None)
         lang = await _lang(method.chat_id)

@@ -37,10 +37,11 @@ class LineTest(unittest.TestCase):
             m = await post_ask.add_line(SendMessage(chat_id=CHANNEL, text="Keto fakt"))
             return channel_signature.sign_method(m).text
         text = run(go())
-        self.assertIn("💬 Саволингиз бўлса, @", text)
-        self.assertIn("@", text)
+        # Egasi, 2026-12-29: «Саволингиз бўлса, @ketoshopbot га ёзсангиз бўлади» — kanalda endi yo'q.
+        self.assertNotIn("Саволингиз бўлса", text)
         self.assertTrue(text.rstrip().endswith("Сизнинг Кето дўконингиз"))
-        self.assertLess(text.index("Саволингиз"), text.index("Сизнинг Кето"))
+        with patch.object(post_ask, "CHANNEL_LINE_ON", True):
+            self.assertIn("💬 Саволингиз бўлса, @", run(go()))
 
     def test_scheduled_post_to_a_buyer_in_their_language_once(self):
         async def go():
