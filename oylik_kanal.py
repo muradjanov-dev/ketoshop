@@ -44,7 +44,8 @@ POST_HOURS = (12, 20)
 CHECK_EVERY = 20 * 60
 KIND = "oylik_savat"
 PAYLOAD = "oylik_savat"
-ENABLED_BY_ENV = os.getenv("OYLIK_KANAL", "on").strip().lower() != "off"
+# Egasi, 2026-12-30: "oylik savat haqida post chiqmasin" — kanal postlari to'xtatildi (OYLIK_KANAL=on — qaytadi).
+ENABLED_BY_ENV = os.getenv("OYLIK_KANAL", "off").strip().lower() == "on"
 
 INTRO = (
     "📦 <b>Yangi: Oylik savat</b>\n\n"
