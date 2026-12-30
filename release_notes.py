@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-29-toza-steviya-tuzatish"
+RELEASE_KEY = "2026-12-30-kanal-3-post-sorovnoma"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -38,12 +38,16 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "🛠 <b>Tuzatish (29.12) — toza steviya</b>\n"
+    "📣 <b>Kanal o'zgarishlari (30.12)</b>\n"
     "\n"
-    "🌿 «500gr toza stevia nechpul» kabi savolga AI hisobni olgan bo'lsa ham «yo'q, eng katta 40 g» deb to'xtab "
-    "qolardi. Endi bu savolga javobni AI emas, bot o'zi yozadi: eng katta qadoq (70 g) × kerakli son = gramm va "
-    "jami narx, ulgurji 1 kg taxminan 130–150 $ va aniq narx uchun telefon raqamlari. Bot, sayt, Instagram Direct "
-    "va izohlarda bir xil."
+    "📉 Kanalga kuniga ko'pi bilan <b>3 ta</b> avtomatik post: kun mahsuloti (13:00), kechki post (19:47) va "
+    "bitta qo'shimcha (retsept, fakt, mijoz fikri yoki so'rovnoma — qaysi biri oldin kelsa).\n"
+    "📦 Oylik savat haqidagi kanal postlari to'xtatildi.\n"
+    "✂️ Post ostidagi «Саволингиз бўлса, @ketoshopbot га ёзсангиз бўлади» qatori olib tashlandi.\n"
+    "📊 Yangi: har 2 kunda 15:00 da kanalda <b>so'rovnoma (poll)</b>, navbat bilan: mijozlarning real "
+    "qiyinchiliklari haqida («Кетода энг қийини нима?», «Нонни нима билан алмаштирасиз?» …) va eng ko'p "
+    "tanlangan mahsulot — katta raqam bilan («🔥 2 300 та! …») va «Сиз ҳам Keto shop'нинг бу маҳсулотидан "
+    "татиб кўрганмисиз?» savoli, ostida «🛒 Буюртма бериш» tugmasi."
 )
 
 
