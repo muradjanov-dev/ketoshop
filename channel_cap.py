@@ -59,6 +59,14 @@ EXEMPT = {"mahsulot"}
 
 FIVE_FROM = date(2026, 12, 7)
 FIVE_MAX = 5
+# Egasi, 2026-12-30: "kuniga 3 ta post yetarli, qolganini kamaytir" — shu kundan kuniga ko'pi bilan 3 ta:
+# kun mahsuloti + kechki post (CORE) + bitta (retsept/fakt, mijoz fikri, TOP-10 — qaysi biri oldin kelsa).
+THREE_FROM = date(2026, 12, 30)
+THREE_MAX = 3
+
+
+def day_max(day: date) -> int:
+    return THREE_MAX if day >= THREE_FROM else FIVE_MAX
 CORE = ("mahsulot", "kontent")
 
 # 30.11: qoida yozilganda bot 2 ta qo'yib bo'lgan edi (13:02, 16:06).
@@ -152,7 +160,7 @@ async def _claim_up_to_five(kind: str, day: date) -> bool:
                     ok = True
                 else:
                     core_left = sum(1 for c in CORE if c not in today)
-                    ok = len(today) + core_left < FIVE_MAX
+                    ok = len(today) + core_left < day_max(day)
                 if ok:
                     await conn.execute("INSERT INTO channel_cap (day, kind) VALUES ($1, $2) ON CONFLICT DO NOTHING",
                                        day, kind)
@@ -163,7 +171,7 @@ async def _claim_up_to_five(kind: str, day: date) -> bool:
     if ok:
         _claimed_at.set(time.monotonic())
     else:
-        logger.info("Channel cap: %s skipped on %s (%s a day at most)", kind, day, FIVE_MAX)
+        logger.info("Channel cap: %s skipped on %s (%s a day at most)", kind, day, day_max(day))
     return ok
 
 

@@ -147,6 +147,16 @@ class ThreeToFiveTest(unittest.TestCase):
             self.assertTrue(asyncio.run(cc.claim("mahsulot")))
             self.assertFalse(asyncio.run(cc.claim("fakt")))
 
+    def test_three_a_day_from_30_december(self):
+        conn = FakeConn(())
+        out = []
+        with patch.object(cc, "_today", return_value=date(2026, 12, 30)), \
+                patch.object(database, "pool", fake_pool(conn)), patch.object(cc, "_table_ready", True):
+            for kind in ["retsept", "fikr", "mahsulot", "imkoniyat", "kontent"]:
+                out.append(asyncio.run(cc.claim(kind)))
+        self.assertEqual(out, [True, False, True, False, True])
+        self.assertEqual(len(conn.kinds), 3)
+
     def test_switch_off(self):
         with patch.dict(os.environ, {"CHANNEL_CAP": "0"}), patch.object(cc, "_today", return_value=date(2026, 12, 7)):
             self.assertTrue(asyncio.run(cc.claim("imkoniyat")))

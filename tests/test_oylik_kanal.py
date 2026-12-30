@@ -60,12 +60,21 @@ class TickTest(unittest.TestCase):
         bot = MagicMock()
         bot.send_message = AsyncMock()
         import channel_cap
-        with patch.object(database, "claim_release_notes", AsyncMock(return_value=claim)), \
+        with patch.object(k, "ENABLED_BY_ENV", True), \
+                patch.object(database, "claim_release_notes", AsyncMock(return_value=claim)), \
                 patch.object(database, "release_release_notes", AsyncMock()) as rel, \
                 patch.object(oylik_progrev, "is_enabled", AsyncMock(return_value=True)), \
                 patch.object(channel_cap, "claim", AsyncMock(return_value=cap)):
             ok = asyncio.run(k.tick(bot, now))
         return ok, bot.send_message, rel
+
+    def test_off_by_default_since_30_december(self):
+        # Egasi, 2026-12-30: "oylik savat haqida post chiqmasin".
+        self.assertFalse(k.ENABLED_BY_ENV)
+        bot = MagicMock(); bot.send_message = AsyncMock()
+        day = datetime.combine(date(2027, 1, 2), datetime.min.time()).replace(hour=14, tzinfo=k.TZ)
+        self.assertFalse(asyncio.run(k.tick(bot, day)))
+        bot.send_message.assert_not_called()
 
     def test_posts_on_its_day_in_hours(self):
         day = datetime.combine(k.START + timedelta(days=2), datetime.min.time()).replace(hour=14, tzinfo=k.TZ)
