@@ -15,7 +15,7 @@ import retention  # noqa: E402
 
 STEVIA = {"id": 124, "name": "Steviya 1000g", "quantity": 86.0, "unit": "kg", "photo_id": None, "is_active": 1}
 ERIT = {"id": 7, "name": "Eritritol 100gr", "quantity": 40.0, "unit": "dona", "photo_id": None, "is_active": 1}
-ROW = {"announced_at": datetime(2026, 9, 17, 4), "ends_at": datetime(2026, 12, 30, 18, 59), "ended_notified_at": None}
+ROW = {"announced_at": datetime(2026, 9, 17, 4), "ends_at": datetime(2099, 12, 30, 18, 59), "ended_notified_at": None}
 LINES = [{"price": 150_000, "quantity": 1}]
 
 
