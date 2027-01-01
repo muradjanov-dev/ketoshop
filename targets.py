@@ -203,6 +203,15 @@ async def snapshot() -> dict:
     except Exception:
         logger.warning("Direct summary for the daily report could not be loaded", exc_info=True)
 
+    # Sof foyda tarkibi (egasi, 2027-01-01: "nega minus" — foyda_tarkibi.py).
+    day_parts, month_parts = {}, {}
+    try:
+        import foyda_tarkibi
+        day_parts = await foyda_tarkibi.parts("today", day_stats)
+        month_parts = await foyda_tarkibi.parts({"start": first.isoformat(), "end": today.isoformat()}, month_stats)
+    except Exception:
+        logger.warning("Profit breakdown for the targets message could not be loaded", exc_info=True)
+
     day_mix, month_mix = [], []
     try:
         day_mix = await delivery_mix("today")
@@ -214,6 +223,8 @@ async def snapshot() -> dict:
         "date": today,
         "observed_at": observed_at,
         "day_mix": day_mix,
+        "day_parts": day_parts,
+        "month_parts": month_parts,
         "month_mix": month_mix,
         "month_first": first,
         "sales": sales,
@@ -291,6 +302,9 @@ def build_message(snap: dict, slot: int) -> str:
     lines.append(f"🧾 Yangi buyurtmalar summasi: {fmt_sum(snap.get('day_booked_value', 0))} so'm")
     lines.append(f"🚚 Yetkazilgan savdo: {fmt_sum(snap.get('day_delivered_revenue', snap['day_revenue']))} so'm")
     lines.append(f"💵 Yetkazilgan savdodan sof foyda: {fmt_sum(snap['day_profit'])} so'm")
+    if snap.get("day_parts"):
+        import foyda_tarkibi
+        lines += foyda_tarkibi.lines(snap["day_parts"])
     # Keto chegirmasi tushumdan allaqachon ayrilgan — Chiqimlarga IKKINCHI
     # marta yozilmaydi, aks holda bir xil pul ikki marta ayrilgan bo'lardi.
     if snap.get("day_keto_discount"):
@@ -310,6 +324,9 @@ def build_message(snap: dict, slot: int) -> str:
                 else "oxirgi saqlangan kurs")
     lines.append(f"   ({fmt_sum(snap['month_profit'])} so'm · "
                  f"1$ = {fmt_sum(snap['usd_rate'])} so'm, {rate_src})")
+    if snap.get("month_parts"):
+        import foyda_tarkibi
+        lines += foyda_tarkibi.lines(snap["month_parts"], short=True)
     missing = snap.get("missing_cost_products") or []
     if missing:
         names = ", ".join(missing[:5]) + (f" va yana {len(missing) - 5} ta" if len(missing) > 5 else "")

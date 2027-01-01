@@ -24,7 +24,7 @@ from config import ADMIN_IDS
 
 logger = logging.getLogger(__name__)
 
-RELEASE_KEY = "2026-12-30-kanal-3-post-sorovnoma"
+RELEASE_KEY = "2027-01-01-foyda-tarkibi"
 TZ_OFFSET = timedelta(hours=5)
 SEND_WINDOW = (8, 22)          # never wake admins at night
 # True bypasses the daytime window (used 2026-09-25, and 2026-10-22 at 03:00
@@ -38,16 +38,12 @@ SEND_NOW = RELEASE_KEY in ("2026-10-22-sayt-yangiliklari",
 CHECK_EVERY = 300
 
 NOTES = (
-    "📣 <b>Kanal o'zgarishlari (30.12)</b>\n"
+    "💵 <b>Sof foyda tarkibi (01.01)</b>\n"
     "\n"
-    "📉 Kanalga kuniga ko'pi bilan <b>3 ta</b> avtomatik post: kun mahsuloti (13:00), kechki post (19:47) va "
-    "bitta qo'shimcha (retsept, fakt, mijoz fikri yoki so'rovnoma — qaysi biri oldin kelsa).\n"
-    "📦 Oylik savat haqidagi kanal postlari to'xtatildi.\n"
-    "✂️ Post ostidagi «Саволингиз бўлса, @ketoshopbot га ёзсангиз бўлади» qatori olib tashlandi.\n"
-    "📊 Yangi: har 2 kunda 15:00 da kanalda <b>so'rovnoma (poll)</b>, navbat bilan: mijozlarning real "
-    "qiyinchiliklari haqida («Кетода энг қийини нима?», «Нонни нима билан алмаштирасиз?» …) va eng ko'p "
-    "tanlangan mahsulot — katta raqam bilan («🔥 2 300 та! …») va «Сиз ҳам Keto shop'нинг бу маҳсулотидан "
-    "татиб кўрганмисиз?» savoli, ostida «🛒 Буюртма бериш» tugmasi."
+    "13:00 va 20:00 dagi «Maqsadlar» hisobotida endi sof foyda ostida uning tarkibi chiqadi: "
+    "savdo − tannarx − chiqimlar, chiqimlar turlari bo'yicha (kuryer, reklama, AI, qo'lda kiritilganlar) va eng "
+    "katta chiqim qatorlari. Minus bo'lsa, sababi shu yerda ko'rinadi.\n"
+    "🔎 /foyda — bugungi va oy boshidan sof foyda tarkibini istalgan payt ko'rish."
 )
 
 

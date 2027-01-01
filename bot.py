@@ -265,6 +265,9 @@ async def main():
     import custdev
     dp.message.outer_middleware(custdev.ReplyMiddleware())
     dp.include_router(custdev.router)
+    # 💵 /foyda — sof foyda tarkibi (foyda_tarkibi.py, egasi 2027-01-01).
+    import foyda_tarkibi
+    dp.include_router(foyda_tarkibi.router)
 
     # A slash command always wins over whatever "waiting for X" state a
     # stale flow left behind — see state_guard.py.
