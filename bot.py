@@ -261,6 +261,10 @@ async def main():
     # and are kept under the product (fikr_blast.py, owner 2026-12-05).
     import fikr_blast
     dp.message.outer_middleware(fikr_blast.ReplyMiddleware())
+    # 🧭 CustDev — guruhlar bo'yicha «nega?» so'rovi (custdev.py, egasi 2027-01-01).
+    import custdev
+    dp.message.outer_middleware(custdev.ReplyMiddleware())
+    dp.include_router(custdev.router)
 
     # A slash command always wins over whatever "waiting for X" state a
     # stale flow left behind — see state_guard.py.
@@ -739,6 +743,8 @@ async def main():
     # 🗣 One product feedback ask to every buyer (owner, 2026-12-05: "hoziroq yubor").
     from fikr_blast import scheduler_loop as fikr_blast_loop
     asyncio.create_task(fikr_blast_loop(bot))
+    from custdev import scheduler_loop as custdev_loop
+    asyncio.create_task(custdev_loop(bot))
     # 🎁 5000 Keto to «Xavf ostida» customers, once, in daytime (owner, 2026-12-07; keto_gift.py).
     # 💰 Tizim foydasi — har oyning 1-kuni 10:00 adminlarga (system_value.py, egasi 2026-12-12).
     from system_value import scheduler_loop as system_value_loop
